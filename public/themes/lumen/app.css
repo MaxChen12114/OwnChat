@@ -11,15 +11,13 @@
  */
 
 /* ── Appearance swatch (global: the settings card is shown in every theme) ───── */
+/* 2026-11-27：外框（44×30 / radius 8 / 1px hairline / 内高光）由 styles.css 的
+   .theme-swatch 统一供给；这里只提供流光的内部色板，避免它比另外三张卡亮一档。 */
 .theme-swatch-lumen {
   background:
     radial-gradient(circle at 74% 88%, #ffe6cf 0 22%, transparent 58%),
     radial-gradient(circle at 24% 26%, rgba(255, 255, 255, .9), transparent 62%),
     linear-gradient(135deg, #ffe6e0 0%, #d6e8ff 100%);
-  border-color: rgba(96, 64, 44, .12);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, .55),
-    inset 0 6px 12px rgba(255, 255, 255, .38);
 }
 
 /* ── Window field: the gradient the glass samples ──────────────────────────── */
@@ -235,9 +233,12 @@ html[data-theme="lumen"] .rs-build-group .rs-build-group-tx small { color: var(-
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 0;
+    /* 2026-11-27：0 会让输入框的投影与圆角咬在浮板下边缘上，像被截断；
+       留 14px 呼吸位（#bottom-spacer 仍是 180px，滚动到底不会压住最后一屏）。 */
+    bottom: 14px;
     width: 100%;
     padding: 0 20px;
+    z-index: 1;
   }
 }
 html[data-theme="lumen"] .input-inner {
@@ -377,7 +378,106 @@ html[data-theme="lumen"] .theme-option input[type="radio"]:checked::after { back
 html[data-theme="lumen"] .theme-option input[type="radio"]:checked ~ .theme-text .theme-title { color: var(--dg-text-primary); }
 html[data-theme="lumen"] .theme-title { color: var(--dg-text-primary); }
 html[data-theme="lumen"] .theme-sub { color: var(--dg-text-muted); }
-html[data-theme="lumen"] .theme-swatch { border-color: var(--dg-card-border); }
+/* 2026-11-27：删掉 `html[data-theme="lumen"] .theme-swatch { border-color: … }` ——
+   它同样命中整行四张缩略图；外框统一在 styles.css 的 .theme-swatch 里定义。 */
+
+/* ── Character sheet: same dense glass as Settings ─────────────────────────── */
+/* styles.css 把基础 .char-panel 写死成 #0f0f0f（夜间极简的底），玻璃与烛夜各自
+   覆盖过，流光之前漏了 —— 角色卡在浅色浮板上是一块黑洞，且面板没设 color，正文
+   继承 html/body 的 #eaeaea，在亮底上直接隐形。下面按设置弹层的同一套材质补齐：
+   遮罩、面板、标题、分区标题、当前角色、角色网格、关系/情绪胶囊、输入框、关闭键。 */
+html[data-theme="lumen"] .char-panel-mask {
+  background: rgba(44, 42, 46, .28);
+  -webkit-backdrop-filter: blur(6px) saturate(140%);
+  backdrop-filter: blur(6px) saturate(140%);
+}
+html[data-theme="lumen"] .char-panel {
+  border: 1px solid var(--dg-panel-border);
+  border-radius: 14px;
+  background: var(--dg-popover-fill);
+  color: var(--dg-text-primary);
+  box-shadow: var(--dg-popover-shadow);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  backdrop-filter: blur(36px) saturate(180%);
+}
+html[data-theme="lumen"] .char-panel-header h3,
+html[data-theme="lumen"] .char-current-name,
+html[data-theme="lumen"] .char-label { color: var(--dg-text-primary); }
+html[data-theme="lumen"] .char-section-title { color: var(--dg-text-muted); }
+/* “未选择角色卡（将以非角色模式发送）”是内联 color:#888，亮色弹层上偏淡 */
+html[data-theme="lumen"] .char-current-info[style] { color: var(--dg-text-muted) !important; }
+html[data-theme="lumen"] .char-avatar-large.has-avatar-img,
+html[data-theme="lumen"] .char-item-avatar.has-avatar-img { background-color: var(--dg-track-fill); }
+
+html[data-theme="lumen"] .char-rel-btn {
+  background: var(--dg-capsule-fill);
+  border: 1px solid var(--ctl-border);
+  color: var(--dg-text-secondary);
+}
+html[data-theme="lumen"] .char-rel-btn:hover {
+  background: var(--dg-capsule-hover);
+  border-color: var(--ctl-border-hover);
+  color: var(--dg-text-primary);
+}
+/* 选中的关系/页签与“保存”按钮：实心 accent，前景用主按钮的白色 */
+html[data-theme="lumen"] .char-rel-btn.active {
+  background: var(--dg-button-primary-fill);
+  border-color: var(--dg-button-primary-border);
+  color: var(--dg-button-primary-text);
+}
+
+html[data-theme="lumen"] .char-item {
+  background: var(--dg-card-fill);
+  border: 1px solid var(--ctl-border);
+  box-shadow: var(--dg-card-shadow);
+}
+html[data-theme="lumen"] .char-item:hover {
+  background: var(--dg-surface);
+  border-color: var(--ctl-border-hover);
+}
+html[data-theme="lumen"] .char-item.active {
+  background: var(--dg-accent-bg);
+  border-color: var(--dg-accent-border);
+  box-shadow: 0 0 0 2px var(--dg-focus-ring);
+}
+html[data-theme="lumen"] .char-item-name { color: var(--dg-text-secondary); }
+html[data-theme="lumen"] .char-item-btn {
+  background: var(--dg-capsule-fill);
+  border: 1px solid var(--ctl-border);
+  color: var(--dg-text-secondary);
+}
+html[data-theme="lumen"] .char-item-btn:hover {
+  background: var(--dg-capsule-hover);
+  color: var(--dg-text-primary);
+}
+
+html[data-theme="lumen"] .char-input,
+html[data-theme="lumen"] .char-textarea {
+  background: var(--dg-input-fill);
+  border: 1px solid var(--ctl-field-border);
+  color: var(--dg-text-primary);
+  border-radius: 7px;
+}
+html[data-theme="lumen"] .char-input::placeholder,
+html[data-theme="lumen"] .char-textarea::placeholder { color: var(--dg-text-muted); opacity: 1; }
+html[data-theme="lumen"] .char-input:focus,
+html[data-theme="lumen"] .char-textarea:focus {
+  border-color: var(--dg-accent);
+  box-shadow: 0 0 0 3px var(--dg-focus-ring);
+  outline: none;
+}
+
+/* 关闭键是 .iconbtn（透明底 + #cfcfcf 前景），在亮色弹层上几乎看不见 */
+html[data-theme="lumen"] .char-close-btn {
+  background: var(--dg-capsule-fill);
+  border: 1px solid var(--ctl-border);
+  color: var(--dg-capsule-text);
+  box-shadow: none;
+}
+html[data-theme="lumen"] .char-close-btn:hover {
+  background: var(--dg-capsule-hover);
+  color: var(--dg-text-primary);
+}
 
 /* ── Popovers / menus / bill ──────────────────────────────────────────────── */
 html[data-theme="lumen"] .bill-pop,

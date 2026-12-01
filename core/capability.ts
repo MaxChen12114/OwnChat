@@ -75,7 +75,7 @@ export interface CapabilitySpec {
 
 export const CAPABILITY_SPECS: readonly CapabilitySpec[] = [
   { id: "tauri", file: "public/services/platform/tauri.js", signal: "__TAURI__" },
-  { id: "panel", file: "public/services/ui/stage-tools.js", signal: "panelSvc.v === 1" },
+  { id: "panel", file: "public/services/ui/stage-tools.js", signal: 'hostApi.service("panelSvc").v === 1' },
   { id: "unlocked", file: "public/services/auth/unlock.js", signal: "cfw_unlocked_v1" },
   { id: "pcEnabled", file: "public/services/local/pc-tools.js", signal: "cfw_pc_enabled_v1" },
   { id: "pcBridge", file: "public/services/local/pc-tools.js", signal: "cfw_pc_bridge_token_v1" },

@@ -29,27 +29,110 @@ const JSON_PATH = path.join(ROOT, "tooling", "bundles", "agent", "manifest", "to
 const RUNTIME_PATH = path.join(ROOT, "public", "bundles", "agent", "manifest", "tools.js");
 
 /**
- * Governance derivation table, keyed by name prefix; order is priority. `requires` lists tool
- * preconditions — host bits (unlocked/pcEnabled) and tokens (pcToken/network/workspace) — which is a
- * separate taxonomy from a bundle's capabilities. `provider` is the global name of the implementing
- * module, and generation fails when that name maps to no file.
+ * Governance derivation, in two levels. EXACT_RULES is keyed by the full tool name and always
+ * wins; PREFIX_RULES is consulted only when the exact lookup misses, and it is find-first — the
+ * FIRST matching row wins, so rows below only ever see names the rows above rejected. The split is
+ * structural, not stylistic: in the old single ordered table the reach row's `search_` prefix came
+ * before the workspace row's `search_file` exact name, and find-first quietly attributed the
+ * workspace/source tools to AgentReach (2026-11-28). With two levels a prefix can never shadow an
+ * exact name again; within PREFIX_RULES order still carries meaning, so a new row must say why it
+ * sits where it does.
+ *
+ * `requires` lists tool preconditions — host bits (unlocked/pcEnabled) and tokens
+ * (pcToken/network/workspace) — which is a separate taxonomy from a bundle's capabilities.
+ * `provider` is the runtime global of the implementing module (registry.ts SHELLS order is the
+ * authority), and generation fails when that name maps to no file.
  */
-const PROVIDER_RULES = [
-  [/^pc_/, { provider: "__pcTools", requires: ["unlocked", "pcEnabled", "pcToken"], risk: "external", sideEffect: false, defaultEnabled: false, residentCandidate: false }],
-  [/^(web_|search_|fetch_|read_rss$)/, { provider: "AgentReach", requires: ["network"], risk: "external", sideEffect: false, defaultEnabled: true, residentCandidate: true }],
-  [/^(read_file|list_files|search_file)$/, { provider: "__agentWorkspace", requires: ["workspace"], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true }],
-  [/^(write_file|export_file|delete_file|edit_file)$/, { provider: "__agentWorkspace", requires: ["workspace"], risk: "write", sideEffect: true, defaultEnabled: true, residentCandidate: true }],
-  [/^(local_list_dir|local_read_file)/, { provider: "__localExecTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true }],
-  [/^source_/, { provider: "__sourceTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true }],
-  [/^stage_/, { provider: "__stageTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true }],
-  [/^memory_/, { provider: "__memCore", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true }],
-  [/^load_skill$/, { provider: "__skills", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true }],
-  [/^(manage_|adjust_|speak$)/, { provider: "OwnChatTools", requires: [], risk: "write", sideEffect: true, defaultEnabled: true, residentCandidate: true }],
-  [/^(delegate_|convene_|invite_)/, { provider: "__agentRegistry", requires: [], risk: "write", sideEffect: true, defaultEnabled: false, residentCandidate: false }],
-  [/^(job_|council_)/, { provider: "__jobTools", requires: [], risk: "write", sideEffect: true, defaultEnabled: false, residentCandidate: false }],
-  [/^(ambient_|director_)/, { provider: "AmbientTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true }],
-  [/^(send_image$|generate_)/, { provider: "chatImageSvc", requires: [], risk: "write", sideEffect: true, defaultEnabled: true, residentCandidate: true }],
+// Shared rows. One row per governance shape; the name is the provider it points at, plus the
+// precondition class. Reattribution edits touch the row, never a copy.
+const PC_ROW = { provider: "__pcTools", requires: ["unlocked", "pcEnabled", "pcToken"], risk: "external", sideEffect: false, defaultEnabled: false, residentCandidate: false };
+const REACH_NET = { provider: "AgentReach", requires: ["network"], risk: "external", sideEffect: false, defaultEnabled: true, residentCandidate: true };
+// Reach bookkeeping: cost reads the local ledger and diagnose exists to be run when the network is
+// broken, so neither carries the network precondition its fetch siblings have.
+const REACH_META = { provider: "AgentReach", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
+const WS_READ = { provider: "__agentWorkspace", requires: ["workspace"], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
+const WS_WRITE = { provider: "__agentWorkspace", requires: ["workspace"], risk: "write", sideEffect: true, defaultEnabled: true, residentCandidate: true };
+// The same four local_* names are registered by AgentLocalTools on desktop; the browser capture
+// this manifest is built from always saw __localExecTools, so that is the recorded provider. The
+// row keeps the governance the default row gave these names — only the attribution is corrected.
+const LOCALEXEC = { provider: "__localExecTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
+// local_env is registered only by AgentLocalTools (desktop shell: it needs the tauri invoke), so no
+// browser capture can ever see it — the capture fixture carries it as a hand-appended entry (same
+// precedent as history_search), and this row records the true registrant, not the browser one.
+const LOCALENV = { provider: "AgentLocalTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
+const SOURCE_READ = { provider: "__sourceTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
+const MEM_READ = { provider: "__memCore", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
+const STAGE_READ = { provider: "__stageTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
+const SKILL_ROW = { provider: "__skills", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
+const OWNCHAT_WRITE = { provider: "OwnChatTools", requires: [], risk: "write", sideEffect: true, defaultEnabled: true, residentCandidate: true };
+const ORCH_ROW = { provider: "__agentRegistry", requires: [], risk: "write", sideEffect: true, defaultEnabled: false, residentCandidate: false };
+const JOB_ROW = { provider: "__jobTools", requires: [], risk: "write", sideEffect: true, defaultEnabled: false, residentCandidate: false };
+const COUNCIL_ROW = { provider: "__councilTools", requires: [], risk: "write", sideEffect: true, defaultEnabled: false, residentCandidate: false };
+const AMBIENT_ROW = { provider: "AmbientTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
+const ENV_ROW = { provider: "__envContext", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
+const IMAGE_ROW = { provider: "chatImageSvc", requires: [], risk: "write", sideEffect: true, defaultEnabled: true, residentCandidate: true };
+
+const EXACT_RULES = {
+  // Workspace (virtual session files): read vs write split.
+  read_file: WS_READ,
+  list_files: WS_READ,
+  search_file: WS_READ,
+  write_file: WS_WRITE,
+  export_file: WS_WRITE,
+  delete_file: WS_WRITE,
+  edit_file: WS_WRITE,
+  // Local-exec (real disk behind the working-directory gate).
+  local_env: LOCALENV,
+  local_list_dir: LOCALEXEC,
+  local_read_file: LOCALEXEC,
+  local_write_file: LOCALEXEC,
+  local_run_command: LOCALEXEC,
+  // Source reader + artifacts (services/agent/source-tools.ts defines every one of these five).
+  list_source: SOURCE_READ,
+  search_source: SOURCE_READ,
+  read_source: SOURCE_READ,
+  list_artifacts: SOURCE_READ,
+  read_artifact: SOURCE_READ,
+  reach_cost: REACH_META,
+  reach_diagnose: REACH_META,
+  read_rss: REACH_NET,
+  load_skill: SKILL_ROW,
+  speak: OWNCHAT_WRITE,
+  send_image: IMAGE_ROW,
+  // submit_job joins job_status/job_open_artifacts, which already carried JOB_ROW through the
+  // job_ prefix: write, off by default, not resident. submit being on-by-default and flagged
+  // read/quiet was the prefix table losing the name, not a governance judgment.
+  submit_job: JOB_ROW,
+  // Council deliberation is its own bundle in registry.ts SHELLS, separate from __jobTools.
+  council_read: COUNCIL_ROW,
+  council_post: COUNCIL_ROW,
+  // set_ambient is AmbientTools' second registered name; the ambient_ prefix only covers the
+  // ambient_/director_ family, never this spelling.
+  set_ambient: AMBIENT_ROW,
+  // Environment snapshot: registered last by registry.ts under its own __envContext global.
+  self_diagnostics: ENV_ROW,
+};
+
+const PREFIX_RULES = [
+  // pc_* first: a remote-control name must never fall through to a broader row below.
+  [/^pc_/, PC_ROW],
+  // Reach network family. `search_` sits here for search_bilibili/search_github only — the
+  // precisely named search_file/search_source are exact-pinned above and can never reach this row.
+  [/^(web_|search_|fetch_)/, REACH_NET],
+  // Family guards: these match nothing in the current capture (every live member is exact-pinned
+  // above or named differently), but they keep a future name from silently dropping into the
+  // default bucket.
+  [/^source_/, SOURCE_READ],
+  [/^memory_/, MEM_READ],
+  [/^stage_/, STAGE_READ],
+  [/^(manage_|adjust_)/, OWNCHAT_WRITE],
+  [/^(delegate_|convene_|invite_)/, ORCH_ROW],
+  [/^job_/, JOB_ROW],
+  [/^council_/, COUNCIL_ROW],
+  [/^(ambient_|director_)/, AMBIENT_ROW],
+  [/^generate_/, IMAGE_ROW],
 ];
+
 const PROVIDER_DEFAULT = { provider: "OwnChatTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
 /**
  * provider -> implementation file. Anything already migrated points at the emitted artifact under
@@ -58,6 +141,7 @@ const PROVIDER_DEFAULT = { provider: "OwnChatTools", requires: [], risk: "read",
  */
 const PROVIDER_FILES = {
   __pcTools: "public/services/local/pc-tools.js",
+  AgentLocalTools: "public/services/agent/agent-local-tools.js",
   AgentReach: "public/services/agent/reach.js",
   __agentWorkspace: "public/services/data/agent-workspace.js",
   __sourceTools: "public/services/agent/source-tools.js",
@@ -68,6 +152,8 @@ const PROVIDER_FILES = {
   OwnChatTools: "public/services/tools/agent/tools.js",
   __agentRegistry: "public/services/agent/registry.js",
   __jobTools: "public/services/agent/job-tools.js",
+  __councilTools: "public/services/agent/council-tools.js",
+  __envContext: "public/services/agent/env-context.js",
   AmbientTools: "public/services/agent/ambient-tools.js",
   chatImageSvc: "public/services/image/chat-text.js",
 };
@@ -79,8 +165,8 @@ function toRecord(o) {
 }
 
 function derive(name, destructiveKind, catalogEntry) {
-  const hit = PROVIDER_RULES.find(([re]) => re.test(name));
-  const rule = hit ? hit[1] : PROVIDER_DEFAULT;
+  // Exact name first, then the ordered prefix table, then the default bucket.
+  const rule = EXACT_RULES[name] || (PREFIX_RULES.find(([re]) => re.test(name)) || [null, PROVIDER_DEFAULT])[1];
   // The kernel's own destructive flag beats the prefix guess: bool-true means always destructive,
   // fn means "depends on arguments" and is raised to at least write.
   let risk = rule.risk;
@@ -199,7 +285,11 @@ function main() {
   }
   const currentJson = fs.existsSync(JSON_PATH) ? fs.readFileSync(JSON_PATH, "utf8") : null;
   const currentRt = fs.existsSync(RUNTIME_PATH) ? fs.readFileSync(RUNTIME_PATH, "utf8") : null;
-  const drift = currentJson !== json || currentRt !== runtime;
+  // 换行表示不算漂移：生成器写 LF，Windows 上 core.autocrlf 会把检出转成 CRLF，逐字节比较会让 --check
+  // 在每台 Windows 上恒红（Linux CI 绿）——同一类判定误差 bundle.mjs 的 lfHash 已经修过一次。
+  // 只归一 \r\n，内容字节仍然逐字比较。
+  const lf = (s) => (s === null ? null : s.replace(/\r\n/g, "\n"));
+  const drift = lf(currentJson) !== lf(json) || lf(currentRt) !== lf(runtime);
   if (has("--check")) {
     if (drift) { console.log("[tools-manifest] ✗ 清单与捕获脱钩：跑 node tooling/l0/tools-manifest.mjs --write"); process.exit(1); }
     console.log("[tools-manifest] --check 通过：清单与实测捕获逐名对齐");

@@ -20,7 +20,7 @@ export const HASH_LEN = 8;
 
 /**
  * Worker routes: served dynamically, so no file exists under public/. Confirm the route really exists
- * in `src/worker.js` before adding a name here — otherwise this whitewashes a deleted file.
+ * in `src/worker.ts` before adding a name here — otherwise this whitewashes a deleted file.
  */
 export const ROUTES = Object.freeze(["/config.js"]);
 

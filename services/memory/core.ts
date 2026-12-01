@@ -36,6 +36,9 @@
 
 import type { DbPort, DbRow } from "../../core/db";
 import type { MemoryConfig } from "./config";
+import type { MemoryDeps } from "./core/deps";
+import { createMemoryProduct } from "./core/product";
+import type { MemoryProduct } from "./core/product";
 
 // Separate emit product, bridged on `window.dbSearchSql` by tooling/l0/wiring/db-search.js (boot order puts
 // it at #16, well before memory). Declared rather than imported because the emit channel carries
@@ -269,7 +272,7 @@ export function createMemCore(ports: MemoryPorts): MemoryFacade {
     try {
       return ports.settings();
     } catch (e) {
-      try { console.error("[memory] 记忆配置端口不可用，已按关闭处理", e); } catch (_) {}
+      try { console.error("[memory] 记忆配置端口不可用，已按关闭处理", e); } catch (e) { swallow("memory.core", e); }
       return null;
     }
   }
@@ -420,7 +423,7 @@ export function createMemCore(ports: MemoryPorts): MemoryFacade {
         try {
           const msg = (typeof e === "object" && e !== null && "message" in e) ? e.message : e;
           console.warn("[memory] 向量腿加载失败，已退回词法：", msg);
-        } catch {}
+        } catch (e) { swallow("memory.core", e); }
         return null;
       } finally { _pipeLoading = null; }
     })();
@@ -697,7 +700,7 @@ export function createMemCore(ports: MemoryPorts): MemoryFacade {
     },
     enableVectors: function (on: boolean): MemoryState {
       try { ports.setVecEnabled(!!on); } catch (e) {
-        try { console.warn("[memory] 向量腿开关写入失败", e); } catch (_) {}
+        try { console.warn("[memory] 向量腿开关写入失败", e); } catch (e) { swallow("memory.core", e); }
       }
       if (on) loadVectors(); return vectorState();
     },
@@ -731,4 +734,19 @@ export interface MemoryFacade {
   list(cid: string): Promise<MemRow[]>;
   _terms(q: unknown): QueryTerms;
   _rrf(arms: Scored[][], k?: number): Scored[];
+}
+
+/**
+ * Assemble the browser product over the page globals (services/memory/core/*.ts).
+ *
+ * The engine above tracks the vector state machine but performs no IO; the one-time IndexedDB
+ * migration, the deferred SQL port and the transformers loader are typed factories one directory
+ * down, and deps.ts is the one file that reads `dbSvc`, `hostApi`, `appSvc`, `indexedDB`,
+ * `localStorage` and `location`. The adapter (tooling/l0/wiring/memory.js) only registers the
+ * runtime plugin and publishes `memCore`.
+ * @param deps - platform and contract ports resolved by the adapter.
+ * @returns The facade, its readiness and the teardown hook.
+ */
+function initMemory(deps: MemoryDeps): MemoryProduct {
+  return createMemoryProduct(deps);
 }

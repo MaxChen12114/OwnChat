@@ -3,8 +3,8 @@
  * (plus the character card) into a prompt, picks between text-to-image and edit-the-base-image,
  * and hands the result to the shared image pipeline.
  *
- * The pipeline itself is not here. Generation, editing, polling, R2 persistence and the base-image
- * store all live in the classic `imageCommonSvc` module, which arrives as one port; this file owns
+ * The pipeline itself is not here. Generation, editing, polling and the base-image store all live
+ * in the classic `imageCommonSvc` module, which arrives as one port; this file owns
  * only the chat-specific semantics:
  *  - the comma-tag art style is appended here, because the other two chains splice it differently;
  *  - edit parameters are pinned to 20 steps / guidance 3.5 with a 2.5s poll — the fast preset loses
@@ -51,8 +51,6 @@ export interface ImageCommonLike {
   genImage(o: GenImageOpts): Promise<string[]>;
   genEdit(o: GenEditOpts): Promise<EditOutcome>;
   baseImage: BaseImageStore;
-  /** Uploads a temporary url to R2 and returns the durable one. */
-  persistToR2(fileUrl: string): Promise<string>;
 }
 
 export interface CharacterLike {
@@ -242,14 +240,12 @@ export function createChatImage(ports: ChatImagePorts): ChatImage {
     const instruction = str(o.instruction) || editInstruction(str(o.scenePrompt), card);
     const base = await ensureBase(id, str(o.baseImageUrl), card);
     const res = await genEdit(instruction, base);
-    const imageUrl = await ic.persistToR2(res.fileUrl);
-    return { imageUrl: imageUrl, taskId: str(res.taskId) };
+    return { imageUrl: res.fileUrl, taskId: str(res.taskId) };
   }
 
   async function genScene(scenePrompt: string): Promise<PhotoResult> {
     const raw = await genZImage(scenePrompt || "a quiet scenery, no people");
-    const imageUrl = await ic.persistToR2(raw);
-    return { imageUrl: imageUrl, taskId: "scene-" + now() };
+    return { imageUrl: raw, taskId: "scene-" + now() };
   }
 
   async function genSelfieNoBase(args: unknown): Promise<PhotoResult> {
@@ -258,8 +254,7 @@ export function createChatImage(ports: ChatImagePorts): ChatImage {
     const scene = str(o.scenePrompt).trim();
     const prompt = characterPrompt(card) + (scene ? ", " + scene : "") + ", natural casual phone selfie, upper body";
     const raw = await genZImage(prompt);
-    const imageUrl = await ic.persistToR2(raw);
-    return { imageUrl: imageUrl, taskId: "selfie-" + now() };
+    return { imageUrl: raw, taskId: "selfie-" + now() };
   }
 
   async function sendPhoto(args?: unknown): Promise<PhotoResult> {

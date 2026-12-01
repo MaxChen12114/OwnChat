@@ -20,6 +20,8 @@
  * @module services/agent/job-tools
  */
 
+import type { EndpointsApi } from "../platform/endpoints";
+
 export interface JobConfig {
   serverUrl: string;
   deviceId: string;
@@ -45,6 +47,8 @@ export interface JobEnv {
   /** Fires a `cfw:job` event for the status panel. */
   notify(detail: Record<string, unknown>): void;
   panel(): JobPanelLike | null;
+  /** `endpointsSvc`, resolved at call time so the wiring stays the only platform reader. */
+  endpoints(): EndpointsApi;
 }
 
 export interface JobToolsApi {
@@ -376,11 +380,12 @@ export function createJobTools(env: JobEnv): JobToolsApi {
         const a = recOf(args);
         if (!configured()) {
           const cfg = readConfig();
+          const ep = env.endpoints();
           return (
             "作业台未配置。" +
             (cfg.serverUrl ? "缺 secret。" : "需要先填 serverUrl 与 secret。") +
-            "\n在控制台执行一次（本机私密，不进云同步）：\n" +
-            "localStorage.setItem('cfw_jobs_v1', JSON.stringify({serverUrl:'http://127.0.0.1:8797', deviceId:'chat', secret:'<你的作业台 secret>', artifactsBase:'http://127.0.0.1:8796'}))"
+            "\n在控制台执行一次（本机私密，不进云同步；secret 用占位符替换成你自己的，别把真实密钥贴进聊天或提交到仓库）：\n" +
+            "localStorage.setItem('" + JOB_LS_KEY + "', JSON.stringify({serverUrl:'" + ep.defaultBase("source") + "', deviceId:'chat', secret:'<你的作业台 secret>', artifactsBase:'" + ep.origin("artifacts") + "'}))"
           );
         }
         const r = await submit({

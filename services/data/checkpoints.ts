@@ -12,8 +12,15 @@
  * No DOM, no storage globals: every platform piece arrives as a port, so the tests drive it with
  * maps and a fixed digest. `captureRoleplay` / `applyRoleplay` are the roleplay adapter; `work` and
  * `sandbox` adapters land separately.
+ *
+ * The browser half — the `cfw_checkpoints_v1` IndexedDB, the SHA-256 digest and the live roleplay
+ * host — is the typed factory set under services/data/checkpoints/; deps.ts there is the one
+ * platform reader.
  * @module services/data/checkpoints
  */
+import { resolveCheckpointDeps } from "./checkpoints/deps";
+import { createCheckpointsProduct } from "./checkpoints/product";
+import type { CheckpointsProduct } from "./checkpoints/product";
 
 export type CheckpointScope = "roleplay" | "work" | "sandbox";
 
@@ -369,4 +376,18 @@ export async function applyRoleplay(payload: unknown, host: RoleplayHost): Promi
   } catch (_e) {
     return false;
   }
+}
+
+/**
+ * Assemble the checkpoints product over the browser globals (services/data/checkpoints/*.ts).
+ *
+ * The store and the roleplay capture/apply rules above stay platform-free; the IndexedDB adapter, the
+ * digest and the host getters are typed factories one directory down, and `checkpoints/deps.ts` is the
+ * one file that reads `indexedDB`, `crypto`, `TextEncoder`, `appSvc`, `characterSvc`, `multiSvc` and
+ * `convSummarySvc`. The adapter (tooling/l0/wiring/checkpoints.js) provides the result through
+ * `hostApi.provide("checkpoints", …)`, so the frozen global is unchanged.
+ * @returns The facade the adapter provides as the `checkpoints` contract.
+ */
+function initCheckpoints(): CheckpointsProduct {
+  return createCheckpointsProduct(resolveCheckpointDeps());
 }

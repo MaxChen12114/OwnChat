@@ -12,8 +12,16 @@
  *
  * History rows also carry sidx (the true session index) — DOM order diverges whenever tool rounds
  * folded, and retry/delete must truncate by session index, not by row position.
+ *
+ * The DOM half (the row factory, the clear whitelist, the RAF-throttled scroll and the render loop)
+ * lives in the `message-list/` directory behind one resolved platform object; this file keeps the
+ * rules and assembles them into the `create(host)` product app.js mounts. `tooling/l0/emit.mjs`
+ * stitches the host and its modules into the same IIFE the old 268-line script produced.
  * @module services/ui/message-list
  */
+import { resolveMessageListDeps } from "./message-list/deps";
+import { createMessageList } from "./message-list/product";
+import type { MessageListProduct } from "./message-list/product";
 
 /** Distance (px) from the bottom inside which a new row triggers auto-scroll. */
 export const ML_NEAR_BOTTOM_DIST = 120;
@@ -188,4 +196,17 @@ export function mlSpeakerCard(msg: unknown): {
   const id = m["speakerId"] ? m["speakerId"] : "";
   const icon = m["speakerIcon"] ? m["speakerIcon"] : "🙂";
   return { id, name: m["speakerName"], icon };
+}
+
+/**
+ * Assemble the message-list product over the browser globals (services/ui/message-list/*.ts).
+ *
+ * The rules above are DOM-free; the row factory, the scroll port and the session renderer are
+ * typed factories one directory down, and deps.ts is the one file that reads the document, the
+ * layout, the animation frame, the two frozen contracts and the character decorator. The adapter
+ * (tooling/l0/wiring/message-list.js) publishes the product as `__messageList`; app.js calls
+ * `create(host)` at load time with the four DOM handles.
+ */
+function initMessageList(): MessageListProduct {
+  return createMessageList(resolveMessageListDeps());
 }

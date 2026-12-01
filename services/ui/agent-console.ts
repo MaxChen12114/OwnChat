@@ -1,14 +1,18 @@
 /**
- * Agent console decisions: turn kernel events into a small plan the DOM wiring can apply.
+ * Agent console decisions: turn kernel events into a small plan the DOM factory can apply.
  *
  * The console is a renderer, but the interesting parts are not DOM: which status a kernel event
  * means, whether the clock starts/stops, how a tool step is shaped, how the write_file card picks
  * its title, how the compat `ensurePermission(a, b)` signature is normalized, and how meeting /
  * peer / sub-agent lines read. Those live here so they can be asserted without a document; the
- * wiring keeps the elements, styles, timers and permission promises.
+ * typed factory one directory down (services/ui/agent-console/console.ts) keeps the elements,
+ * styles, timers and permission promises.
  *
  * @module services/ui/agent-console
  */
+import { resolveAgentConsoleDeps } from "./agent-console/deps";
+import { createAgentConsoleMounter } from "./agent-console/console";
+import type { AgentConsoleMounter } from "./agent-console/console";
 
 /** JSON preview for a tool argument body; long payloads are cut with an explicit marker. */
 export function pretty(value: unknown): string {
@@ -178,4 +182,17 @@ export function eventPlan(ev: unknown): ConsoleEventPlan | null {
       // Unknown event types still start the elapsed clock, exactly like the old switch default.
       return plan;
   }
+}
+
+/**
+ * Assemble the console mounter over the browser globals (services/ui/agent-console/*.ts).
+ *
+ * The plan engine above is document-free; the apply loop, the stylesheet and the permission cards
+ * live in the typed factory pair one directory down. The adapter
+ * (tooling/l0/wiring/agent-console.js) publishes the result as the frozen
+ * `globalThis.mountAgentConsole`.
+ * @returns The mount entry with the document and timer ports bound in.
+ */
+function initAgentConsole(): AgentConsoleMounter {
+  return createAgentConsoleMounter(resolveAgentConsoleDeps());
 }

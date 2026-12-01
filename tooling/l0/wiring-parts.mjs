@@ -13,40 +13,10 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
-export const WIRING_PARTS = {
-  "services/chat/app.ts": [
-    "tooling/l0/wiring/app/00-core.js",
-    "tooling/l0/wiring/app/10-turn.js",
-    "tooling/l0/wiring/app/20-ui.js",
-    "tooling/l0/wiring/app/30-agent.js",
-    "tooling/l0/wiring/app/40-send.js",
-    "tooling/l0/wiring/app/50-relay.js",
-    "tooling/l0/wiring/app/60-input.js",
-    "tooling/l0/wiring/app.js",
-  ],
-  "services/ui/settings.ts": [
-    "tooling/l0/wiring/settings/00-core.js",
-    "tooling/l0/wiring/settings/10-appearance.js",
-    "tooling/l0/wiring/settings/20-base.js",
-    "tooling/l0/wiring/settings/30-chat.js",
-    "tooling/l0/wiring/settings/40-agent.js",
-    "tooling/l0/wiring/settings/50-models.js",
-    "tooling/l0/wiring/settings/60-sync.js",
-    "tooling/l0/wiring/settings/70-images.js",
-    "tooling/l0/wiring/settings.js",
-  ],
-  "services/tools/agent/tools.ts": [
-    "tooling/l0/wiring/tools/00-core.js",
-    "tooling/l0/wiring/tools/10-image.js",
-    "tooling/l0/wiring/tools/20-character.js",
-    "tooling/l0/wiring/tools/30-agent.js",
-    "tooling/l0/wiring/tools/40-data.js",
-    "tooling/l0/wiring/tools/50-settings.js",
-    "tooling/l0/wiring/tools/60-misc.js",
-    "tooling/l0/wiring/tools/70-video.js",
-    "tooling/l0/wiring/tools.js",
-  ],
-};
+// 2026-11-30: the three big slices (chat/app, ui/settings, tools/agent/tools) moved to TS
+// SOURCE_PARTS. The map stays as the extension point for any future classic wiring split, but an
+// empty map is the current truth: no classic wiring is assembled from fragments anymore.
+export const WIRING_PARTS = {};
 
 /** Fragments for a host file (repo-relative), or the host itself when it was never split. */
 export function wiringPartsFor(hostRel) {

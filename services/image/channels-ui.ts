@@ -12,8 +12,14 @@
  *
  * Support for a preset and a custom endpoint differ in wording only here: the guest filter and the
  * tag text are presentation, but they carry real policy (a guest may not pick the site preset).
+ *
+ * The card markup, the list/detail panes and the click wiring live one directory down behind the
+ * resolved dependency object; this file keeps the decisions and assembles the one mount entry.
  * @module services/image/channels-ui
  */
+import type { ChannelsUiDeps } from "./channels-ui/deps";
+import type { ChannelsPanel } from "./channels-ui/panel";
+import { createChannelsPanel } from "./channels-ui/panel";
 
 export type ChannelKind = "openai" | "comfyui";
 
@@ -90,7 +96,7 @@ export function groupLabel(ch: unknown): string {
 }
 
 /** A guest may not see or select the site's own preset. */
-export function visibleFor(list: unknown, isGuest: boolean): unknown[] {
+export function visibleFor<T>(list: readonly T[] | null | undefined, isGuest: boolean): T[] {
   const arr = Array.isArray(list) ? list.slice() : [];
   return isGuest ? arr.filter((ch) => !isGitee(ch)) : arr;
 }
@@ -172,4 +178,18 @@ export function testRequest(ch: unknown): TestRequest | null {
   if (str(c.key)) headers["Authorization"] = "Bearer " + str(c.key);
   const url = c.transport === "site" ? "/img/v1/models" : base + "/models";
   return { url: url, headers: headers };
+}
+
+/* ── Product assembly ────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Build the card mount.
+ *
+ * Private on purpose: the export bridge keeps naming only the pure rules above. The adapter sets
+ * the per-document guard and binds `cfw:mount-image-channels`, exactly like the old script's tail.
+ * @param deps - the dependency object resolved by tooling/l0/wiring/image-channels-ui.js.
+ * @returns The one mount entry the settings event calls.
+ */
+function initImageChannelsUi(deps: ChannelsUiDeps): ChannelsPanel {
+  return createChannelsPanel(deps);
 }

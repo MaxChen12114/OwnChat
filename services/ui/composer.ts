@@ -13,8 +13,20 @@
  *
  * Everything here is pure. The caller owns the textarea, the popup node, the CSS variable and the
  * "value unchanged, skip the write" decision — that last one is state, not a rule.
+ *
+ * The DOM half (the send button, the keyboard inset, the `@` popup and the voice session) lives in
+ * the `composer/` directory behind one resolved platform object; this file keeps the rules and
+ * assembles them into the `create(host)` product the page calls. `tooling/l0/emit.mjs` stitches the
+ * host and its modules into the same IIFE the old 469-line script produced, so the frozen `__composer`
+ * keeps its exact key set.
  * @module services/ui/composer
  */
+import type { ComposerDeps, El } from "./composer/deps";
+import { mountSendButton } from "./composer/send-button";
+import { mountKeyboard } from "./composer/keyboard";
+import { mountMention } from "./composer/mention";
+import type { MentionKeyEvent } from "./composer/mention";
+import { mountVoice } from "./composer/voice";
 
 /** What the send button means right now. */
 export type ComposerSendMode = "stop" | "send";
@@ -138,4 +150,107 @@ export function composerMenuColors(light: boolean): ComposerMenuColors {
   return light
     ? { background: "#ffffff", border: "1px solid #ddd", color: "#222", highlight: "#eaeaea" }
     : { background: "#1c1c22", border: "1px solid #3a3a44", color: "#eee", highlight: "#33333d" };
+}
+
+/* ── Product assembly ────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The host ports a page supplies to `create`. Every member but the accessors is optional: a shell
+ * without a group chat or a send button still gets a working textarea.
+ */
+export interface ComposerHost {
+  getInput?(): El | null;
+  getComposer?(): El | null;
+  getSendBtn?(): El | null;
+  sendIconHtml?: string;
+  stopIconHtml?: string;
+  isAgentRunning?(): boolean;
+  onLayoutChange?(): void;
+  isGroupChatActive?(): boolean;
+  getSceneCards?(): ComposerCard[];
+}
+
+/** The instance `create` returns; the key set is frozen (page code destructures it). */
+export interface ComposerApi {
+  updateSendBtnState(): void;
+  wireInput(): void;
+  setupResizeObserver(): void;
+  setupViewportListener(): void;
+  setupWindowResize(): void;
+  syncKbVar(): void;
+  updateAtMenu(): void;
+  closeAtMenu(): void;
+  mentionKeydown(event: MentionKeyEvent): boolean;
+  insertMention(card: ComposerCard | null): void;
+  wireMention(): void;
+  setupVoiceInput(): El | null;
+  _mentionDebug(): { open: boolean; count: number; index: number };
+  _debugKb(): number;
+}
+
+/** The product the adapter publishes: only `create`, exactly like the old global. */
+export interface ComposerProduct {
+  create(host?: ComposerHost): ComposerApi;
+}
+
+/**
+ * Build the composer product from resolved platform dependencies.
+ *
+ * The four mounts are per-instance state (a page may call `create` once, but the modules own no
+ * module-level state besides immutable strings), and the voice button is mounted here because that
+ * is what the old closure did at the end of `create` — a second create must mount its own.
+ * @param deps - the platform object resolved by tooling/l0/wiring/composer.js.
+ * @returns The `create` product.
+ */
+function createComposer(deps: ComposerDeps): ComposerProduct {
+  function create(host?: ComposerHost): ComposerApi {
+    const h = host || {};
+    const inputEl = typeof h.getInput === "function" ? h.getInput() : null;
+    const composerEl = typeof h.getComposer === "function" ? h.getComposer() : null;
+    const sendBtn = typeof h.getSendBtn === "function" ? h.getSendBtn() : null;
+    const sendIconHtml = h.sendIconHtml || "";
+    const stopIconHtml = h.stopIconHtml || "";
+    const isAgentRunning = typeof h.isAgentRunning === "function" ? h.isAgentRunning : function () { return false; };
+    const onLayoutChange = typeof h.onLayoutChange === "function" ? h.onLayoutChange : function () {};
+    const isGroupChatActive = typeof h.isGroupChatActive === "function" ? h.isGroupChatActive : function () { return false; };
+    const getSceneCards = typeof h.getSceneCards === "function" ? h.getSceneCards : function () { return []; };
+
+    const send = mountSendButton(deps, {
+      input: inputEl,
+      send: sendBtn,
+      sendIconHtml: sendIconHtml,
+      stopIconHtml: stopIconHtml,
+      isAgentRunning: isAgentRunning,
+      onLayoutChange: onLayoutChange,
+    });
+    const keyboard = mountKeyboard(deps, { composer: composerEl, onLayoutChange: onLayoutChange });
+    const mention = mountMention(deps, { input: inputEl, isGroupChatActive: isGroupChatActive, getSceneCards: getSceneCards });
+    const voice = mountVoice(deps, { input: inputEl, composer: composerEl });
+
+    // Mounted at boot: every app shell calls create() early, and index.html stays free of a
+    // control most platforms cannot honour. Failure is contained — a missing media query or a
+    // hostile WebView must not take the composer down with it.
+    try {
+      voice.setupVoiceInput();
+    } catch (e) { swallow("ui.composer", e); }
+
+    return {
+      updateSendBtnState: send.updateSendBtnState,
+      wireInput: send.wireInput,
+      setupResizeObserver: keyboard.setupResizeObserver,
+      setupViewportListener: keyboard.setupViewportListener,
+      setupWindowResize: keyboard.setupWindowResize,
+      syncKbVar: keyboard.syncKbVar,
+      updateAtMenu: mention.updateAtMenu,
+      closeAtMenu: mention.closeAtMenu,
+      mentionKeydown: mention.mentionKeydown,
+      insertMention: mention.insertMention,
+      wireMention: mention.wireMention,
+      setupVoiceInput: voice.setupVoiceInput,
+      _mentionDebug: mention.debug,
+      _debugKb: keyboard.lastKb,
+    };
+  }
+
+  return { create: create };
 }

@@ -16,8 +16,16 @@
  *
  * The manual-limit parser accepts what people actually type — `1000000`, `100万`, `1m`, `128k` —
  * because a number input silently swallowed `100万` and the user's value vanished.
+ *
+ * The DOM half (stylesheet, skeleton, mount, input wiring, refresh loop) lives in the
+ * `status-panel/` directory behind one resolved platform object; this file keeps the rules and
+ * assembles them into the product the page calls. `tooling/l0/emit.mjs` stitches the host and its
+ * modules into the same IIFE the old 311-line script produced, so the exported `sp*` names keep
+ * their exact identities.
  * @module services/ui/status-panel
  */
+import { resolveStatusPanelDeps } from "./status-panel/deps";
+import { startStatusPanel } from "./status-panel/product";
 
 function recOf(v: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -90,7 +98,7 @@ export function detectCtx(modelId: unknown, exact: unknown, hints: unknown): num
     if (!Array.isArray(h) || h.length < 2) continue;
     try {
       if (new RegExp(String(h[0]), "i").test(s)) return Number(h[1]);
-    } catch (e) {}
+    } catch (e) { swallow("ui.status-panel", e); }
   }
   return 0;
 }
@@ -183,12 +191,12 @@ export function collectSnapshot(src: CollectSources): CtxSnapshot {
       : [];
     loreCount = entries.length;
     loreTokens = est(entries.map((e) => recOf(e).name ? String(recOf(e).name) + "\n" + String(recOf(e).content || "") : String(recOf(e).content || "")).join("\n"));
-  } catch (e) {}
+  } catch (e) { swallow("ui.status-panel", e); }
 
   let skillsText = "";
   try {
     skillsText = src.skills && src.skills.buildCatalogPrompt ? src.skills.buildCatalogPrompt() : "";
-  } catch (e) {}
+  } catch (e) { swallow("ui.status-panel", e); }
 
   let presetsText = "";
   try {
@@ -197,7 +205,7 @@ export function collectSnapshot(src: CollectSources): CtxSnapshot {
       .filter((p) => p && recOf(p).enabled)
       .map((p) => String(recOf(p).content || ""))
       .join("\n");
-  } catch (e) {}
+  } catch (e) { swallow("ui.status-panel", e); }
 
   let msgTokens = 0;
   let reasoningTokens = 0;
@@ -210,7 +218,7 @@ export function collectSnapshot(src: CollectSources): CtxSnapshot {
     if (attTk) {
       try {
         attTokens += attTk(m) || 0;
-      } catch (e) {}
+      } catch (e) { swallow("ui.status-panel", e); }
     }
   });
   try {
@@ -219,7 +227,7 @@ export function collectSnapshot(src: CollectSources): CtxSnapshot {
       const rec = recOf(p);
       if (rec.kind === "text") attTokens += est("【文件:" + String(rec.name || "") + "】" + String(rec.text || ""));
     });
-  } catch (e) {}
+  } catch (e) { swallow("ui.status-panel", e); }
 
   const sumText = String(src.summaryText() || "");
   const sumTokens = est(sumText);
@@ -231,15 +239,15 @@ export function collectSnapshot(src: CollectSources): CtxSnapshot {
   let cost: unknown = null;
   try {
     cost = src.cost && src.cost.getCostStats ? src.cost.getCostStats() : null;
-  } catch (e) {}
+  } catch (e) { swallow("ui.status-panel", e); }
   let usage: unknown = null;
   try {
     usage = src.cost && src.cost.getUsageStats ? src.cost.getUsageStats() : null;
-  } catch (e) {}
+  } catch (e) { swallow("ui.status-panel", e); }
   let sync: unknown = null;
   try {
     sync = src.sync && src.sync.getStatus ? src.sync.getStatus() : null;
-  } catch (e) {}
+  } catch (e) { swallow("ui.status-panel", e); }
 
   return {
     total: total,
@@ -377,4 +385,16 @@ export function sysHtml(s: CtxSnapshot, esc: (s: unknown) => string): string {
   const left = s.summaryTrigger - s.msgs;
   rows.push(["历史压缩", s.msgs + "/" + s.summaryTrigger + " 条" + (left <= 0 ? ' <span class="sp-warn">将触发摘要</span>' : "")]);
   return rows.map((row) => '<div class="sp-kv"><span class="k">' + row[0] + '</span><span class="v">' + row[1] + "</span></div>").join("");
+}
+
+/**
+ * Assemble the status panel over the browser globals (services/ui/status-panel/*.ts).
+ *
+ * The rules above are DOM-free; the skeleton, the input wiring and the refresh loop are typed
+ * factories one directory down, and deps.ts is the one file that reads the document, the storage
+ * key and the sibling services. The adapter (tooling/l0/wiring/status-panel.js) calls this once at
+ * boot, and the readyState gate inside keeps the old DOMContentLoaded timing.
+ */
+function initStatusPanel(): void {
+  startStatusPanel(resolveStatusPanelDeps());
 }

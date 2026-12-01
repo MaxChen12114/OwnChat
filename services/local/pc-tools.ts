@@ -1,13 +1,20 @@
 /**
  * The remote-desk tool group, minus transport: the sixteen `pc_*` descriptions, parameter tables,
  * argument clamps, result text and the failure map to user-facing guidance. Nothing here reads
- * storage or opens a socket — the wiring injects the gate, the two call ports and the image hooks.
+ * storage or opens a socket — the ports carry the gate, the two call paths and the image hooks.
  *
  * Every `run` answers in text instead of throwing. A desk that is locked, switched off or
  * unreachable is a normal outcome the model should read and route around; a rejected tool aborts
  * the whole turn instead, which is why the transport errors come back as guidance strings.
+ *
+ * The browser half — the gate storage, the Rust/Worker transports, both timeout layers and the image
+ * exits — is the typed factory set under services/local/pc-tools/; deps.ts there is the one platform
+ * reader.
  * @module services/local/pc-tools
  */
+import { resolvePcToolsDeps } from "./pc-tools/deps";
+import { createPcToolsProduct } from "./pc-tools/product";
+import type { PcToolsProduct } from "./pc-tools/product";
 
 /** The five inputs the gate needs: two switches, two tokens and whether a desktop shell is present. */
 export interface PcGate {
@@ -704,4 +711,18 @@ export function definePcTools(registry: unknown, ports: PcToolPorts): number {
   const tools = buildTools(ports);
   for (let i = 0; i < tools.length; i++) Reflect.apply(define, registry, [tools[i]]);
   return tools.length;
+}
+
+/**
+ * Assemble the remote-desk product over the browser globals (services/local/pc-tools/*.ts).
+ *
+ * The tool definitions above stay platform-free; the gate storage, the two transports with their two
+ * timeout layers and the image exits are typed factories one directory down, and
+ * `pc-tools/deps.ts` is the one file that reads `localStorage`, `fetch`, `tauriSvc`, `attachSvc` and
+ * the four `hostApi` image contracts. The adapter (tooling/l0/wiring/pc-tools.js) provides the result
+ * through `hostApi.provide("pcTools", …)`, so the frozen contract surface is unchanged.
+ * @returns The facade the adapter provides as `pcTools`.
+ */
+function initPcTools(): PcToolsProduct {
+  return createPcToolsProduct(resolvePcToolsDeps());
 }

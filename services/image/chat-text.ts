@@ -18,8 +18,17 @@
  * A scene whose subject is clearly not the character (a screenshot, food, a pet) must be generated
  * text-to-image. Routing it through the base-image edit would paint the character's face onto it —
  * that bug is why `looksLikeScene` exists.
+ *
+ * The browser half (settings storage, the photo bubble, the cooldown gate, the settings card and the
+ * call into the image module) lives in the `chat-text/` directory behind one resolved platform
+ * object; this file keeps the rules and assembles them into `window.chatImageTextSvc`.
+ * `tooling/l0/emit.mjs` stitches the host and its modules into the same IIFE the old 324-line script
+ * produced, so the 27 exported names keep their exact identities.
  * @module services/image/chat-text
  */
+import { resolveChatTextDeps } from "./chat-text/deps";
+import { createChatImageText } from "./chat-text/product";
+import type { ChatImageTextApi } from "./chat-text/product";
 
 export type PhotoKind = "selfie" | "scene";
 
@@ -303,4 +312,17 @@ export function mockImage(text: unknown): string {
 export function timeoutFor(kind: PhotoKind, hasBase: boolean): number {
   if (kind === "scene") return 120000;
   return hasBase ? 180000 : 300000;
+}
+
+/**
+ * Assemble the chat-image product over the browser globals (services/image/chat-text/*.ts).
+ *
+ * The rules above are DOM-free; the settings/counter/base-image port, the photo bubble, the send
+ * gate and the settings card are typed factories one directory down, and deps.ts is the one file
+ * that reads the five storage keys, the two sibling image/character services and the card shell.
+ * The adapter (tooling/l0/wiring/chat-image-text.js) publishes the result as
+ * `window.chatImageTextSvc` — the same ten-name facade the old file exposed.
+ */
+function initChatImageText(): ChatImageTextApi {
+  return createChatImageText(resolveChatTextDeps());
 }

@@ -1,20 +1,40 @@
-// core/host-api.ts — the hostApi v1 contract skeleton (L1a, item 2)
+// core/host-api.ts — the hostApi v1 contract surface (L1a, item 2) + the typed registry (α5)
 //
 // Role: the single window contract surface the repository converges on. The page is still a few
 // hundred classic scripts calling each other through globals, so load order decides what mounts;
 // without a fixed shape, every later annotation documents an accidental shape instead of a contract.
 //
-// Scope: types only. Nothing is assembled at runtime yet — the browser has no window.hostApi until
-// the compat shadow layer is wired in, which is why globals.d.ts still carries the old facade
-// declarations. Deleting them now would turn the files already running under @ts-check red for no
-// gain; "no new globals" is enforced by the frozen-name gate in tooling/scripts/check-contracts.mjs instead
-// (positive control: adding a contract name exits 1 and names it).
+// Scope: types plus the contract-name union. The runtime half is core/host-api.compat.ts, which is
+// emitted into public/shared/core/host-api.compat.js and mounts window.hostApi. globals.d.ts still
+// carries the old facade declarations during the shadow period; deleting them now would turn the
+// files already running under @ts-check red for no gain. "No new globals" is enforced by the
+// frozen-name gate in tooling/scripts/check-contracts.mjs, and "new readers go through hostApi" by
+// the direct-read ratchet in the same script (tooling/typecheck/direct-reads.json).
+//
+// The registry (`get`/`provide`/`has`) is the single access point for the frozen `window.__*` names.
+// `HostContractName` is derived from the runtime table in compat.ts, so a typo cannot compile and
+// the table cannot drift from the type. Values are `unknown`: every contract has its own shape and
+// claiming one here would be a lie; callers narrow, which is the opposite of an escape type.
+//
+// The second registry (`service`/`provideService`/`hasService`) covers the unprefixed service
+// globals: `HostServiceName` is derived from SERVICE_CONTRACTS the same way, and
+// `HostServiceValueMap` reads each name's existing `Window` declaration, so a migrated reader gets
+// the type the direct read had without a second describing-the-same-object interface. The table,
+// the type and the runtime method live in one place; publishers keep assigning the legacy global.
 //
 // House rules for this file: no loose escape types, no type assertions, no suppression comments.
 //
 // Retire criterion: unchanged for 30 consecutive days.
 //
 // @module core/host-api
+
+import type { HOST_CONTRACTS, SERVICE_CONTRACTS } from "./host-api.compat";
+
+/** Contract name = a key of the runtime table; derived so table and type cannot drift. */
+export type HostContractName = keyof typeof HOST_CONTRACTS;
+
+/** Service name = a key of the unprefixed service table; a typo cannot compile and the table cannot drift. */
+export type HostServiceName = keyof typeof SERVICE_CONTRACTS;
 
 // tools is the L2 agent-tool-layer contract slot.
 //
@@ -59,6 +79,41 @@ export interface ToolHostApi {
   readonly manifest?: ToolManifest;
 }
 
+/**
+ * Per-name value type for the registry. The legacy global is already declared on `Window` by the
+ * slice that owns it; the registry reads that declaration instead of introducing a second, drifting
+ * shape. A contract without a `Window` declaration resolves to `unknown` — the honest answer, and
+ * exactly the old direct-read type. No assertion is involved: the declaration is the same one the
+ * pre-migration direct read used.
+ */
+export type HostContractValueMap = {
+  [K in HostContractName]: `__${K}` extends keyof Window ? Window[`__${K}`] : unknown;
+};
+
+/**
+ * Per-name value type for the service registry (2026-11-30, fourth round). Same rule as
+ * {@link HostContractValueMap}, one level simpler: the key *is* the legacy global name, so the
+ * value type is the `Window` declaration of that exact property. A name without a `Window`
+ * declaration resolves to `unknown` — the honest answer, and the type the pre-migration direct read
+ * had. No assertion is involved; the declaration is the one the direct read used.
+ */
+export type HostServiceValueMap = {
+  [K in HostServiceName]: K extends keyof Window ? Window[K] : unknown;
+};
+
+/**
+ * The registry reader a page-global port exposes: one typed `service` method, no wrapper, no cast.
+ *
+ * Slice deps files receive the platform global as a narrowed interface (`UnlockPlatformGlobal`,
+ * `StoragePlatformGlobal`, …) instead of touching `window` themselves. Those interfaces used to
+ * list the individual service members (`feedbackSvc?`, `tauriSvc?`, …), which is the same shape
+ * described twice — once here and once in the `Window` declaration. They now name this reader, so
+ * the port stays narrow while the value types still come from the one table.
+ */
+export interface HostServiceReader {
+  service<K extends HostServiceName>(name: K): HostServiceValueMap[K] | undefined;
+}
+
 /** The one window contract surface. Members are camelCase, replacing the old double-underscore names. */
 export interface HostApi {
   /** App shell: conversation / send / status panel read-only data. Source: tooling/l0/wiring/app.js (product /services/chat/app.js) */
@@ -86,6 +141,36 @@ export interface HostApi {
    * facts apart lets L2 policy code read hostApi.tools and then decide whether the manifest is ready.
    */
   tools: ToolHostApi;
+  /**
+   * Read one frozen `window.__*` contract by its short name: `"memCore"` reads the `__memCore`
+   * global named in HOST_CONTRACTS, which `provide` writes and un-migrated code still assigns, so
+   * both worlds see one value. Returns `undefined` for an unknown or missing contract — a read must
+   * never break boot.
+   */
+  get<K extends HostContractName>(name: K): HostContractValueMap[K];
+  /**
+   * Publish one contract by writing the legacy global named in HOST_CONTRACTS. That global is the
+   * one store during the shadow period, which is what keeps old callers and dispose/reassign paths
+   * working unchanged. Throws on an unknown name (a typo at a publish point is a bug, not a test).
+   */
+  provide(name: HostContractName, impl: unknown): void;
+  /** Whether a contract is present on its legacy global. */
+  has(name: HostContractName): boolean;
+  /**
+   * Read one unprefixed service global by name: `"characterSvc"` reads `window.characterSvc` — the
+   * property `provideService` writes and the un-migrated publishers still assign directly, so both
+   * worlds see one value. Returns `undefined` for an unknown or missing service: a read must never
+   * break boot, and `undefined` is exactly what the old direct read produced for a missing global.
+   */
+  service<K extends HostServiceName>(name: K): HostServiceValueMap[K] | undefined;
+  /**
+   * Publish one service by writing its legacy global (the same property name, no prefix). The
+   * global stays the one store during the shadow period, which keeps delete/reassign sites working
+   * unchanged. Throws on an unknown name — a typo at a publish point is a bug, not a test.
+   */
+  provideService(name: HostServiceName, impl: unknown): void;
+  /** Whether a service is present on its legacy global. */
+  hasService(name: HostServiceName): boolean;
 }
 
 declare global {

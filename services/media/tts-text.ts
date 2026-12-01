@@ -14,11 +14,18 @@
  * empty clip per stray comma.
  *
  * No ports: this is pure string work, and it is deliberately separate from the service calls so the
- * splitting rules can be exercised without a TTS backend.
+ * splitting rules can be exercised without a TTS backend. The backend half (config, native probing,
+ * synthesis, playback, the speak button) lives in `./tts/` and is mounted by {@link initTts}.
  *
  * Lock: `test/tts-text.test.mjs` (written with the migration).
  * @module services/media/tts-text
  */
+
+import type { TtsDeps, TtsFacade } from "./tts/deps";
+import { createTtsPlayer } from "./tts/play";
+import { createTtsState } from "./tts/state";
+import { createTtsSynth } from "./tts/synth";
+import { createTtsUi } from "./tts/ui";
 
 /**
  * `[name:value]` with a short name and a short value — the voice-tag shape. The character class
@@ -84,5 +91,67 @@ export function createTtsText(): TtsTextApi {
     stripVoiceTags: stripVoiceTags,
     cleanForSpeech: cleanForSpeech,
     splitSentences: splitSentences,
+  };
+}
+
+/**
+ * Mount the local speech engine: config/synthesis, playback and the per-bubble UI over one state.
+ *
+ * `tooling/l0/wiring/tts.js` calls this with `resolveTtsDeps()` (declared in `./tts/deps.ts`),
+ * publishes `product.omni` on `window.omniTtsSvc`, then calls `product.start()`. Splitting those two
+ * steps is what keeps the old order: the frozen handle is assigned before the first boot attempt, so
+ * an early `speak()` never lands on a half-published facade.
+ *
+ * Nothing is exported here on purpose: the artifact's export bridge stays exactly the five text
+ * names, which `test/tts-text.test.mjs` drives the rules through.
+ *
+ * @param deps - The page ports; the only place this slice names a service global.
+ */
+function initTts(deps: TtsDeps) {
+  const state = createTtsState(deps.available());
+  const text = createTtsText();
+  const synth = createTtsSynth(deps, state);
+  const player = createTtsPlayer(deps, state, synth, text);
+  const ui = createTtsUi(deps, state, player, synth, text);
+
+  const omni: TtsFacade = {
+    speak: player.speak,
+    stop: player.stop,
+    cfg: synth.cfg,
+    refreshNativeCfg: synth.refreshNativeCfg,
+    probeService: synth.probeService,
+    isPlaying: player.isPlaying,
+    whenIdle: player.whenIdle,
+    synthWith: synth.synthWith,
+    enqueuePlay: player.enqueuePlay,
+    splitSentences: text.splitSentences,
+    cleanForSpeech: text.cleanForSpeech,
+    getAuxRefs: synth.getAuxRefs,
+    setAuxRefs: synth.setAuxRefs,
+    listInstalledModels: synth.listInstalledModels,
+    switchWeights: synth.switchWeights,
+    getCurrentWeights: synth.getCurrentWeights,
+    applySavedWeights: synth.ensureSavedWeights,
+    warmup: synth.warmup,
+    pickFile: synth.pickFile,
+    pickFiles: synth.pickFiles,
+  };
+  // Cloud speech (2026-11-25) is loaded before this file and exposed under a non-frozen name. Fold
+  // it into the single frozen handle so callers need only one speech object; no new window.__* is
+  // added.
+  try {
+    const cloud = deps.cloud();
+    if (cloud) omni.cloud = cloud;
+  } catch (e) {
+    /* a missing cloud facade leaves the local engine as the only voice */
+  }
+
+  return {
+    omni: omni,
+    /** Desktop only: the web has neither the port nor the proxy, so nothing is observed there. */
+    start: function (): void {
+      if (!state.inApp) return;
+      ui.start();
+    },
   };
 }

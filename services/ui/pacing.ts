@@ -10,10 +10,16 @@
  * Delays are clamped to PACING_MAX_DELAY_MS: the setting is a free-text number, and a value in the
  * minutes reads as a hang rather than as pacing.
  *
- * Timers, the typing row and the storage reads stay in the wiring; this module only decides.
+ * This file keeps the decisions and the assembly; the timers, the typing row and the storage reads
+ * live in `./pacing/` behind one {@link PacingDeps} object (resolvePacingDeps is the slice's only
+ * page boundary), and {@link initPacing} mounts the product the adapter publishes.
  *
  * @module services/ui/pacing
  */
+
+import type { PacingCard, PacingDeps, PacingInput } from "./pacing/deps";
+import { createPacingQueue, type PacingQueuePorts } from "./pacing/queue";
+import { createPacingTyping } from "./pacing/typing";
 
 export const PACING_LS_ENABLED = "cfw_reply_pacing_v1";
 export const PACING_LS_DELAY = "cfw_reply_pacing_delay_v1";
@@ -158,4 +164,83 @@ export function pacingReplyPlan<T extends { id?: unknown }>(input: {
   }
   const first = input.mode === "subset" ? pacingPickOnlineCard(input.cards || [], null, input.rand) : null;
   return { cards: [first], speaker: first ?? input.activeCard, relay: true };
+}
+
+/* ── Assembly ───────────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The per-conversation host object `create(host)` receives. Every member is optional: the old
+ * wiring defaulted each one, and a trimmed build (or a test) may pass only the ports it needs.
+ */
+export interface PacingHost {
+  getInput?(): PacingInput | null;
+  attCount?(): number;
+  pushUser?(text: string): void;
+  afterQueue?(): void;
+  isGroupChatActive?(): boolean;
+  parseAtMentions?(text: string): PacingCard[];
+  getActiveCard?(): PacingCard | null;
+  isConvBusy?(convId: string): boolean;
+  activeConvId?(): string;
+  sendOne?(options: { allowEmptyText: boolean; asCard?: PacingCard | null }): Promise<unknown>;
+  runAutoRelay?(reply: unknown, speaker: PacingCard | null): void;
+  getChat?(): HTMLElement | null;
+  getSpacer?(): HTMLElement | null;
+  isNearBottom?(): boolean;
+  scrollToBottom?(): void;
+}
+
+/**
+ * Mount one pacing product for one conversation.
+ *
+ * The host ports are the engine's own surface: `pushUser` writes UI and session without calling the
+ * model, `afterQueue` clears the input and settles the scroll, `sendOne` performs exactly one reply
+ * for one character. Nothing here reaches past those ports, which is what keeps the debounce
+ * testable and what the old wiring's contract promised app.js.
+ *
+ * @param host - the conversation ports; missing members fall back to the old no-op defaults.
+ * @param deps - the page ports resolved by the adapter (`resolvePacingDeps`).
+ */
+function initPacing(host: PacingHost | null | undefined, deps: PacingDeps) {
+  const h = host || {};
+  const ports: PacingQueuePorts = {
+    getInput: h.getInput || (() => null),
+    attCount: h.attCount || (() => 0),
+    pushUser: h.pushUser || (() => {}),
+    afterQueue: h.afterQueue || (() => {}),
+    isGroupChatActive: h.isGroupChatActive || (() => false),
+    parseAtMentions: h.parseAtMentions || (() => []),
+    getActiveCard: h.getActiveCard || (() => null),
+    isConvBusy: h.isConvBusy || (() => false),
+    activeConvId: h.activeConvId || (() => ""),
+    sendOne: h.sendOne || (async () => null),
+    runAutoRelay: h.runAutoRelay || (() => {}),
+  };
+
+  const typing = createPacingTyping(deps, {
+    getChat: h.getChat || (() => null),
+    getSpacer: h.getSpacer || (() => null),
+    isNearBottom: h.isNearBottom || (() => false),
+    scrollToBottom: h.scrollToBottom || (() => {}),
+  });
+  const queue = createPacingQueue(deps, typing, ports);
+
+  return {
+    pacingEnabled: queue.pacingEnabled,
+    pacingBaseDelay: queue.pacingBaseDelay,
+    groupOnlineMode: queue.groupOnlineMode,
+    showTyping: typing.showTyping,
+    hideTyping: typing.hideTyping,
+    dedupeCards: (cards: readonly (PacingCard | null | undefined)[]) => pacingDedupeCards(cards || []),
+    pickRandomOnlineCard: (excludeCard?: PacingCard | null) =>
+      pacingPickOnlineCard(
+        deps.sceneCards(),
+        excludeCard && typeof excludeCard.id === "string" ? excludeCard.id : null,
+        () => Math.random(),
+      ),
+    queueSend: queue.queueSend,
+    fireReply: queue.fireReply,
+    clearPendingTimers: queue.clearPendingTimers,
+    _debugPending: queue.debugPending,
+  };
 }

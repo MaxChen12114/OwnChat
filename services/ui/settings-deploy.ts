@@ -13,9 +13,16 @@
  * catalog messages instead of a sentence glued together in code.
  *
  * Boundary: pure functions over `unknown` JSON plus the pack catalogue. Fetching a pack, reading
- * localStorage, calling `backupSvc`/`syncSvc` and touching the DOM all stay in the wiring.
+ * localStorage, calling `backupSvc`/`syncSvc` and touching the DOM live in `./settings-deploy/`
+ * (the card, the executor ports and the first-connect notice), mounted by {@link initSettingsDeploy}.
  * @module services/ui/settings-deploy
  */
+
+import type { DeployDeps } from "./settings-deploy/deps";
+import { createDeployCard } from "./settings-deploy/card";
+import { createDeployFirstConnect } from "./settings-deploy/first-connect";
+import { createDeployPorts } from "./settings-deploy/ports";
+import { createDeployState } from "./settings-deploy/state";
 
 /** A message in the catalog: `key` plus interpolation params (params may nest descriptors). */
 export interface Copy {
@@ -211,4 +218,41 @@ export function deployAllowed(manifest: unknown): boolean {
   if (!manifest || typeof manifest !== "object") return false;
   const caps = recOf(recOf(manifest).capabilities);
   return caps.deploy === true;
+}
+
+/**
+ * Mount the deploy card: one state, the executor ports, the first-connect notice and the card.
+ *
+ * `tooling/l0/wiring/settings-deploy.js` calls this with `resolveDeployDeps()` (declared in
+ * `./settings-deploy/deps.ts`), publishes the six members on `window.settingsDeploy` and then runs
+ * `boot()` — the bounded wait-for-manifest probe, which used to be the wiring's own IIFE.
+ *
+ * The card getter handed to the notice is late-bound because the notice only shares the card's
+ * capability line and the card is built after it; by the time the subscription or a check runs, the
+ * card exists.
+ *
+ * Nothing is exported here on purpose: the artifact's export bridge stays exactly the nine copy/
+ * catalogue names it had before the split.
+ *
+ * @param deps - The page ports; the only place this slice names a service global.
+ */
+function initSettingsDeploy(deps: DeployDeps) {
+  const state = createDeployState();
+  const ports = createDeployPorts(deps);
+  let card: ReturnType<typeof createDeployCard> | null = null;
+  const firstConnect = createDeployFirstConnect(deps, state, ports, function () {
+    return card;
+  });
+  card = createDeployCard(deps, state, ports, firstConnect);
+
+  return {
+    keys: DEPLOY_STORAGE_KEYS,
+    catalog: DEPLOY_PACK_CATALOG,
+    mountCard: card.mountCard,
+    checkFirstConnect: firstConnect.check,
+    preview: card.preview,
+    applyFirstConnect: firstConnect.apply,
+    /** The bounded wait-for-manifest probe; the adapter runs it once after publishing. */
+    boot: firstConnect.boot,
+  };
 }

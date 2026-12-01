@@ -149,12 +149,12 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
           return dm ? [{ id: String(dm), label: String(dm) }] : [];
         }
       }
-    } catch (e) {}
+    } catch (e) { swallow("model-router.model-catalog", e); }
     const base = normalizeModelList(mode === "fast" ? (ports.appModelsFast() || MODELS_FAST) : (ports.appModelsFree() || MODELS_FREE));
     try {
       const saved = normalizeModelList(JSON.parse(ports.storage.getItem(modelPoolKey(mode)) || "[]"));
       if (saved.length) return saved;
-    } catch (e) {}
+    } catch (e) { swallow("model-router.model-catalog", e); }
     return base;
   }
   function runtimeDefaultModel(mode: string, models: unknown): string {
@@ -171,7 +171,7 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
           if (dm && mArr.some(function (m) { return (m && typeof m === "object") ? toRec(m).id === dm : false; })) return String(dm);
         }
       }
-    } catch (e) {}
+    } catch (e) { swallow("model-router.model-catalog", e); }
     const configured = mode === "fast" ? ports.appDefaultModelFast() : ports.appDefaultModelFree();
     const modelsArr = Array.isArray(models) ? models : [];
     if (configured && !isPlaceholderModel(configured) && modelsArr.some(function (m) { return (m && typeof m === "object") ? toRec(m).id === configured : false; })) return String(configured);
@@ -190,14 +190,14 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
           if (res && typeof res === "object" && toRec(res).ok) { if (mode === getMode()) refreshModels(); return true; }
         }
       }
-    } catch (e) {}
+    } catch (e) { swallow("model-router.model-catalog", e); }
     try {
       const headers: Record<string, string> = {};
       try {
         const au = ports.auth();
         const tk = (au && typeof au.getToken === "function") ? au.getToken() : null;
         if (tk) headers.Authorization = "Bearer " + tk;
-      } catch (e) {}
+      } catch (e) { swallow("model-router.model-catalog", e); }
       const r = await fetch("/api/models?mode=" + encodeURIComponent(mode), { headers: headers });
       const d = await r.json().catch(function () { return null; });
       const models = normalizeModelList(d && typeof d === "object" ? toRec(d).models : null);
@@ -222,7 +222,7 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
         ports.alertMsg("访客模式：请先在 设置 → 模型 API 新增自己的渠道并填写 Key。");
         return false;
       }
-    } catch (e) {}
+    } catch (e) { swallow("model-router.model-catalog", e); }
     const cp = (customProvider && typeof customProvider === "object") ? toRec(customProvider) : {};
     if (cp.endpoint && cp.model) return true;
     if (model && !isPlaceholderModel(model)) return true;
@@ -252,7 +252,7 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
         const rec = toRec(d);
         if (typeof rec.error === "string" && rec.error) return rec.error;
       }
-    } catch (e) {}
+    } catch (e) { swallow("model-router.model-catalog", e); }
     return s.slice(0, 400);
   }
   function looksLikeInvalidModel(status: unknown, text: unknown): boolean {
@@ -275,12 +275,12 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
       const btn = doc.createElement("button");
       btn.type = "button"; btn.className = "smallbtn model-reselect-btn"; btn.textContent = "选择新模型";
       btn.addEventListener("click", async function () {
-        try { ports.openSettingsCat("modelapi"); } catch (e) {}
+        try { ports.openSettingsCat("modelapi"); } catch (e) { swallow("model-router.model-catalog", e); }
         try {
           const pv = ports.providers();
           const key = (pv && typeof pv.effectiveKey === "function") ? pv.effectiveKey(getMode()) : null;
           if (key && typeof pv.fetchModels === "function") await pv.fetchModels(String(key));
-        } catch (e) {}
+        } catch (e) { swallow("model-router.model-catalog", e); }
         toast("已刷新当前渠道的模型列表 · 在「渠道管理」里勾选新模型", 3600);
       });
       wrap.appendChild(btn);
@@ -290,7 +290,7 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
       wrap.appendChild(hint);
       bubble.appendChild(doc.createElement("br"));
       bubble.appendChild(wrap);
-    } catch (e) {}
+    } catch (e) { swallow("model-router.model-catalog", e); }
   }
 
   return {

@@ -4,8 +4,9 @@
 //
 // Why this lives apart from tooling/l0/manifest.mjs: that module is pinned by a structural lock to expose no
 // write API (the lock proves the read side stays free of side effects), so every disk write belongs
-// here. This file only reads, plans and writes; parseScriptTags / planVersions / render /
-// contentHash come from manifest.mjs.
+// here. This file only reads, plans and writes; parseScriptTags / planVersions / render come from
+// manifest.mjs, and the boot-line renderer/hasher comes from boot-line.mjs (shared with the
+// production index generator, tooling/l0/prod-index.mjs — delegated by `--minify`).
 //
 // Rules (owner decision, 2026-11-14):
 //   1) `?v=` is the content hash (first 8 hex of sha256). Rerun after touching any public/** script;
@@ -25,7 +26,14 @@
 //   node tooling/l0/build.mjs --check    # drift → exit 1 (release gate)
 //   node tooling/l0/build.mjs --write    # write (per-shape semantics; idempotent: no drift, no write)
 //   node tooling/l0/build.mjs --adopt    # one-shot migration: legacy shape → boot shape
+//   node tooling/l0/build.mjs --minify --write|--check
+//                                        # production mode (delegates to prod-index.mjs): render
+//                                        # <prod-root>/public/index.html from the dev index, but hash
+//                                        # every emitted artifact from the minified overlay written by
+//                                        # tooling/l0/prod.mjs. The dev index is never touched;
+//                                        # `public/` stays the dev product.
 // Common flag: --root DIR (defaults to the repo root; tests point it at a synthetic fixture).
+//              --prod-root DIR (production overlay root; defaults to <root>/build/prod).
 // Exit codes: 0 = fine or already current; 1 = missing file (fail-closed) / drift under --check /
 // corrupt manifest.
 //
@@ -39,46 +47,12 @@ import fs from "node:fs";
 import { scanToolPages, catalogState, placeCatalog } from "./tool-pages.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseScriptTags, planVersions, render, contentHash, stripComments } from "./manifest.mjs";
+import { parseScriptTags, planVersions, render, stripComments } from "./manifest.mjs";
+// Boot-line rendering/hashing lives in boot-line.mjs: the production generator hashes the minified
+// overlay with the same renderer, so `?v=` semantics cannot fork between dev and prod.
+import { BOOT_MARK, bootSpan, renderBootLine, toRenderItems } from "./boot-line.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const BOOT_MARK = "l0-boot-v1";
-
-/**
- * The boot-line loader body, extracted textually from tooling/boot.ts — the single definition. It is not
- * imported because CI runs Node 20, which has no type stripping; a failed extraction is red on
- * purpose, never a silent fallback to an inline copy.
- */
-function bootLoader() {
-  // Anchored one level above tooling/l0/ (the tooling/ folder) so it ignores --root: fixtures test emission, and the
-  // loader always comes from the repo's tooling/boot.ts.
-  const src = fs.readFileSync(path.resolve(HERE, "..", "boot.ts"), "utf8");
-  const m = /^export const BOOT_LOADER_BODY = "(.*)";$/m.exec(src);
-  if (!m) throw new Error("tooling/boot.ts 缺 BOOT_LOADER_BODY（加载器真源被改形，同步锁会拦）");
-  return JSON.parse('"' + m[1] + '"');
-}
-
-/** Render the boot line from manifest items (v = content hash; routes carry none; cdn keeps SRI). */
-function renderBootLine(items) {
-  return "<script>/*" + BOOT_MARK + "*/(function(){var m=" + JSON.stringify(items) + ";" + bootLoader() + "})();</script>";
-}
-
-/** Manifest item + on-disk content → render item. A missing file throws here: the fail-closed point. */
-function toRenderItems(manifest, root) {
-  return manifest.map((it) => {
-    if (it.c === "cdn") {
-      const o = { s: it.s };
-      if (it.x) o.x = it.x;
-      if (it.o) o.o = it.o;
-      return o;
-    }
-    if (it.c === "route") return { s: it.s };
-    const abs = path.join(root, "public", ...it.s.split("/").filter(Boolean));
-    // Hash over LF-normalised text (same fix as manifest.mjs): immune to the checkout's line endings.
-    const v = contentHash(fs.readFileSync(abs).toString("utf8").replace(/\r\n/g, "\n"));
-    return it.c === "module" ? { s: it.s, v, t: "module" } : { s: it.s, v };
-  });
-}
 
 /**
  * Extract the external-script manifest from a legacy html. HTML comments sitting immediately above a
@@ -131,25 +105,31 @@ function extractManifest(html, warn) {
   return out;
 }
 
-/** Locate the boot line's source span [open, closeEnd) in the html. */
-function bootSpan(html) {
-  const { entries } = parseScriptTags(html);
-  const boot = entries.find((e) => e.kind === "inline" && (() => {
-    const openEnd = html.indexOf(">", e.offset) + 1;
-    return html.slice(openEnd, html.indexOf("</script", openEnd)).includes(BOOT_MARK);
-  })());
-  if (!boot) return null;
-  const close = html.indexOf("</script", boot.offset);
-  return [boot.offset, close + "</script>".length];
-}
-
-function main() {
+async function main() {
   const argv = process.argv.slice(2);
   const flag = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
   const has = (name) => argv.includes(name);
   // Tests point --root at a synthetic fixture (it must contain public/index.html); the default is
   // the repo root, one level above tooling/l0/.
   const ROOT = path.resolve(flag("--root") || path.resolve(HERE, "../.."));
+  // Production mode is its own generator (tooling/l0/prod-index.mjs): same command line, but it
+  // writes ONLY <prodRoot>/public/index.html and hashes the minified overlay for `?v=`. Delegating
+  // keeps this file focused on the committed dev index (and inside its ≤300-line unit cap), while
+  // the shared renderer in boot-line.mjs keeps both modes on the same hash/render semantics.
+  if (has("--minify")) {
+    if (has("--adopt")) {
+      console.log("[tooling/l0/build] ✗ --adopt 是开发形态的一次性迁移，不能与 --minify 同用");
+      process.exit(1);
+    }
+    const { run } = await import("./prod-index.mjs");
+    await run({
+      root: ROOT,
+      prodRoot: path.resolve(flag("--prod-root") || path.join(ROOT, "build", "prod")),
+      write: has("--write"),
+      check: has("--check"),
+    });
+    return;
+  }
   const HTML_PATH = path.join(ROOT, "public", "index.html");
   // The manifest follows --root as well: the repo's tooling/l0/scripts.json by default, the fixture's own
   // tooling/l0/ directory under test.
@@ -296,4 +276,12 @@ function main() {
   console.log("[tooling/l0/build] 只读完成（旧形态：--write 补 ?v=；收敛 boot 用 --adopt）");
 }
 
-main();
+// CLI guard (same shape as bundle.mjs / prod.mjs): the module is importable without running the
+// generator, and an async production delegation that throws reports a red, not an unhandled rejection.
+const isCli = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isCli) {
+  main().catch((e) => {
+    console.log("[tooling/l0/build] ✗ " + (e && e.message ? e.message : e));
+    process.exit(1);
+  });
+}

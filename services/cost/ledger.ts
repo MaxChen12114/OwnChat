@@ -274,7 +274,7 @@ export function createLedger(ports: LedgerPorts, host?: LedgerHost): CostLedger 
       const p = normalizePricing(pricing);
       if (p) all[key] = p;
     }
-    try { storage.setItem(LS_CUSTOM_PRICING, JSON.stringify(all)); } catch {}
+    try { storage.setItem(LS_CUSTOM_PRICING, JSON.stringify(all)); } catch (e) { swallow("cost.ledger", e); }
     return all;
   }
 
@@ -314,7 +314,7 @@ export function createLedger(ports: LedgerPorts, host?: LedgerHost): CostLedger 
     let id = storage.getItem(LS_DEVICE_ID);
     if (!id) {
       id = "dev_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      try { storage.setItem(LS_DEVICE_ID, id); } catch {}
+      try { storage.setItem(LS_DEVICE_ID, id); } catch (e) { swallow("cost.ledger", e); }
     }
     return id;
   }
@@ -358,12 +358,12 @@ export function createLedger(ports: LedgerPorts, host?: LedgerHost): CostLedger 
       for (const day in log) {
         if (isFlatCostEntry(log[day])) { log[day] = { legacy: log[day] }; migrated = true; }
       }
-      if (migrated) { try { storage.setItem(LS_COST_LOG, JSON.stringify(log)); } catch {} }
+      if (migrated) { try { storage.setItem(LS_COST_LOG, JSON.stringify(log)); } catch (e) { swallow("cost.ledger", e); } }
       return log;
     } catch { return {}; }
   }
   function saveCostLog(log: Record<string, unknown>): void {
-    try { storage.setItem(LS_COST_LOG, JSON.stringify(log)); } catch {}
+    try { storage.setItem(LS_COST_LOG, JSON.stringify(log)); } catch (e) { swallow("cost.ledger", e); }
   }
   function addCostToToday(cost: number, promptTok?: number, completionTok?: number, model?: string, opts?: { est?: boolean }): void {
     // All modes book usage: cost may be 0 on the free tier, but tokens/requests must still land
@@ -415,7 +415,7 @@ export function createLedger(ports: LedgerPorts, host?: LedgerHost): CostLedger 
     // Cost syncs on its own: any completed request queues a push (debounced upstream), and the
     // server merges per day with a max, so devices cannot clobber each other.
     if (ports.onCostAdded) {
-      try { ports.onCostAdded(); } catch {}
+      try { ports.onCostAdded(); } catch (e) { swallow("cost.ledger", e); }
     }
   }
   function getCostStats(): CostStats {

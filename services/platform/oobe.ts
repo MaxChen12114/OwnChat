@@ -4,12 +4,13 @@
  * The wizard is three facts, not three pages: an admin password (the sidecar's access gate), a model
  * key (so a chat can actually leave the machine), and the cloud-sync switch (optional, and only
  * meaningful on a host others also reach). This module owns the *decisions* — should it show, which
- * steps are still blocking, what is a usable key, how a probe result reads — and the wiring owns the
- * DOM.
+ * steps are still blocking, what is a usable key, how a probe result reads — plus the assembly; the
+ * dialog under `services/platform/oobe/` owns the DOM and `deps.ts` there is the only page reader.
+ * `tooling/l0/wiring/oobe.js` is now the adapter: resolve → init → publish `oobeSvc` → subscriptions.
  *
  * Copy is **addressed, not written**: every user-visible sentence here is a `Copy` descriptor
- * (`{ key, params }`) whose text lives in `public/locales/<lang>.json`. The wiring renders it with
- * `__i18n.tCopy`. That keeps this module free of both the DOM and the translation engine, and lets
+ * (`{ key, params }`) whose text lives in `public/locales/<lang>.json`. The dialog renders it with
+ * the i18n port. That keeps this module free of both the DOM and the translation engine, and lets
  * `test/i18n-catalog.test.mjs` prove that every key it can emit exists in both catalogs.
  *
  * Storage split, deliberately: the "already seen" flag lives in the native KV (`ownchat` namespace,
@@ -22,6 +23,9 @@
  * who tried one and it failed.
  * @module services/platform/oobe
  */
+import type { OobeDeps } from "./oobe/deps.ts";
+import { createOobeWizard } from "./oobe/dialog.ts";
+import { createOobeWizardState, currentState, probe } from "./oobe/state.ts";
 
 /** A message in the catalog: `key` plus interpolation params (params may nest descriptors). */
 export interface Copy {
@@ -175,4 +179,74 @@ export function syncValue(on: boolean): "1" | "0" {
 /** Parse the `host` namespace JSON blobs without letting a corrupt value crash the dialog. */
 export function readFlag(raw: string | null): boolean {
   return typeof raw === "string" && raw === "1";
+}
+
+/* ── Assembly ─────────────────────────────────────────────────────────────────────────────── */
+
+/** The frozen `window.oobeSvc` surface: version, open/close, state snapshot, probe-and-render. */
+export interface OobeApi {
+  v: number;
+  open(): void;
+  close(): void;
+  /** The current state; `health` is the probe result the caller already has, when it has one. */
+  state(health?: HostHealth): OobeState;
+  /** Probe, render, and answer the state the probe produced. */
+  refresh(): Promise<OobeState>;
+}
+
+/** What the adapter mounts: the published api plus the tray / first-run subscriptions. */
+export interface OobeHost {
+  api: OobeApi;
+  start(): void;
+}
+
+/**
+ * Build the wizard from resolved dependencies.
+ *
+ * The gate is the old file's: no `storageSvc` or no `hostSvc` means a web build (there is no local
+ * host to configure), and a non-shell page never opens the wizard — the deployment is the host and a
+ * "paste your admin password" prompt would be the wrong shape there.
+ * @param deps - page services and ports resolved by tooling/l0/wiring/oobe.js.
+ * @returns The product, or null when this page must stay out of the way.
+ */
+function initOobe(deps: OobeDeps): OobeHost | null {
+  if (!deps.storage || !deps.host) return null;
+  if (!deps.shell) return null;
+  // Touch the lazy `host` namespace once the gate passed: the old file opened it at load, so its
+  // preload had a head start before the 900 ms first-run decision reads the flags. The web never
+  // reaches this line, which is why the resolver defers it.
+  void deps.hostKv;
+  const wiz = createOobeWizardState();
+  const wizard = createOobeWizard(deps, wiz);
+  const api: OobeApi = {
+    v: 1,
+    open: wizard.open,
+    close: wizard.close,
+    state: function (health?: HostHealth) {
+      return currentState(deps, health);
+    },
+    refresh: function () {
+      return probe(deps).then(function (health) {
+        wizard.render(currentState(deps, health));
+        return currentState(deps, health);
+      });
+    },
+  };
+
+  function start(): void {
+    // Tray entry → host wiring re-broadcast → here.
+    deps.win.on("ownchat:host-settings", function () {
+      wizard.open();
+    });
+
+    // First run: wait for the first paint, then decide. `shouldShow` is the engine's call.
+    setTimeout(function () {
+      probe(deps).then(function (health) {
+        const state = currentState(deps, health);
+        if (shouldShow(state)) wizard.open();
+      });
+    }, 900);
+  }
+
+  return { api: api, start: start };
 }

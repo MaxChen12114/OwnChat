@@ -1,5 +1,4 @@
-// core/slot-registry.ts — the L1b slot registry contract skeleton: types plus the frozen data
-// table, no runtime attached.
+// core/slot-registry.ts — the L1b slot registry: types, the frozen data table and the runtime.
 //
 // Why it exists: settings/sidebar cards used to be mounted by whoever loaded first, each doing its
 // own getElementById('xxxSlot') with one of three lookup styles and a hand-strung `||` fallback
@@ -7,10 +6,15 @@
 // "which slots exist, who mounts into them, where they fall back" from the call sites into one
 // table.
 //
-// Contract layer only: no implementation, no assembly, nothing written to window (the L1a frozen
-// list forbids new globals). The runtime twin is public/shared/core/slot-registry.js; the app side
-// consumes only the interfaces below. Zero imports, zero type escapes — the check-types escape
-// ratchet only goes down, so a new file must start at 0.
+// Slotless wave (2026-11-30): index.html no longer ships the 15 `<div id="...Slot">` hosts. Each
+// spec names its host container in `parent` (plus an optional `before` anchor and `className`), and
+// the runtime creates the div on init in table order. A card that needs a new section can declare
+// its own slot through declareCard(parent: ...), so adding a card stays a one-file change.
+//
+// Contract layer only: no imports, nothing written to window (the L1a frozen list forbids new
+// globals). The runtime twin is public/shared/core/slot-registry.js; the app side consumes only the
+// interfaces below. Zero type escapes — the check-types escape ratchet only goes down, so a new
+// file must start at 0.
 //
 // Three semantics read out of the implementations that callers MUST keep:
 //  1. Occupancy is keyed by card id, not slot: `if (!slot || document.getElementById(cardId))
@@ -21,16 +25,28 @@
 //     falling back to the #settings root changes the style context entirely. Hence `fallbacks` and
 //     `rootFallback` are two fields, never one.
 //
+// The mount API (declareCard) absorbs the old three-line boilerplate — `pick` → `claim` →
+// `getElementById(cardId)` guard — one card at a time. It re-uses pick/claim unchanged (no
+// re-resolution logic of its own), stamps `data-card="<id>"` on the mounted element so card CSS
+// can move under a per-card scope, and fences build() failures into a visible placeholder card:
+// the original wrong-chain bug was "a card vanish on some devices — no error, no log", so a mount
+// failure here must never be silent — fence + console.error. A build() that returns without
+// leaving `getElementById(id)` resolvable is reported as "no-card" (the same vanish, now logged).
+// Existing pick/claim call sites stay valid; migration is per-card, and a card whose guard id
+// sits on an inner control must move that id onto the card element before converting.
+// There is no dev HUD error channel today (the dev console service captures chat traffic only),
+// so the fence reports through console.error only; hook a HUD here if one ever appears.
+//
 // Every `evidence` entry below is re-read by the test against the named file and line; evidence
 // that does not actually contain the slot id fails the build.
 // @module core/slot-registry
 
-// Slot ids (15; double-locked against public/index.html).
+// Slot ids (15; the table is the only copy — index.html ships no slot hosts since the slotless wave).
 
 /**
- * Slot ids. **The order is the document order of index.html**, not alphabetical — the settings
- * page's section order lives in the HTML, and a reordered table would drop cards into the wrong
- * section.
+ * Slot ids. **The order is the former document order of index.html**, not alphabetical — the
+ * settings page's section order lives in the host categories, and a reordered table would drop
+ * cards into the wrong section (registry init creates known slots in this order).
  */
 export type SlotId =
   | "setAccountSlot"
@@ -59,19 +75,29 @@ export type SlotArea = "settings" | "shell";
 
 /**
  * Who mounts into the slot.
- * `index-inline` is **a truthful record of the current state**, not the goal: the mount logic for
- * agentConsoleSlot / fishbowlSlot lives inside index.html's inline `<script>` blocks. Touching it
- * first requires extracting those scripts, which contends with the mobile-shell bundle line for
- * the same insertion points.
+ * `index-inline` is kept only as the legacy vocabulary for externally authored manifests: since the
+ * slotless wave no frozen slot is mounted from index.html — the registry creates every host by
+ * `parent`, and the cards arrive from typed modules. A spec declaring `index-inline` today would be
+ * a regression, and the test rejects it.
  */
 export type SlotOwner = "module" | "index-inline";
 
 /** Contract for a single slot. */
 export interface SlotSpec {
   readonly id: SlotId;
-  /** Document order, starting at 1. */
+  /** Document order, starting at 1. Registry init creates known slots in this order. */
   readonly order: number;
   readonly area: SlotArea;
+  /**
+   * CSS selector of the host container the registry creates the slot into. A missing parent means
+   * "this page has no such section" — the slot is not created and resolution walks `fallbacks` /
+   * `rootFallback` exactly as it did when index.html still shipped the div.
+   */
+  readonly parent: string;
+  /** Optional insertion anchor inside `parent`: the created slot goes before this selector. */
+  readonly before?: string;
+  /** Optional class stamped on the created slot (`.sidebar-slot` for the two shell slots). */
+  readonly className?: string;
   /** Slots to try, in order, when this one is missing (longest observed chain: 2 hops). */
   readonly fallbacks: readonly SlotId[];
   /**
@@ -83,7 +109,7 @@ export interface SlotSpec {
   readonly owner: SlotOwner;
   /** Mobile host container id: used when the slot itself is invisible or absent. */
   readonly mobileHost?: string;
-  /** Proof as `<path relative to public/>:<line>`; that line must contain this slot id (test-checked). */
+  /** Proof as `<path relative to public/>:<line>`; dynamic specs carry `runtime:declareCard`. */
   readonly evidence: string;
 }
 
@@ -116,6 +142,58 @@ export type SlotClaimResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "occupied" | "unknown-slot" };
 
+/** A card declaration consumed by {@link SlotRegistryRuntime.declareCard}. */
+export interface SlotCardDecl {
+  /**
+   * The card's mount marker: `getElementById(id)` is the idempotency probe (header note 1 — a
+   * cardId mounts exactly once) and the element that receives `data-card="<id>"`. The id must sit
+   * on the card element itself; a guard id on an inner control would stamp the control instead.
+   */
+  readonly id: string;
+  /** Requested slot; the declared fallback chain and rootFallback apply exactly as with pick(). */
+  readonly slotId: string;
+  /**
+   * Dynamic-slot host, only read when `slotId` is not in {@link SLOT_SPECS}: the registry then
+   * registers a runtime spec and creates the slot under this selector. A card that carries its own
+   * slot parent is a single-file addition — no index.html edit, no second table copy.
+   */
+  readonly parent?: string;
+  /** Dynamic-slot insertion anchor (selector inside `parent`); ignored for known slots. */
+  readonly before?: string;
+  /** Dynamic-slot class attribute; ignored for known slots. */
+  readonly slotClass?: string;
+  /** Dynamic-slot area; defaults to `settings` (shell slots only exist in the frozen table). */
+  readonly area?: SlotArea;
+  /**
+   * Recorded per card (header note 2: order is card-level). For a dynamic slot the same value also
+   * seeds the runtime spec's order (default: after the frozen table). Insertion position stays the
+   * caller's job — build() prepends or appends as the old boilerplate did — so this is a
+   * declaration record read back through declared(), never a layout instruction.
+   */
+  readonly order?: number;
+  /**
+   * Builds the card into the resolved slot: create the element (id = decl.id), append or insert,
+   * bind. Whatever it throws is fenced by declareCard, so it must not swallow its own errors.
+   */
+  build(slot: unknown): unknown;
+}
+
+/**
+ * Result of one declareCard call. `mounted:false` always carries a reason; the reason set is
+ * exhaustive and test-locked. `already-mounted` is the normal idempotent path, not an error.
+ */
+export interface SlotDeclareResult {
+  readonly mounted: boolean;
+  readonly reason?: "already-mounted" | "unknown-slot" | "no-slot" | "build-failed" | "no-card";
+}
+
+/** One row of the declaration ledger returned by declared(). */
+export interface SlotDeclaredCard {
+  readonly id: string;
+  readonly slotId: string;
+  readonly order?: number;
+}
+
 /** Registry instance. The app side depends on this interface, never on the table directly. */
 export interface SlotRegistry {
   readonly specs: readonly SlotSpec[];
@@ -125,160 +203,191 @@ export interface SlotRegistry {
   occupants(slotId: SlotId): readonly string[];
 }
 
-// The data table (single source of truth; changing it must stay in sync with index.html — the
-// test double-locks both directions).
+// The data table (single source of truth). index.html ships no slot hosts any more: every entry
+// names its host container (`parent`) and the registry creates the div on init, so adding a card to
+// a section touches the card's own module (and, for a brand-new section, one row here — or none at
+// all when the card declares a dynamic slot).
 
 /**
  * The frozen table of 15 slots. `fallbacks` may only name SlotId members; falling to the #settings
  * root is expressed separately via `rootFallback` (the two fallback semantics differ — merging
- * them into one field leaves the resolver unable to pick the right warning).
+ * them into one field leaves the resolver unable to pick the right warning). `parent` is the CSS
+ * selector the host div is created under; the selectors stay in the shape the test whitelists
+ * (`#settings .set-cat[data-cat=<name>]` or `#rightSidebar .rs-panel[data-rs-panel=<name>]`), so a
+ * typo cannot silently point the card into an unrelated container.
  */
 export const SLOT_SPECS: readonly SlotSpec[] = [
   {
     id: "setAccountSlot",
     order: 1,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=account]",
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../tooling/l0/wiring/settings/30-chat.js:42",
+    evidence: "../services/ui/settings/chat.ts:130",
   },
   {
     id: "setAppearanceTopSlot",
     order: 2,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=appearance]",
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../tooling/l0/wiring/settings/10-appearance.js:8",
+    evidence: "../services/ui/settings/appearance.ts:43",
   },
   {
     // The two appearance slots are treated as one landing spot in 5 places: `Theme || Top`.
     id: "setAppearanceThemeSlot",
     order: 3,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=appearance]",
     fallbacks: ["setAppearanceTopSlot"],
     rootFallback: false,
     owner: "module",
-    evidence: "../tooling/l0/wiring/settings/10-appearance.js:26",
+    evidence: "../services/ui/settings/appearance.ts:68",
   },
   {
     id: "setChatSlot",
     order: 4,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=chat]",
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../tooling/l0/wiring/settings/30-chat.js:8",
+    evidence: "../services/ui/settings/chat.ts:55",
   },
   {
-    // Agent config became its own section (2026-09-14); pages without the slot fall back to chat.
+    // Agent config is its own section; pages without the slot fall back to chat. The anchor is
+    // multiAgentCard's slotId line, because the cards now declare their slot where they land.
     id: "setAgentSlot",
     order: 5,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=agent]",
     fallbacks: ["setChatSlot"],
     rootFallback: false,
     owner: "module",
-    evidence: "../tooling/l0/wiring/settings/40-agent.js:7",
+    evidence: "../services/ui/settings/agent.ts:42",
   },
   {
     id: "setPersonalizeSlot",
     order: 6,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=personalize]",
     fallbacks: ["setAgentSlot"],
     rootFallback: false,
     owner: "module",
-    evidence: "../tooling/l0/wiring/settings/30-chat.js:98",
+    evidence: "../services/ui/settings/chat.ts:217",
   },
   {
     id: "setSkillSlot",
     order: 7,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=skill]",
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "services/agent/skills.js:571",
+    // 2026-11-30 core/data debt wave: the skills card moved into the typed factory; the slot id is
+    // declared in card.ts and forwarded by deps.declareCard. The artifact line number moved with it,
+    // so the evidence now points at the source of truth (same spelling as the settings cards).
+    evidence: "../services/agent/skills/card.ts:278",
   },
   {
     id: "setImageChatSlot",
     order: 8,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=image]",
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../tooling/l0/wiring/chat-image-text.js:257",
+    // 2026-11-30 TS-debt wave 3: the card mount moved out of the wiring into the chat-text slice,
+    // so the evidence follows it (the wiring is a bare `initChatImageText()` call now).
+    evidence: "../services/image/chat-text/card.ts:62",
   },
   {
     // Both image cards (avatar / expressions) mount settingsImageSlot; the page root is the
-    // last resort when the slot is missing. Since 2026-11-15 the mount points live in the
-    // wiring layer after the services migration, so evidence points there.
+    // last resort when the slot's host category is missing. Since 2026-11-30 the mount points live
+    // in the typed card modules of the image slices, so evidence points there.
     id: "settingsImageSlot",
     order: 9,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=image]",
     fallbacks: [],
     rootFallback: true,
     owner: "module",
-    evidence: "../tooling/l0/wiring/image-avatar.js:13",
+    evidence: "../services/image/avatar/card.ts:81",
   },
   {
-    // The model-key card also falls to the page root when its slot is missing.
+    // The model-key card also falls to the page root when its slot's host category is missing.
     id: "setModelApiSlot",
     order: 10,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=modelapi]",
     fallbacks: [],
     rootFallback: true,
     owner: "module",
-    evidence: "../tooling/l0/wiring/image-channels-ui.js:40",
+    evidence: "../services/image/channels-ui/panel.ts:56",
   },
   {
-    // The only slot that returns null instead of falling back when missing.
+    // The only slot that returns null instead of falling back when its host category is missing.
     id: "settingsVoiceSlot",
     order: 11,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=voice]",
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../tooling/l0/wiring/settings/70-images.js:10",
+    evidence: "../services/ui/settings/images.ts:44",
   },
   {
     id: "setDevSlot",
     order: 12,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=dev]",
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../tooling/l0/wiring/dev.js:738",
+    evidence: "../services/dev/console/card.ts:32",
   },
   {
     id: "setCostSlot",
     order: 13,
     area: "settings",
+    parent: "#settings .set-cat[data-cat=advanced]",
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../tooling/l0/wiring/cost-log.js:44",
+    evidence: "../services/ui/cost-log/card.ts:57",
   },
   {
-    // Mount logic lives in index.html's inline scripts; the mobile shell moves the whole right
-    // sidebar into its console, so the same slot is the mobile host too.
+    // The mobile shell moves the whole right sidebar into its console, so the slot travels with its
+    // panel. The host div is created by the registry before #agentEmptyHint; the mount logic is the
+    // agent-mode orchestrator module.
     id: "agentConsoleSlot",
     order: 14,
     area: "shell",
+    parent: "#rightSidebar .rs-panel[data-rs-panel=fishbowl]",
+    before: "#agentEmptyHint",
+    className: "sidebar-slot",
     fallbacks: [],
     rootFallback: false,
-    owner: "index-inline",
-    evidence: "index.html:1245",
+    owner: "module",
+    evidence: "../core/slot-registry.ts:367",
   },
   {
     // The mobile shell moves this slot (inside #rightSidebar) into the console; body is no longer
-    // a fallback host.
+    // a fallback host. Created by the registry before #fishbowlEmptyHint.
     id: "fishbowlSlot",
     order: 15,
     area: "shell",
+    parent: "#rightSidebar .rs-panel[data-rs-panel=chat]",
+    before: "#fishbowlEmptyHint",
+    className: "sidebar-slot",
     fallbacks: [],
     rootFallback: false,
-    owner: "index-inline",
-    evidence: "index.html:1255",
+    owner: "module",
+    evidence: "../core/slot-registry.ts:381",
   },
 ];
 
@@ -521,14 +630,34 @@ export const INDEX_INLINE_SCRIPTS: readonly InlineScriptSpec[] = [
 // copy could drift silently because nothing compared the two. The runtime now lives here and the
 // product is generated, so the table has exactly one home.
 
-/** Ports: presence probe plus the two DOM lookups; the wiring owns `document`. */
+/** Ports: presence probe plus the DOM lookups; the wiring owns `document`. */
 export interface SlotRuntimePorts {
   /** `!!document.getElementById(id)`. */
   present(id: string): boolean;
   /** `document.getElementById(id)`; `null` when absent. */
   byId(id: string): unknown;
+  /** `document.querySelector(selector)`; host containers (`parent`) and `before` anchors. */
+  bySelector(selector: string): unknown;
+  /**
+   * `parent.insertBefore(child, ref)`; appends when `ref` is absent or not a child of `parent`.
+   * Used by ensureSlot to create a host at its original document position.
+   */
+  insertBefore(parent: unknown, child: unknown, ref: unknown): void;
   /** The `#settings` root used by `rootFallback` slots. */
   root(): unknown;
+  /**
+   * `document.createElement(tag)` — host slots and fence cards. The wiring owns `document`,
+   * so the runtime never names it; the same rule that keeps resolution testable without a DOM.
+   */
+  make(tag: string): unknown;
+  /** `el.setAttribute(name, value)`; a no-op on a non-element handle, never a throw. */
+  setAttr(el: unknown, name: string, value: string): void;
+  /** `el.textContent = value`; fence messages go in as text, never as HTML. */
+  text(el: unknown, value: string): void;
+  /** `parent.appendChild(child)`. */
+  append(parent: unknown, child: unknown): void;
+  /** `el.remove()`; retires a previous fence card when the real card mounts. */
+  drop(el: unknown): void;
 }
 
 /** Resolution with plain strings: the runtime never sees the SlotId union at run time. */
@@ -539,6 +668,13 @@ export interface RuntimeResolution {
   readonly root: boolean;
 }
 
+/**
+ * A spec as the runtime sees it: the frozen table rows plus dynamic rows whose id is a plain string
+ * (a card-declared slot with no SlotId union member). `specs`/`SLOT_IDS` stay the frozen 15 — this
+ * wider view is what `spec()` answers with and what `dynamicSpecs()` lists.
+ */
+export type RuntimeSlotSpec = Omit<SlotSpec, "id"> & { readonly id: string };
+
 /** Claim verdict for the runtime (mirrors {@link SlotClaimResult} without the union narrowing). */
 export interface RuntimeClaimResult {
   readonly ok: boolean;
@@ -548,12 +684,27 @@ export interface RuntimeClaimResult {
 /** What the wiring assigns to `window.slotRegistry`. */
 export interface SlotRegistryRuntime {
   readonly specs: readonly SlotSpec[];
-  spec(id: string): SlotSpec | undefined;
+  spec(id: string): RuntimeSlotSpec | undefined;
   resolve(requested: string, presentFn?: (id: string) => boolean): RuntimeResolution | null;
   get(id: string, presentFn?: (id: string) => boolean): unknown;
   pick(id: string): unknown;
+  /**
+   * Create `id`'s host div under its declared `parent` when the DOM does not have it yet. Returns
+   * false when the spec is unknown or the parent is missing — the latter is the "this page has no
+   * such section" case, which keeps fallbacks/rootFallback meaningful.
+   */
+  ensureSlot(id: string): boolean;
   claim(claim: { readonly cardId: string; readonly slotId: string }): RuntimeClaimResult;
   occupants(slotId: string): readonly string[];
+  /**
+   * Mount API: pick + claim + idempotent DOM probe + build(), with the build fenced. Idempotent by
+   * the `getElementById(decl.id)` probe — a second call is `already-mounted`, not an error.
+   */
+  declareCard(decl: SlotCardDecl): SlotDeclareResult;
+  /** The declaration ledger in first-declare order: the rollout's "which cards moved over" view. */
+  declared(): readonly SlotDeclaredCard[];
+  /** Runtime-only specs registered through declareCard's `parent`, in registration order (read-only view). */
+  dynamicSpecs(): readonly RuntimeSlotSpec[];
 }
 
 /**
@@ -564,9 +715,52 @@ export interface SlotRegistryRuntime {
  * @returns The object the wiring assigns to `window.slotRegistry`.
  */
 export function createSlotRegistry(ports: SlotRuntimePorts): SlotRegistryRuntime {
-  const index: Map<string, SlotSpec> = new Map();
+  const index: Map<string, RuntimeSlotSpec> = new Map();
+  const dynamic: RuntimeSlotSpec[] = [];
   for (let i = 0; i < SLOT_SPECS.length; i++) index.set(SLOT_SPECS[i].id, SLOT_SPECS[i]);
   const claims: Map<string, string> = new Map();
+  // Mount-API state. fences: cardId → the fence card currently standing in for it (element handles
+  // are kept here so a successful mount can retire the fence without a document query). declared:
+  // the first-declare ledger. flagged: ids whose no-slot / no-card condition already logged — the
+  // settings host re-runs mount functions on re-init, so these stay once-per-condition, not spam.
+  const fences: Map<string, unknown> = new Map();
+  const declaredCards: SlotDeclaredCard[] = [];
+  const flagged: Set<string> = new Set();
+
+  /**
+   * Create one host div under the spec's `parent`. The guard ladder is the contract: an existing
+   * element wins; an unknown id or a missing parent creates nothing (fallbacks keep their meaning);
+   * a page whose wiring does not expose selector/create ports (vm harnesses) silently skips.
+   */
+  function ensureSlot(id: string): boolean {
+    if (ports.present(id)) return true;
+    const spec = index.get(id);
+    if (spec === undefined) return false;
+    if (typeof ports.bySelector !== "function" || typeof ports.make !== "function" || typeof ports.setAttr !== "function") return false;
+    const parent = ports.bySelector(spec.parent);
+    if (!parent) return false;
+    const el = ports.make("div");
+    ports.setAttr(el, "id", id);
+    if (spec.className !== undefined) ports.setAttr(el, "class", spec.className);
+    const anchor = spec.before === undefined ? null : ports.bySelector(spec.before);
+    if (typeof ports.insertBefore === "function") ports.insertBefore(parent, el, anchor);
+    else ports.append(parent, el);
+    return ports.present(id);
+  }
+
+  /** Create the requested slot and every declared fallback in order; missing parents are skipped. */
+  function ensureChain(id: string): void {
+    let cur = id;
+    const seen: Set<string> = new Set();
+    for (let depth = 0; depth < 16; depth++) {
+      if (seen.has(cur)) return;
+      seen.add(cur);
+      ensureSlot(cur);
+      const spec = index.get(cur);
+      if (spec === undefined || spec.fallbacks.length === 0) return;
+      cur = spec.fallbacks[0];
+    }
+  }
 
   function resolve(requested: string, presentFn?: (id: string) => boolean): RuntimeResolution | null {
     const has = presentFn === undefined ? ports.present : presentFn;
@@ -588,6 +782,9 @@ export function createSlotRegistry(ports: SlotRuntimePorts): SlotRegistryRuntime
   }
 
   function get(id: string, presentFn?: (id: string) => boolean): unknown {
+    // Only the default probe owns the DOM: a caller-supplied presence probe is a pure test seam and
+    // must not make resolution mutate the page.
+    if (presentFn === undefined) ensureChain(id);
     const r = resolve(id, presentFn);
     if (r === null) return null;
     if (r.root) return ports.root();
@@ -609,13 +806,144 @@ export function createSlotRegistry(ports: SlotRuntimePorts): SlotRegistryRuntime
     return out;
   }
 
+  /** One-error-one-log helper: same card + same condition never repeats (re-init re-runs mounts). */
+  function flagOnce(id: string, kind: string, detail: string): void {
+    const key = id + ":" + kind;
+    if (flagged.has(key)) return;
+    flagged.add(key);
+    console.error('[slot-registry] card "' + id + '" ' + detail);
+  }
+
+  /**
+   * The visible placeholder card for a failed build. Low-key on purpose: a dashed muted border,
+   * small text, the card id and the error message — diagnostics for the owner, not an alarm for
+   * the user. The message goes in through ports.text (textContent), never through HTML.
+   */
+  function fenceCard(decl: SlotCardDecl, message: string): unknown {
+    const prev = fences.get(decl.id);
+    if (prev !== undefined) {
+      ports.drop(prev);
+      fences.delete(decl.id);
+    }
+    const card = ports.make("div");
+    ports.setAttr(card, "class", "card slot-card-error");
+    ports.setAttr(card, "data-card", decl.id);
+    ports.setAttr(card, "id", decl.id + ":error");
+    const title = ports.make("div");
+    ports.setAttr(title, "class", "slot-card-error-title");
+    ports.text(title, "卡片加载失败");
+    const body = ports.make("div");
+    ports.setAttr(body, "class", "slot-card-error-msg");
+    ports.text(body, "卡片 " + decl.id + " 渲染时出错：" + message + "。其它功能不受影响，重试或刷新页面可再试一次。");
+    ports.append(card, title);
+    ports.append(card, body);
+    fences.set(decl.id, card);
+    return card;
+  }
+
+  /**
+   * Register a runtime spec for a card-declared slot. The frozen table and SLOT_IDS stay the 15
+   * known slots — this is the single-file path for a card that brings its own section: the card
+   * names `parent`/`before`, the registry owns the host div, and a new page only needs the card's
+   * module. Only declareCard reaches this, and only when `parent` is present.
+   */
+  function registerDynamic(decl: SlotCardDecl, parent: string): RuntimeSlotSpec {
+    const spec: RuntimeSlotSpec = {
+      id: decl.slotId,
+      order: decl.order === undefined ? SLOT_SPECS.length + dynamic.length + 1 : decl.order,
+      area: decl.area === undefined ? "settings" : decl.area,
+      parent: parent,
+      before: decl.before,
+      className: decl.slotClass,
+      fallbacks: [],
+      rootFallback: false,
+      owner: "module",
+      evidence: "runtime:declareCard",
+    };
+    dynamic.push(spec);
+    index.set(spec.id, spec);
+    return spec;
+  }
+
+  function declareCard(decl: SlotCardDecl): SlotDeclareResult {
+    // Ledger first, regardless of outcome: declared() must show every card that moved over.
+    let seen = false;
+    for (let i = 0; i < declaredCards.length; i++) {
+      if (declaredCards[i].id === decl.id) { seen = true; break; }
+    }
+    if (!seen) {
+      const row: { id: string; slotId: string; order?: number } = { id: decl.id, slotId: decl.slotId };
+      if (decl.order !== undefined) row.order = decl.order;
+      declaredCards.push(row);
+    }
+
+    if (index.get(decl.slotId) === undefined) {
+      if (decl.parent === undefined) {
+        flagOnce(decl.id, "unknown-slot", 'declares into unknown slot "' + decl.slotId + '" and names no parent — the id is neither in SLOT_IDS nor declared by a card');
+        return { mounted: false, reason: "unknown-slot" };
+      }
+      // Dynamic slot: parent present is the license to register + create; a missing parent is
+      // handled below by the normal no-slot path (rootFallback stays false for dynamic slots).
+      ensureSlot(registerDynamic(decl, decl.parent).id);
+    }
+    // Idempotency probe = header note 1 verbatim: the DOM id is the only "already mounted" truth.
+    if (ports.byId(decl.id)) return { mounted: false, reason: "already-mounted" };
+    const slot = get(decl.slotId);
+    if (!slot) {
+      flagOnce(decl.id, "no-slot", 'slot "' + decl.slotId + '" is missing and no fallback fired — the old boilerplate would have dropped it silently');
+      return { mounted: false, reason: "no-slot" };
+    }
+    try {
+      decl.build(slot);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      ports.append(slot, fenceCard(decl, message));
+      console.error('[slot-registry] card "' + decl.id + '" failed to mount in "' + decl.slotId + '": ' + message, err);
+      return { mounted: false, reason: "build-failed" };
+    }
+    const el = ports.byId(decl.id);
+    if (!el) {
+      flagOnce(decl.id, "no-card", 'build ran without throwing but getElementById("' + decl.id + '") still misses — the card vanished silently, header note 1 contract broken');
+      return { mounted: false, reason: "no-card" };
+    }
+    ports.setAttr(el, "data-card", decl.id);
+    const standing = fences.get(decl.id);
+    if (standing !== undefined) {
+      ports.drop(standing);
+      fences.delete(decl.id);
+    }
+    // Claim only on success, so occupants() lists cards that are really in the DOM. The DOM probe
+    // above already guarantees mount-once; a stale "occupied" verdict (claim left behind by a
+    // previous fence cycle) must not block the re-mount, hence the verdict is deliberately ignored.
+    claim({ cardId: decl.id, slotId: decl.slotId });
+    return { mounted: true };
+  }
+
+  function declared(): readonly SlotDeclaredCard[] {
+    return declaredCards.slice();
+  }
+
+  function dynamicSpecs(): readonly RuntimeSlotSpec[] {
+    return dynamic.slice();
+  }
+
+  // Known slots are created once, in table order, so every section keeps the ordering the index
+  // markup used to carry (appearance Top before Theme, image chat slot before settingsImageSlot)
+  // and parse-time readers (right-sidebar tabs, orphan observer) see the hosts they query.
+  const byOrder = SLOT_SPECS.slice().sort(function (a, b) { return a.order - b.order; });
+  for (let i = 0; i < byOrder.length; i++) ensureSlot(byOrder[i].id);
+
   return {
     specs: SLOT_SPECS,
     spec: function (id: string) { return index.get(id); },
     resolve: resolve,
     get: get,
     pick: function (id: string) { return get(id); },
+    ensureSlot: ensureSlot,
     claim: claim,
     occupants: occupants,
+    declareCard: declareCard,
+    declared: declared,
+    dynamicSpecs: dynamicSpecs,
   };
 }

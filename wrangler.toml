@@ -1,5 +1,8 @@
 name = "ownchat"
-main = "src/worker.js"
+# 2026-11-30: Worker 真身是 TS（src/worker.ts 入口 + src/worker/ 域模块，手写 30 个 .ts）。
+# 生成型注册表 src/prompts/**/index.js 仍是 JS 数据产物（gen-prompts 生成，gitignore），
+# 类型边界见 src/prompts/registry.ts 顶部与 test/src-ts-gate.test.mjs。
+main = "src/worker.ts"
 compatibility_date = "2026-03-11"
 
 # 2026-10-05: 提示词注册表自动发现 ——
@@ -8,10 +11,10 @@ compatibility_date = "2026-03-11"
 # 再跑一遍真语法门(wrangler 只解析 worker 的 import 链，不会碰 public/**；
 # 而 `node --check` 对本仓库的 .js 会漏报 —— 理由与正控写在 tooling/scripts/check-syntax.mjs 顶部)。
 [build]
-# 2026-11-14 L0a-2a: ?v= 内容哈希生成器接进发布链 —— 业务线改 public/** 脚本后不必手工
-# bump，部署时 tooling/l0/build.mjs --write 自动愈合过期哈希（幂等：无漂移零写入）。
-# 顺序在 check-syntax 之前：生成出的 index.html 也要过真语法门。刻意不加 tsc（内环提速）。
-command = "node tooling/scripts/gen-prompts.mjs && node tooling/l0/build.mjs --write && node tooling/scripts/check-syntax.mjs"
+# 公开镜像的 public/ 也是生成目录：产物不随仓库提交。部署/本地构建先装最小工具链
+# tooling/build（唯一依赖 esbuild），再由 prepare 从 TS 真源重建页面脚本、bundle 侧车与
+# 提示词注册表；真语法门留在链尾（生成出的 index.html 与 public/** 都要过它）。
+command = "npm ci --prefix tooling/build && node tooling/l0/prepare.mjs && node tooling/scripts/check-syntax.mjs"
 
 [assets]
 directory = "./public"

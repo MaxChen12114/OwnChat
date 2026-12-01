@@ -10,6 +10,8 @@ wrangler.toml.bak
 
 # ===== Node =====
 node_modules/
+# 公开镜像的构建工具链只提交清单（package.json + lock），依赖由部署机 npm ci 安装。
+tooling/build/node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -17,8 +19,25 @@ pnpm-debug.log*
 
 # ===== 构建产物 =====
 dist/
-build/
+# 只忽略仓根的 build/（生产压缩覆盖层）；tooling/build/ 是公开镜像的构建清单，必须入库。
+/build/
 .cache/
+
+# >>> public generated products (materialised by tooling/l0/prepare.mjs; never tracked)
+# public/ 是生成目录：TS 发射产物、bundle 产物与其侧车（.map / manifest.json / build-meta.json）、
+# Service Worker 与工具页脚本都不入库。物化入口只有 `node tooling/l0/prepare.mjs`。
+# 两条显式边界必须继续入库（tooling/l0/artifacts.json 登记）：i18n 数据字典与 AGPL 沙盘接缝。
+/public/services/**/*.js
+/public/shared/core/*.js
+!/public/shared/core/i18n-dict.js
+/public/shared/lib/*.js
+/public/shared/panel/*.js
+/public/bundles/
+/public/js/**/*.js
+/public/service-worker.js
+/public/tools/**/*.js
+!/public/tools/sandbox/kernel-bridge.js
+# <<< public generated products
 
 # 两份提示词注册表：源 = src/prompts/bases/ 与 src/prompts/neutrals/ 下的 .md/.txt，
 # 由 tooling/scripts/gen-prompts.mjs 生成（wrangler dev/deploy 前自动跑）。

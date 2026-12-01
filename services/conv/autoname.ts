@@ -75,7 +75,7 @@ export function createAutoname(ports: AutonamePorts): AutonameFacade {
   const _refined = new Set<string>();
 
   function readLs(k: string): string | null { try { return storage.getItem(k); } catch { return null; } }
-  function writeLs(k: string, v: string): void { try { storage.setItem(k, v); } catch {} }
+  function writeLs(k: string, v: string): void { try { storage.setItem(k, v); } catch (e) { swallow("conv.autoname", e); } }
   function enabled(): boolean { return readLs(LS_OFF) !== "1"; }
   function aiEnabled(): boolean { return enabled() && readLs(LS_AI) !== "0"; }
   function setEnabled(on: boolean): void { writeLs(LS_OFF, on ? "0" : "1"); }

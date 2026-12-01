@@ -11,10 +11,17 @@
  * session-level shortcut so a repeated poll of the same URL does not hit the database at all, while
  * the database itself is the durable dedupe.
  *
- * The database, the download, the fetch wrapper and the modal all live in the wiring; this module is
- * the policy — what to capture, what to drop, in which order.
+ * The database, the download, the fetch wrapper and the modal all live one directory down, behind
+ * the resolved dependency object; this module is the policy — what to capture, what to drop, in
+ * which order — and the assembly of the five-member product.
  * @module services/image/album
  */
+import type { AlbumDeps } from "./album/deps";
+import type { AlbumPanel } from "./album/panel";
+import type { AlbumStore } from "./album/store";
+import { createAlbumStore } from "./album/store";
+import { installAlbumCapture } from "./album/capture";
+import { createAlbumPanel } from "./album/panel";
 
 export const DB_NAME = "cfw_image_album";
 export const STORE = "items";
@@ -117,4 +124,48 @@ export function evictIds(items: AlbumItem[], max: number): string[] {
 /** Newest first — the order the grid renders in. */
 export function newestFirst(items: AlbumItem[]): AlbumItem[] {
   return items.slice().sort((a, b) => b.ts - a.ts);
+}
+
+/* ── Product assembly ────────────────────────────────────────────────────────────────────── */
+
+/** The five members `window.imageAlbumSvc` has always exposed. */
+interface AlbumProduct {
+  add(opts?: AlbumAdd): Promise<void>;
+  list(): Promise<AlbumItem[]>;
+  remove(id: string): Promise<void>;
+  clear(): Promise<void>;
+  open(): void;
+}
+
+/** The product plus the pieces the assembly owns (the panel is only needed for `open`). */
+interface AlbumRuntime {
+  product: AlbumProduct;
+  store: AlbumStore;
+  panel: AlbumPanel;
+}
+
+/**
+ * Build the album: store → capture wrapper → modal → the five-member product.
+ *
+ * Private on purpose: the export bridge keeps naming only the policy functions above. The adapter
+ * assigns the product to `window.imageAlbumSvc`, the same frozen name the old script used, and the
+ * capture wrapper is installed exactly once.
+ * @param deps - the dependency object resolved by tooling/l0/wiring/image-album.js.
+ * @returns The product and its internals.
+ */
+function initAlbum(deps: AlbumDeps): AlbumRuntime {
+  const store = createAlbumStore(deps);
+  installAlbumCapture(deps, store.add);
+  const panel = createAlbumPanel(deps, store);
+  return {
+    product: {
+      add: store.add,
+      list: store.list,
+      remove: store.remove,
+      clear: store.clear,
+      open: panel.open,
+    },
+    store: store,
+    panel: panel,
+  };
 }

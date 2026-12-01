@@ -1,0 +1,789 @@
+/**
+ * The settings slice's dependency surface: every platform-shaped thing the settings panel touches,
+ * plus the one function in this slice allowed to read a `window.<service>` global.
+ *
+ * Why this file exists: the panel used to be eight classic-script fragments in
+ * tooling/l0/wiring/settings/ that reached for `window.syncSvc`, `window.providersSvc`,
+ * `window.cardShell` and about forty other globals at the point of use, and for `document` /
+ * `localStorage` / `window` directly. Nothing named a dependency, so every card could invent a new
+ * one silently. The fragments are now typed factory modules under this directory; each receives one
+ * {@link SettingsDeps} object and touches nothing else. {@link resolveSettingsDeps} — called by
+ * tooling/l0/wiring/settings.js, which is the adapter — is the seam.
+ *
+ * Three choices are load-bearing:
+ *  - The service map is getter-based. `settings.js` loads at boot row 126 while tts-text and the
+ *    image services load at 160/181-184, and `syncSvc` only appears when the sync runtime plugin
+ *    starts. A map of values captured at boot would be permanently empty for those; a getter is
+ *    read at the click that needs it, which is the late binding the old code had by construction.
+ *  - {@link El} adds only optional members on top of `HTMLElement`, and every scoped query/event
+ *    goes through {@link DomPort}. Narrowing one interface would make `instanceof HTMLElement`
+ *    unable to produce an `El`, forcing an assertion at every call site; the port keeps the
+ *    narrowing in exactly one place instead.
+ *  - `localStorage` stays a platform global the modules call directly, exactly as the fragments did;
+ *    it is not a service and wrapping it would rewrite every storage line for no shape gain.
+ * @module services/ui/settings/deps
+ */
+import type { CompactConfig } from "../../chat/context";
+import type { ModelEntry } from "../../model-router/providers";
+import type { EndpointsApi } from "../../platform/endpoints";
+import type { SlotRegistryRuntime } from "../../../core/slot-registry";
+import type { BindApi } from "../bind";
+import type { ChatAppearanceApi } from "../chat-appearance";
+import type { CloudTtsConfig } from "../../media/cloud-tts";
+import type { MEMORY_CONFIG_LIMITS, MemoryConfig } from "../../memory/config";
+import type { FeedbackApi } from "../feedback";
+import type { CardShellApi } from "../settings-card";
+import type { AgentToolsApi } from "../settings-agent-tools";
+import type { AutonameApi } from "../settings-autoname";
+import type { createBackground } from "../settings-background";
+import type { BaseIdApi } from "../settings-base-id";
+import type { PricingApi } from "../settings-custom-pricing";
+import type { DeepSeekKitApi } from "../settings-deepseek-kit";
+import type { SettingsDevToolsApi } from "../settings-dev-tools";
+import type { GenParamsApi } from "../settings-gen-params";
+import type { MultiAgentApi } from "../settings-multi-agent";
+import type { PersonalizeApi } from "../settings-personalize";
+import type { PersonaApi } from "../settings-persona";
+import type { ReplyStyleApi } from "../settings-reply-style";
+import type { SettingsTogglesApi } from "../settings-toggles";
+import type { SettingsWebSearchApi } from "../settings-web-search";
+import type { ToolModeCardApi } from "../tool-mode-card";
+import type { EscapeApi } from "../../../lib/escape";
+import type { I18nApi } from "../../../lib/i18n";
+
+/* ── DOM port ──────────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * One DOM handle as the settings cards use it: `HTMLElement` plus the handful of members that only
+ * exist on specific controls (value / checked / options / files / open / …).
+ *
+ * Every addition is optional so a plain `HTMLElement` satisfies the type — that is what lets
+ * {@link DomPort.of} narrow an `unknown` handle with `instanceof` and no assertion.
+ */
+export interface El extends HTMLElement {
+  /** Input / select / textarea value. */
+  value?: string;
+  /** Checkbox / radio state. */
+  checked?: boolean;
+  /** Disabled state of buttons and form controls. */
+  disabled?: boolean;
+  /** `<details>` disclosure state. */
+  open?: boolean;
+  /** Input placeholder text. */
+  placeholder?: string;
+  /** `<input type>` discriminator (the synced-controls pass reads it). */
+  type?: string;
+  /** `<select>` options. */
+  options?: HTMLCollectionOf<HTMLOptionElement>;
+  /** `<input type=file>` selection. */
+  files?: FileList | null;
+  /** Card-local expando the settings host calls back on panel open (agentPersonalizeCard). */
+  __agentPersonalizeReset?: () => void;
+}
+
+/** The event shape the cards' listeners read; `target` is narrowed to {@link El}. */
+export interface DomEvent {
+  readonly target: El;
+  readonly key: string;
+  readonly detail?: { readonly style?: string } | null;
+  preventDefault(): void;
+}
+
+/** DOM access; the adapter binds these to the real document, each call guarded. */
+export interface DomPort {
+  /** The document node itself — `dom.doc.querySelector`, `dispatchEvent`. */
+  readonly doc: Document;
+  /** `<html>` — class flips and style custom properties land here. */
+  root(): El;
+  /** `<body>` — the drawer-open class flip on panel open. */
+  body(): El | null;
+  byId(id: string): El | null;
+  make(tag: string): El;
+  /** Narrow an `unknown` handle (slot node, shell card, shell q hit) to {@link El}. */
+  of(value: unknown): El | null;
+  /** `root.querySelector` with the hit narrowed to {@link El}. */
+  q(root: El | Document, selector: string): El | null;
+  /** `root.querySelectorAll` as an array of {@link El} (`forEach`/`length` as the old code used). */
+  all(root: El | Document, selector: string): El[];
+  closest(node: unknown, selector: string): El | null;
+  parent(el: El): El | null;
+  first(el: El): El | null;
+  next(el: El): El | null;
+  /** `el.addEventListener(type, listener)` with the event narrowed to {@link DomEvent}. */
+  on(el: El, type: string, listener: (event: DomEvent) => void): void;
+  dispatchDoc(event: Event): void;
+  /** Run once the document is parsed (immediately when it already is). */
+  whenReady(run: () => void): void;
+}
+
+/** Window-level platform calls: the event bus, cross-module dispatch and the hard reload. */
+export interface WinPort {
+  on(type: string, listener: (event: DomEvent) => void): void;
+  dispatch(event: Event): void;
+  reload(): void;
+}
+
+/* ── UI port ──────────────────────────────────────────────────────────────────────────────── */
+
+/** Dialog options the cards pass; shaped like services/ui/feedback's dialog options. */
+export interface DialogOptions {
+  title?: string;
+  okText?: string;
+  danger?: boolean;
+}
+
+/**
+ * Theme dialog with the native fallbacks the old `uiAlert`/`uiConfirm` wrappers had: feedbackSvc
+ * when present, `window.alert`/`window.confirm` otherwise. `toast` degrades to a no-op.
+ */
+export interface UiPort {
+  alert(message: string, options?: DialogOptions): Promise<void>;
+  confirm(message: string, options?: DialogOptions): Promise<boolean>;
+  toast(message: string, ms?: number): void;
+}
+
+/* ── Service shapes ───────────────────────────────────────────────────────────────────────── */
+
+/** `services/ui/settings-cat-nav.ts` planner as the wiring publishes it. */
+export interface SettingsCatNav {
+  plan(items: ReadonlyArray<{ cat: string; devOnly: boolean }>): { active: string; hidden: string[] };
+  save(cat: string): void;
+}
+
+/** `services/ui/settings-deploy.ts`'s card half (settings-deploy.js publishes it). */
+export interface SettingsDeployFacade {
+  mountCard?(): void;
+}
+
+/** `services/ui/settings-background.ts` factory result: the bg shape rules the card calls. */
+export type BackgroundApi = ReturnType<typeof createBackground>;
+
+/** One channel row of the provider registry; `detail` is preset metadata or a custom provider. */
+export interface ProviderChannel {
+  key: string;
+  kind: string;
+  id?: string;
+  name?: string;
+  sub?: string;
+  models?: ModelEntry[];
+  detail?: Record<string, unknown>;
+}
+
+/** One model row of the provider registry. */
+export interface ProviderModel {
+  id: string;
+  label?: string;
+  enabled?: boolean;
+  recommended?: boolean;
+}
+
+/**
+ * `services/model-router/providers.ts` as the model card consumes it.
+ *
+ * The module's own `channels(): object[]` / `modelsAll(): object[]` declarations are private-shape
+ * placeholders (the registry keeps rows loosely typed on purpose), so the card's view is declared
+ * here with the fields it reads. Same reason as the classic-service interfaces below.
+ */
+export interface ProvidersFacade {
+  read(): { activeId: string | null };
+  channels(): ProviderChannel[];
+  effectiveKey(mode: string): string;
+  modelsAll(key: string): ProviderModel[];
+  enabledModels(key: string): ProviderModel[];
+  modelsStale(key: string): boolean;
+  newCustom(): string;
+  saveCustom(id: string | undefined, input: Record<string, unknown>): unknown;
+  deleteCustom(id: string | undefined): void;
+  setActive(key: string): void;
+  toggleModel(key: string, modelId: string | null, on: boolean): unknown;
+  setAllModels(key: string, on: boolean, opts: { onlyRecommended: boolean }): number;
+  fetchModels(
+    key: string,
+    opts?: { endpoint?: string; apiKey?: string },
+  ): Promise<{ ok?: boolean; count?: number; title?: string; error?: string }>;
+  refreshPresets(): Promise<unknown>;
+  byoSnapshot(): ByoModel | null;
+  on(listener: () => void): void;
+}
+
+/** The `get()` snapshot of the frozen `byoProviderSvc` global (this slice publishes it). */
+export interface ByoModel {
+  id: string;
+  name?: string;
+  endpoint: string;
+  model: string;
+  supportsThinking?: boolean;
+  needsReasoningHistory?: boolean;
+  models?: unknown[];
+  apiKey?: string;
+}
+
+/** Frozen `window.byoProviderSvc` shape: the active custom provider as one endpoint+model pair. */
+export interface ByoProviderFacade {
+  get(): ByoModel | null;
+}
+
+/** `services/ui/theme.ts` + the theme wiring's audio surface, as the theme/ambient cards read it. */
+export interface ThemeFacade {
+  get(): { style?: string } | null;
+  set(patch: { style?: string }): unknown;
+  subscribe(fn: () => void): void;
+  wireAmbientCard(): void;
+}
+
+/** `services/data/character.ts` facade slice the settings cards read. */
+export interface CharacterFacade {
+  getActiveCard(): { id?: string; name?: string; icon?: string } | null;
+  listAllCards(): Array<{ id: string; name?: string; icon?: string }>;
+}
+
+/** `services/image/chat.ts` facade slice: the per-character base image. */
+export interface ChatImageFacade {
+  getBaseImage(request: { characterId: string }): Promise<string | null>;
+  clearBaseImage(request: { characterId: string }): Promise<unknown>;
+}
+
+/** `services/image/album.ts` facade slice. */
+export interface ImageAlbumFacade {
+  list(): Promise<unknown[]>;
+  open(): void;
+  clear(): void;
+}
+
+/** `services/image/portrait.ts` facade slice. */
+export interface PortraitFacade {
+  styles(): Array<{ key: string; label: string }>;
+  getStyle(): string;
+  setStyle(value: string): string;
+  generateForActive(): Promise<{ url: string; name?: string }>;
+  setAsBase(): Promise<unknown>;
+}
+
+/** `services/image/quota.ts` facade slice (`__imageQuota`). */
+export interface ImageQuotaFacade {
+  add(n: number): unknown;
+  setLimit(raw: unknown): unknown;
+  reset(): unknown;
+  renderCard(): void;
+}
+
+/** `services/image/cache.ts` facade slice (`__imageCache`). */
+export interface ImageCacheFacade {
+  isEnabled(): boolean;
+  setEnabled(on: boolean): void;
+  stats(): { count: number; saved: number };
+  clear(): void;
+}
+
+/**
+ * `services/chat/reasoning.ts` facade slice (`__reasoning`). The think-display trio is optional
+ * because the older engine builds only exposed `extractThinkText` (globals.d.ts declares that
+ * narrower contract; this file reopens it with the rest).
+ */
+export interface ReasoningFacade {
+  THINK_DISPLAY_MODES?: ReadonlyArray<{ readonly value: string; readonly label: string }>;
+  getThinkDisplay?(): string;
+  setThinkDisplay?(mode: string): void;
+}
+
+/** `services/chat/context.ts` facade slice (`__context`): a config-only instance. */
+export interface ContextFactoryFacade {
+  create(host: Record<string, unknown>): {
+    compactConfig(): CompactConfig;
+    setCompactConfig(patch: Record<string, unknown>): CompactConfig;
+  };
+}
+
+/**
+ * `services/memory/config.ts` facade slice (`__memCore`).
+ *
+ * `write` takes a loose patch because the card hands raw input strings over and the service
+ * normalizes each field; the module's own `Partial<MemoryConfig>` signature would reject the exact
+ * values the card has always passed.
+ */
+export interface MemCoreFacade {
+  config: {
+    read(): MemoryConfig;
+    write(patch: Record<string, unknown>): MemoryConfig;
+    limits: typeof MEMORY_CONFIG_LIMITS;
+  };
+}
+
+/** What `local_env_info` answers (fields the workdir rows read). */
+export interface LocalEnvInfo {
+  platform?: string;
+  workdir?: string;
+  entries?: number;
+  node?: { ready?: boolean; source?: string; version?: string };
+}
+
+/** `services/platform/tauri.ts` slice: the invoke bridge, null on the plain web.
+ *  The published shape (tooling/l0/wiring/tauri.js's "Public API" line) is wider than the two
+ *  members settings reads; `available` and `invoke` are declared here because the fourth round's
+ *  registry made this interface the one `Window.tauriSvc` shape every slice sees. */
+export interface TauriFacade {
+  has(): boolean;
+  /** Whether a bound invoke exists (the shell can run commands), not just presence. */
+  available(): boolean;
+  invokeOrNull(): ((command: string, args?: Record<string, unknown>) => Promise<LocalEnvInfo>) | null;
+  /** Command call that rejects with a plain error when the shell is absent. */
+  invoke(command: string, args?: Record<string, unknown>): Promise<unknown>;
+}
+
+/** `tooling/l0/wiring/tts.js`'s frozen `omniTtsSvc` slice: config, native pickers, synthesis. */
+export interface OmniTtsFacade {
+  cfg(): {
+    port: number;
+    refAudioPath: string;
+    promptText: string;
+    promptLang: string;
+    textLang: string;
+    autoplay: boolean;
+    enabled: boolean;
+    auxRefs: string[];
+    serviceRunning?: boolean;
+    ttsDir?: string;
+  };
+  probeService?(): Promise<boolean>;
+  pickFile?(): Promise<string | null>;
+  pickFiles?(): Promise<string[] | null>;
+  refreshNativeCfg(): Promise<unknown>;
+  stop(): void;
+  synthWith(input: { text: string }): Promise<Blob | null>;
+  enqueuePlay(blob: Blob): Promise<unknown>;
+  getAuxRefs?(): string[];
+  setAuxRefs(list: string[]): void;
+  getCurrentWeights?(): { sovits: string; gpt: string };
+  listInstalledModels?(): Promise<{ sovits?: string[]; gpt?: string[]; error?: string }>;
+  switchWeights(input: { sovits: string; gpt: string }): Promise<{ ok?: boolean; reason?: string }>;
+}
+
+/** `services/media/cloud-tts.ts` facade slice. */
+export interface CloudTtsFacade {
+  cfg(): CloudTtsConfig;
+  setEnabled(on: boolean): void;
+  setVoice(voice: string): void;
+  speak(text: string): unknown;
+  stop(): void;
+  isPlaying(): boolean;
+  lastError(): string;
+}
+
+/** `services/auth/token.ts` facade slice. */
+export interface AuthFacade {
+  getToken(): string;
+  setToken(token: string): void;
+  clearToken(): void;
+  promptForPassword(opts: { title?: string; hint?: string }): Promise<string | null>;
+}
+
+/** `services/data/chat-realtime.ts` facade slice. */
+export interface ChatRealtimeFacade {
+  enabled(): boolean;
+  setEnabled(on: boolean): void;
+  start(): void;
+  stop(): void;
+  status(): { state?: string; error?: string } | null;
+}
+
+/** The status snapshot the sync card paints; `services/data/sync.ts` returns a looser Json. */
+export interface SyncStatusView {
+  enabled?: boolean;
+  hasToken?: boolean;
+  lastPush?: number;
+}
+
+/** The one-off result of a chat push/pull the sync card reports on. */
+export interface SyncChatResult {
+  skipped?: string;
+  error?: string;
+  slots?: number;
+}
+
+/**
+ * `services/data/sync.ts` as the sync/auth cards consume it.
+ *
+ * `getStatus()` is declared as `Json` in the engine (the panel is one of several readers of a
+ * cross-channel snapshot), so the panel's view is spelled out here instead of threading
+ * `Record<string, unknown>` through every status line.
+ */
+export interface SettingsSyncFacade {
+  getStatus?(): SyncStatusView | null;
+  onStatus(listener: (status: string, detail?: { reason?: string; size?: number; message?: string; count?: number } | null) => void): unknown;
+  getExcluded?(): { roles: string[]; sessions: string[] };
+  wipeCloud?(): Promise<unknown>;
+  wipeCloudEntity?(kind: string, id: string): Promise<unknown>;
+  restoreCloudEntity?(kind: string, id: string): Promise<unknown>;
+  setSyncEnabled(on: boolean): void;
+  pullOnStartup(): Promise<unknown>;
+  pushNow(): Promise<unknown>;
+  pushChatNow?(): Promise<SyncChatResult | null>;
+  pullChatNow?(opts?: { full?: boolean }): Promise<SyncChatResult | null>;
+  exportJSON?(): Promise<unknown>;
+  importJSON?(file: unknown): Promise<unknown>;
+}
+
+/** `services/agent/autopilot.ts` config slice (`autopilotCfg`). */
+export interface AutopilotCfgFacade {
+  LS: { mode: string; auto: string; address: string; choices: string; maxSeg: string; gateTts: string };
+  needsModeMigration(raw: unknown): boolean;
+  modeOf(raw: unknown): string;
+  autoOf(raw: unknown): string;
+  addressOf(raw: unknown): string;
+  choicesOf(raw: unknown): string;
+  maxSegments(raw: unknown): number;
+  gateTts(raw: unknown): boolean;
+}
+
+/** `services/agent/autopilot.ts` runtime slice (`autopilotSvc`). */
+export interface AutopilotFacade {
+  start(opts: { mode: string }): { ok?: boolean; reason?: string };
+  stop(reason: string): void;
+  onTick(fn: (state: { state: string; seg: number }) => void): void;
+}
+
+/** The backup card's mount entry (tooling/l0/wiring/backup.js publishes `window.backupCard`). */
+export interface BackupCardFacade {
+  mount?(): void;
+}
+
+/** `services/sandbox/views.ts` facade slice. */
+export interface SandboxViewsFacade {
+  readonly baseKey: string;
+}
+
+/** `services/ui/settings-appearance.ts` as its wiring publishes it (polarity helpers + keys). */
+export interface SettingsAppearanceFacade {
+  APP_FX_KEY: string;
+  MEM_IDLE_KEY: string;
+  UI_LANG_KEY: string;
+  appFxOn(saved: string | null): boolean;
+  memIdleOn(saved: string | null): boolean;
+  langIsEn(saved: string | null): boolean;
+  flagValue(on: boolean): "1" | "0";
+  langValue(en: boolean): "zh" | "en";
+}
+
+/** `services/ui/tool-mode-card.ts` plus the `attach(card)` row injector its wiring adds. */
+export interface SettingsToolModeFacade extends ToolModeCardApi {
+  attach(card: El): void;
+}
+
+/** Everything the cards read off a `window.<service>` global, named exactly as that global. */
+export interface SettingsServices {
+  readonly slotRegistry: SlotRegistryRuntime;
+  readonly cardShell: CardShellApi;
+  readonly bindEl: BindApi;
+  readonly escapeSvc: EscapeApi;
+  readonly feedbackSvc: FeedbackApi;
+  readonly syncSvc: SettingsSyncFacade;
+  readonly authSvc: AuthFacade;
+  readonly chatRealtimeSvc: ChatRealtimeFacade;
+  readonly characterSvc: CharacterFacade;
+  readonly chatImageSvc: ChatImageFacade;
+  readonly imageAlbumSvc: ImageAlbumFacade;
+  readonly portraitSvc: PortraitFacade;
+  readonly providersSvc: ProvidersFacade;
+  readonly byoProviderSvc: ByoProviderFacade;
+  readonly themeSvc: ThemeFacade;
+  readonly tauriSvc: TauriFacade;
+  readonly omniTtsSvc: OmniTtsFacade;
+  readonly cloudTtsSvc: CloudTtsFacade;
+  readonly autopilotCfg: AutopilotCfgFacade;
+  readonly autopilotSvc: AutopilotFacade;
+  readonly backupCard: BackupCardFacade;
+  readonly settingsCatNav: SettingsCatNav;
+  readonly settingsToggles: SettingsTogglesApi;
+  readonly settingsGenParams: GenParamsApi;
+  /** The wiring adds the four key constants to the factory result; the cards read them there. */
+  readonly settingsBaseId: BaseIdApi & { BASE_ID_KEY: string; NEUTRAL_ID_KEY: string; CUSTOM_ID_KEY: string; BASE_REGISTRY_KEY: string };
+  readonly settingsAutoname: AutonameApi;
+  readonly settingsBackground: BackgroundApi;
+  readonly settingsAppearance: SettingsAppearanceFacade;
+  readonly settingsWebSearch: SettingsWebSearchApi;
+  readonly settingsPersona: PersonaApi;
+  readonly settingsMultiAgent: MultiAgentApi;
+  readonly settingsDevTools: SettingsDevToolsApi;
+  readonly settingsAgentTools: AgentToolsApi;
+  readonly settingsPersonalize: PersonalizeApi;
+  readonly settingsDeploy: SettingsDeployFacade;
+  readonly settingsCustomPricing: PricingApi;
+  /** The wiring adds `KEYS` to the factory result (one place for the two storage keys). */
+  readonly settingsDeepSeekKit: DeepSeekKitApi & { KEYS: Readonly<Record<"readUrl" | "safety", string>> };
+  readonly settingsReplyStyle: ReplyStyleApi;
+  readonly settingsToolMode: SettingsToolModeFacade;
+  readonly chatAppearance: ChatAppearanceApi;
+  readonly i18n: I18nApi;
+  readonly reasoning: ReasoningFacade;
+  readonly context: ContextFactoryFacade;
+  readonly memCore: MemCoreFacade;
+  readonly hostApi: { app?: { applyAllThinkDisplay?(): void; applyThinkDisplay?(el: unknown): void } };
+  readonly imageQuota: ImageQuotaFacade;
+  readonly imageCache: ImageCacheFacade;
+  readonly sandboxViews: SandboxViewsFacade;
+  /** Getter: the local endpoint table (card placeholders and guide copy read its defaults). */
+  readonly endpoints: EndpointsApi;
+}
+
+/** Read-only globals that are not services but are shared facts (config lists and switches). */
+export interface SettingsConstants {
+  /** Public builds carry the second prompt catalogue; private builds do not. */
+  readonly baseSwitchMode: boolean;
+  readonly baseIds: string[];
+  readonly neutralIds: string[];
+  readonly customIds: string[];
+  /** services/ui/settings-card-order.ts' frozen mount order (bridged to globalThis by emit). */
+  planCardMounts(available: readonly string[]): string[];
+  /** services/sandbox/views.ts' URL rule (bridged to globalThis by emit); null on an old build. */
+  normalizeSandboxBase(input: unknown): { ok: boolean; base: string; origin: string; loopback: boolean; reason: string } | null;
+}
+
+/** One dependency object per settings slice run; see the module comment for the getter choice. */
+export interface SettingsDeps {
+  readonly dom: DomPort;
+  readonly win: WinPort;
+  readonly ui: UiPort;
+  readonly services: SettingsServices;
+  readonly constants: SettingsConstants;
+}
+
+/* ── The one window read ─────────────────────────────────────────────────────────────────── */
+
+/** A handle is an element when it can take children; this is the only narrowing the slice does. */
+function elOf(value: unknown): El | null {
+  return value instanceof HTMLElement ? value : null;
+}
+
+/** Narrow each node of a NodeList held by a possibly-detached root. */
+function allOf(root: El | Document, selector: string): El[] {
+  const out: El[] = [];
+  const nodes = root.querySelectorAll(selector);
+  for (let i = 0; i < nodes.length; i++) {
+    const el = elOf(nodes[i]);
+    if (el) out.push(el);
+  }
+  return out;
+}
+
+/** The event detail as the cards' handlers expect it (theme-change events carry `{style}`). */
+function detailOf(event: Event): { style?: string } | null {
+  const detail: unknown = event instanceof CustomEvent ? event.detail : null;
+  if (detail === null || typeof detail !== "object") return null;
+  if (!("style" in detail)) return null;
+  const style: unknown = detail.style;
+  return { style: typeof style === "string" ? style : undefined };
+}
+
+/** A `/config.js` id list, read once and guarded: a missing or non-array global reads as empty. */
+function idListOf(value: string[] | undefined): string[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/**
+ * Resolve the settings dependency object from the browser globals.
+ *
+ * The service map is one object of getters so a service that finishes loading after this row
+ * (tts, the image services, the sync runtime plugin) is visible when a card first reads it; a
+ * snapshot of values taken here would freeze those to `undefined` forever.
+ * @returns The dependency object the wiring hands to `createSettings`.
+ */
+export function resolveSettingsDeps(): SettingsDeps {
+  const dom: DomPort = {
+    get doc() {
+      return document;
+    },
+    root() {
+      return document.documentElement;
+    },
+    body() {
+      return document.body || null;
+    },
+    byId(id: string) {
+      try {
+        return document.getElementById(id);
+      } catch (e) {
+        return null;
+      }
+    },
+    make(tag: string) {
+      return document.createElement(tag);
+    },
+    of(value: unknown) {
+      return elOf(value);
+    },
+    q(root: El | Document, selector: string) {
+      try {
+        return elOf(root.querySelector(selector));
+      } catch (e) {
+        return null;
+      }
+    },
+    all(root: El | Document, selector: string) {
+      try {
+        return allOf(root, selector);
+      } catch (e) {
+        return [];
+      }
+    },
+    closest(node: unknown, selector: string) {
+      try {
+        const el = elOf(node);
+        return el ? el.closest(selector) : null;
+      } catch (e) {
+        return null;
+      }
+    },
+    parent(el: El) {
+      return elOf(el.parentNode);
+    },
+    first(el: El) {
+      return elOf(el.firstChild);
+    },
+    next(el: El) {
+      return elOf(el.nextSibling);
+    },
+    on(el: El, type: string, listener: (event: DomEvent) => void) {
+      el.addEventListener(type, function (event: Event) {
+        listener({
+          target: elOf(event.target) || el,
+          key: event instanceof KeyboardEvent ? event.key : "",
+          detail: detailOf(event),
+          preventDefault: function () {
+            event.preventDefault();
+          },
+        });
+      });
+    },
+    dispatchDoc(event: Event) {
+      try {
+        document.dispatchEvent(event);
+      } catch (e) {
+        /* a detached document only loses the notification */
+      }
+    },
+    whenReady(run: () => void) {
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { run(); });
+      else run();
+    },
+  };
+
+  const win: WinPort = {
+    on(type: string, listener: (event: DomEvent) => void) {
+      window.addEventListener(type, function (event: Event) {
+        listener({
+          target: elOf(event.target) || dom.root(),
+          key: event instanceof KeyboardEvent ? event.key : "",
+          detail: detailOf(event),
+          preventDefault: function () {
+            event.preventDefault();
+          },
+        });
+      });
+    },
+    dispatch(event: Event) {
+      window.dispatchEvent(event);
+    },
+    reload() {
+      location.reload();
+    },
+  };
+
+  const ui: UiPort = {
+    alert(message: string, options?: DialogOptions) {
+      const feedback = window.hostApi.service("feedbackSvc");
+      try {
+        if (feedback && feedback.alert) return feedback.alert(Object.assign({ message: String(message) }, options || {}));
+      } catch (e) {
+        /* fall through to the native dialog */
+      }
+      return Promise.resolve(window.alert(String(message)));
+    },
+    confirm(message: string, options?: DialogOptions) {
+      const feedback = window.hostApi.service("feedbackSvc");
+      try {
+        if (feedback && feedback.confirm) return feedback.confirm(Object.assign({ message: String(message) }, options || {}));
+      } catch (e) {
+        /* fall through to the native dialog */
+      }
+      return Promise.resolve(window.confirm(String(message)));
+    },
+    toast(message: string, ms?: number) {
+      try {
+        const feedback = window.hostApi.service("feedbackSvc");
+        if (feedback && feedback.toast) {
+          feedback.toast(message, ms === undefined ? undefined : { ms: ms });
+        }
+      } catch (e) {
+        /* a missing toast must not break the save path */
+      }
+    },
+  };
+
+  const services: SettingsServices = {
+    get slotRegistry() { return window.hostApi.service("slotRegistry"); },
+    get cardShell() { return window.hostApi.service("cardShell"); },
+    get bindEl() { return window.hostApi.service("bindEl"); },
+    get escapeSvc() { return window.hostApi.service("escapeSvc"); },
+    get feedbackSvc() { return window.hostApi.service("feedbackSvc"); },
+    get syncSvc() { return window.hostApi.service("syncSvc"); },
+    get authSvc() { return window.hostApi.service("authSvc"); },
+    get chatRealtimeSvc() { return window.hostApi.service("chatRealtimeSvc"); },
+    get characterSvc() { return window.hostApi.service("characterSvc"); },
+    get chatImageSvc() { return window.hostApi.service("chatImageSvc"); },
+    get imageAlbumSvc() { return window.hostApi.service("imageAlbumSvc"); },
+    get portraitSvc() { return window.hostApi.service("portraitSvc"); },
+    get providersSvc() { return window.hostApi.service("providersSvc"); },
+    get byoProviderSvc() { return window.hostApi.service("byoProviderSvc"); },
+    get themeSvc() { return window.hostApi.service("themeSvc"); },
+    get tauriSvc() { return window.hostApi.service("tauriSvc"); },
+    get omniTtsSvc() { return window.hostApi.service("omniTtsSvc"); },
+    get cloudTtsSvc() { return window.hostApi.service("cloudTtsSvc"); },
+    get autopilotCfg() { return window.hostApi.service("autopilotCfg"); },
+    get autopilotSvc() { return window.hostApi.service("autopilotSvc"); },
+    get backupCard() { return window.hostApi.service("backupCard"); },
+    get settingsCatNav() { return window.hostApi.service("settingsCatNav"); },
+    get settingsToggles() { return window.hostApi.service("settingsToggles"); },
+    get settingsGenParams() { return window.hostApi.service("settingsGenParams"); },
+    get settingsBaseId() { return window.hostApi.service("settingsBaseId"); },
+    get settingsAutoname() { return window.hostApi.service("settingsAutoname"); },
+    get settingsBackground() { return window.hostApi.service("settingsBackground"); },
+    get settingsAppearance() { return window.hostApi.service("settingsAppearance"); },
+    get settingsWebSearch() { return window.hostApi.service("settingsWebSearch"); },
+    get settingsPersona() { return window.hostApi.service("settingsPersona"); },
+    get settingsMultiAgent() { return window.hostApi.service("settingsMultiAgent"); },
+    get settingsDevTools() { return window.hostApi.service("settingsDevTools"); },
+    get settingsAgentTools() { return window.hostApi.service("settingsAgentTools"); },
+    get settingsPersonalize() { return window.hostApi.service("settingsPersonalize"); },
+    get settingsDeploy() { return window.hostApi.service("settingsDeploy"); },
+    get settingsCustomPricing() { return window.hostApi.service("settingsCustomPricing"); },
+    get settingsDeepSeekKit() { return window.hostApi.service("settingsDeepSeekKit"); },
+    get settingsReplyStyle() { return window.hostApi.service("settingsReplyStyle"); },
+    get settingsToolMode() { return window.hostApi.service("settingsToolMode"); },
+    get chatAppearance() { return window.hostApi.get("chatAppearance"); },
+    get i18n() { return window.hostApi.get("i18n"); },
+    get reasoning() { return window.hostApi.get("reasoning"); },
+    get context() { return window.hostApi.get("context"); },
+    get memCore() { return window.hostApi.get("memCore"); },
+    get hostApi() { return window.hostApi; },
+    get imageQuota() { return window.hostApi.get("imageQuota"); },
+    get imageCache() { return window.hostApi.get("imageCache"); },
+    get sandboxViews() { return window.hostApi.service("sandboxViews"); },
+    get endpoints() { return window.hostApi.service("endpointsSvc"); },
+  };
+
+  const constants: SettingsConstants = {
+    get baseSwitchMode() { return !!window.hostApi.get("baseSwitchMode"); },
+    get baseIds() { return idListOf(window.hostApi.service("APP_BASE_IDS")); },
+    get neutralIds() { return idListOf(window.hostApi.service("APP_NEUTRAL_IDS")); },
+    get customIds() { return idListOf(window.hostApi.service("APP_CUSTOM_IDS")); },
+    planCardMounts(available: readonly string[]) {
+      return window.hostApi.service("planCardMounts")(available);
+    },
+    normalizeSandboxBase(input: unknown) {
+      const fn = window.hostApi.service("normalizeSandboxBase");
+      return typeof fn === "function" ? fn(input) : null;
+    },
+  };
+
+  return { dom: dom, win: win, ui: ui, services: services, constants: constants };
+}

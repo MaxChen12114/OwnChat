@@ -12,8 +12,18 @@
  * The summary never says "已完成 · 0 步": a panel without tool calls was pure thinking, and calling
  * that a workflow is a lie. Aborts are also an ending — the old version kept spinning "运行中" after
  * the user pressed stop, while the truth was "interrupted, result unknown".
+ *
+ * The DOM half (the stylesheet, the glyphs, the cards, the panel shell and the live controller) lives
+ * in the `steps/` directory behind one resolved dependency object; this file keeps the rules and
+ * assembles them into one product. `tooling/l0/emit.mjs` stitches the host and its modules into the
+ * same IIFE the old 472-line script produced, so the frozen `__agentSteps` contract keeps its four-name shape.
  * @module services/agent/steps
  */
+import type { El, StepsDeps } from "./steps/deps";
+import { renderTurn } from "./steps/panel";
+import type { TurnRecord } from "./steps/panel";
+import { mountLive, replay } from "./steps/live";
+import type { LiveHandle } from "./steps/live";
 
 function recOf(v: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -255,8 +265,43 @@ export function replayTurn(handle: ReplayHandle | null, rounds: unknown): number
         const type = strField(ev, "type");
         const fn = handle[type];
         if (typeof fn === "function") fn(ev);
-      } catch (e) {}
+      } catch (e) { swallow("agent.steps", e); }
     });
   });
   return played;
+}
+
+/* ── Product assembly ────────────────────────────────────────────────────────────────────── */
+
+/** The process panel's public surface; the adapter publishes exactly these four names. */
+export interface AgentStepsProduct {
+  /** History render: one collapsed panel per reply, built from the recorded rounds. */
+  renderTurn(anchor: El | null, turn: TurnRecord | null): void;
+  /** Live controller for a streaming reply. */
+  mountLive(anchor: El | null): LiveHandle;
+  /** Feed recorded rounds through the same handle methods a live run would call. */
+  replay(handle: ReplayHandle | null, rounds: unknown): number;
+  /** Argument-brief rule, published for the callers that format a call outside a panel. */
+  briefArgs: typeof briefArgs;
+}
+
+/**
+ * Build the panel product from resolved dependencies. Every factory receives what it may use
+ * explicitly, so a new row cannot reach the DOM or the escaper without going through an argument.
+ * @param deps - the dependency object resolved by tooling/l0/wiring/agent-steps.js.
+ * @returns The product the adapter publishes.
+ */
+function initAgentSteps(deps: StepsDeps): AgentStepsProduct {
+  return {
+    renderTurn: function (anchor, turn) {
+      renderTurn(deps, anchor, turn);
+    },
+    mountLive: function (anchor) {
+      return mountLive(deps, anchor);
+    },
+    replay: function (handle, rounds) {
+      return replay(handle, rounds);
+    },
+    briefArgs: briefArgs,
+  };
 }

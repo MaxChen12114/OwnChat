@@ -201,12 +201,21 @@ export function pcMountTarget(input: PcMountInput): PcMountTarget {
 }
 
 /**
+ * Escape an endpoint authority before it lands inside the card copy. The value is a fixed table
+ * entry today, but the copy is built by string concatenation, so the boundary keeps its guard.
+ */
+function pcEsc(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/**
  * Card markup, minus the outer `.card` element the caller creates.
  *
  * @param isTauri renders the desktop-only bridge-token row; the shell is probed on every mount, so a
  *   tab that gains the shell later still gets the row.
+ * @param bridgeHost the PC bridge authority the direct-connection copy names (`endpointsSvc`).
  */
-export function pcCardHtml(isTauri: boolean): string {
+export function pcCardHtml(isTauri: boolean, bridgeHost: string): string {
   return '<h4>远程电脑</h4>' +
     '<p>私密模式下，让 agent 用手机操作这台电脑（屏幕 / 控件树 / 键鼠 / 剪贴板）。' +
     '需要电脑上 <code>pc-bridge</code> 与 <code>cloudflared</code> 在跑；' +
@@ -223,7 +232,7 @@ export function pcCardHtml(isTauri: boolean): string {
     '<div id="pcRemoteStatus" style="font-size:11px;color:var(--muted);margin-top:8px;"></div>' +
     (isTauri ?
       '<div style="margin-top:10px;font-size:11.5px;color:var(--muted);line-height:1.5;">' +
-      '桌面端直连：粘贴本机 <code>remote-desk/.pc-token</code> 的内容后，agent 工具优先直连 <code>127.0.0.1:8802</code>' +
+      '桌面端直连：粘贴本机 <code>remote-desk/.pc-token</code> 的内容后，agent 工具优先直连 <code>' + pcEsc(bridgeHost) + '</code>' +
       '（不经隧道；不填则走 Worker 通道）。' +
       '<div class="rowline" style="margin-top:6px;">' +
       '  <input type="password" id="pcBridgeTokenInput" placeholder="bridge token（.pc-token 内容）" style="flex:1;min-width:0;font:inherit;font-size:12px;padding:6px 8px;border:1px solid var(--border,rgba(127,127,127,.3));border-radius:8px;background:transparent;color:inherit;">' +

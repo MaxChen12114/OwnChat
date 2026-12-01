@@ -3,9 +3,19 @@
   "note": "加载清单唯一真源：顺序即执行顺序；w=加载顺序注解（boot 行渲染时剥掉）。加脚本=在此追加一项，再跑 --write。",
   "scripts": [
     {
+      "s": "/shared/core/host-api.compat.js",
+      "c": "classic",
+      "w": "α4/第四轮 hostApi 注册表：8 门面惰性 getter + tools 契约位 + 冻结 __* 契约表 + 136 个非 __ 服务表。必须第一位：tauri.js 之后的每个产物都用 hostApi.service(name) 读服务，注册表不在前面第一条服务读就是 undefined（2026-11-30 自 slot-registry 之后前移；工厂只闭包两个端口，无任何依赖）。"
+    },
+    {
       "s": "/services/platform/tauri.js",
       "c": "classic",
-      "w": "B4 平台端口：壳注入的 __TAURI__/__TAURI_INTERNALS__/__TAURI_METADATA__ 只在这里读一次，其余模块用 window.tauriSvc；必须第一位（version-painter 启动即读版本）"
+      "w": "B4 平台端口：壳注入的 __TAURI__/__TAURI_INTERNALS__/__TAURI_METADATA__ 只在这里读一次，其余模块用 window.tauriSvc；紧跟注册表（version-painter 启动即读版本，tauriSvc 必须已发布）"
+    },
+    {
+      "s": "/shared/core/slot-registry.js",
+      "c": "classic",
+      "w": "L1b-2 槽位注册表：15 个槽位宿主由它按 SLOT_SPECS.parent 创建（index 已无槽位 div），解析仍走回落链表。必须紧随平台端口、先于全部 UI/业务模块：right-sidebar-tabs 解析期就查 fishbowlSlot/agentConsoleSlot，registry 晚于它则观察器抓空。"
     },
     {
       "s": "/services/ui/version-painter.js",
@@ -48,14 +58,9 @@
       "w": "α3 自 index.html 内联 #10 外置（serviceWorker 注册）"
     },
     {
-      "s": "/shared/core/slot-registry.js",
+      "s": "/services/ui/swallow.js",
       "c": "classic",
-      "w": "L1b-2 槽位解析运行时：36 处槽位查询经此解析（回落链表驱动）。必须在全部业务模块之前。"
-    },
-    {
-      "s": "/shared/core/host-api.compat.js",
-      "c": "classic",
-      "w": "α4 hostApi compat 影子期入口：8 门面惰性 getter + tools 契约位（L2 搬迁后整体删除）。"
+      "w": "静默 catch 统一吞错装置：每个 tag 计数、同 tag 只 warn 一次、window.swallowStats() 供排查；源=services/ui/swallow.ts，接线 tooling/l0/wiring/swallow.ts。必须在全部业务模块之前。"
     },
     {
       "s": "/bundles/agent/manifest/tools.js",
@@ -113,6 +118,11 @@
       "w": "T4-B 宿主 provider（window.hostSvc）：按壳探测 + /config.js 健康 + /api/runtime（T4-C）决定 transport/key/db 三个 seam，经 dbSvc.use 选适配器、经 ctx.provide 注册；同时安装 fetch 路由（/api/*、/sync、/img/* → 宿主基址）。必须在 db.js 之后、auth.js 之前（auth 的 token 包装要看到改写后的 URL）。"
     },
     {
+      "s": "/services/platform/endpoints.js",
+      "c": "classic",
+      "w": "本地服务地址唯一配置源（services/platform/endpoints.ts）：会商 / 源码 / 产物 / 本机执行 / PC 桥 / 沙盘 / ComfyUI 的默认基址与 localStorage 覆写键都在这一张表，消费者按调用时读 window.endpointsSvc。必须在 host-api.compat.js 之后、全部消费者（settings-dev-tools / source / job / council / local-exec / pc-tools / panel / channels-ui）之前。"
+    },
+    {
       "s": "/shared/core/runtime-manifest.js",
       "c": "classic",
       "w": "T4-C capability manifest（core/runtime-manifest.ts）：profile/capabilities/limits 解析 + 能力注册表 + 启停 provider 的 kernel；产物另挂 window.runtimeManifest（非 __），/api/runtime 的 fetch 延到 DOMContentLoaded（等 auth.js 注入令牌）。必须在 platform/db 之后（要用 dbSvc.context）。"
@@ -126,6 +136,11 @@
       "s": "/shared/lib/escape.js",
       "c": "classic",
       "w": "唯一 HTML 转义器（lib/escape.ts，2026-11-28 从 core/ 迁入 lib/）：window.escapeSvc.esc，全局只此一份；所有渲染方在它之后加载。"
+    },
+    {
+      "s": "/shared/lib/dom.js",
+      "c": "classic",
+      "w": "视图层 DOM 原语（lib/dom.ts）：window.domSvc = el / html / htmlRaw / setHtml / clear / text / frag。html 的每个插值默认转义，Node 原样插入；全仓唯一模板解析。必须在 escape.js 之后（转义器经 window.escapeSvc 注入）且先于全部视图模块。"
     },
     {
       "s": "/services/auth/token.js",
@@ -159,7 +174,7 @@
     {
       "s": "/services/model-router/providers.js",
       "c": "classic",
-      "w": "2026-11-14 B2 服务层搬迁：源=services/model-router/providers.ts，providersSvc 冻结名与启动副作用四连在 tooling/l0/wiring/providers.js"
+      "w": "2026-11-14 B2 服务层搬迁：源=services/model-router/providers.ts，providersSvc 冻结名与启动副作用四连在 tooling/l0/wiring/providers.ts"
     },
     {
       "s": "/config.js",
@@ -169,7 +184,7 @@
     {
       "s": "/services/data/character.js",
       "c": "classic",
-      "w": "角色卡数据层 + 面板（SQL chars(id,name,data)，好感度随卡行保留；LS 活跃卡/关系/情绪/阈值事件）；须在 db.js 之后、app.js 之前加载——左栏与发送路径都要读当前角色；首次启动把旧 IDB tavern_chars_v2 一次性复制进 SQL 后删库（失败保库、下次重试）。2026-11-15 源=services/data/character.ts；2026-11-28 T3-B DbPort 迁移，冻结名 characterSvc 不变，面板 UI 随 tooling/l0/wiring/character.js 下发"
+      "w": "角色卡数据层 + 面板（SQL chars(id,name,data)，好感度随卡行保留；LS 活跃卡/关系/情绪/阈值事件）；须在 db.js 之后、app.js 之前加载——左栏与发送路径都要读当前角色；首次启动把旧 IDB tavern_chars_v2 一次性复制进 SQL 后删库（失败保库、下次重试）。2026-11-15 源=services/data/character.ts；2026-11-28 T3-B DbPort 迁移，冻结名 characterSvc 不变，面板 UI 随 tooling/l0/wiring/character.ts 下发"
     },
     {
       "s": "/services/data/lorebook.js",
@@ -232,7 +247,7 @@
     {
       "s": "/services/save-file.js",
       "c": "classic",
-      "w": "2026-09-14 附件统一层(window.attachSvc):待发状态 / 文本 chip / 图片卡片+灯箱 / 图片 Blob 存 IndexedDB。 被 chat-extras.js 写入、被 app.js 与 chat-ux.js 读取。零依赖自注入 CSS。 必须排在 app.js 之前:app.js 的 init() 是同步执行(文件末尾),会立刻还原历史会话并渲染附件, 晚于它加载则 attachSvc 尚不存在,刷新后附件 chip 就渲染不出来。 2026-11-11 统一「保存文件到磁盘」出口:Tauri 壳走原生 export_text_file(修手机壳导出无响应),网页端 <a download>;2026-11-17 迁 services/save-file.ts（壳探测与 Blob/anchor 生命周期在 tooling/l0/wiring/save-file.js）"
+      "w": "2026-09-14 附件统一层(window.attachSvc):待发状态 / 文本 chip / 图片卡片+灯箱 / 图片 Blob 存 IndexedDB。 被 chat-extras.js 写入、被 app.js 与 chat-ux.js 读取。零依赖自注入 CSS。 必须排在 app.js 之前:app.js 的 init() 是同步执行(文件末尾),会立刻还原历史会话并渲染附件, 晚于它加载则 attachSvc 尚不存在,刷新后附件 chip 就渲染不出来。 2026-11-11 统一「保存文件到磁盘」出口:Tauri 壳走原生 export_text_file(修手机壳导出无响应),网页端 <a download>;2026-11-17 迁 services/save-file.ts（壳探测与 Blob/anchor 生命周期在 tooling/l0/wiring/save-file.ts）"
     },
     {
       "s": "/services/ui/attachments.js",
@@ -287,12 +302,12 @@
     {
       "s": "/services/memory/char-memory.js",
       "c": "classic",
-      "w": "2026-10-08 角色记忆：小本子（角色 KV）+ 知识库。2026-11-28 T3-A：存储底座换 SQL（kb_docs/kb_chunks/kb_fts/entities/char_kv，手搓 trigram 倒排与 BM25-lite 退役），源=services/memory/char-memory.ts；一次性 IDB 迁移与 v1 导入 UI 在 tooling/l0/wiring/char-memory.js"
+      "w": "2026-10-08 角色记忆：小本子（角色 KV）+ 知识库。2026-11-28 T3-A：存储底座换 SQL（kb_docs/kb_chunks/kb_fts/entities/char_kv，手搓 trigram 倒排与 BM25-lite 退役），源=services/memory/char-memory.ts；一次性 IDB 迁移与 v1 导入 UI 在 tooling/l0/wiring/char-memory.ts"
     },
     {
       "s": "/services/memory/core.js",
       "c": "classic",
-      "w": "角色记忆内核：Hindsight 的抽取 prompt + 条目结构 + RRF 融合（英文原文，不翻译）。2026-11-28 T3-A：底座=epi + memory_fts（DbPort），词法臂改 FTS5 OR 窗口 + 2 字 LIKE 回补；源=services/memory/core.ts，一次性 IDB 迁移/向量加载器在 tooling/l0/wiring/memory.js"
+      "w": "角色记忆内核：Hindsight 的抽取 prompt + 条目结构 + RRF 融合（英文原文，不翻译）。2026-11-28 T3-A：底座=epi + memory_fts（DbPort），词法臂改 FTS5 OR 窗口 + 2 字 LIKE 回补；源=services/memory/core.ts，一次性 IDB 迁移/向量加载器在 tooling/l0/wiring/memory.ts"
     },
     {
       "s": "/services/memory/config.js",
@@ -312,7 +327,7 @@
     {
       "s": "/services/chat/text-format.js",
       "c": "classic",
-      "w": "A01: 正文清洗模块（strip*/微信拆条）；必须先于 app.js（app.js 顶部门面在加载期抓引用）。2026-11-14 B1 服务层搬迁：源=services/chat/text-format.ts，冻结名 __textFormat 在 tooling/l0/wiring/text-format.js 继续挂"
+      "w": "A01: 正文清洗模块（strip*/微信拆条）；必须先于 app.js（app.js 顶部门面在加载期抓引用）。2026-11-14 B1 服务层搬迁：源=services/chat/text-format.ts，冻结名 __textFormat 在 tooling/l0/wiring/text-format.ts 继续挂"
     },
     {
       "s": "/services/chat/markdown.js",
@@ -322,7 +337,7 @@
     {
       "s": "/services/chat/reasoning.js",
       "c": "classic",
-      "w": "A03: 思考提取/折叠/三源归档；先于 app.js（appSvc / pipelineSvc 加载期抓引用）。2026-11-14 B1 服务层搬迁：源=services/chat/reasoning.ts，冻结名 __reasoning 在 tooling/l0/wiring/reasoning.js 继续挂"
+      "w": "A03: 思考提取/折叠/三源归档；先于 app.js（appSvc / pipelineSvc 加载期抓引用）。2026-11-14 B1 服务层搬迁：源=services/chat/reasoning.ts，冻结名 __reasoning 在 tooling/l0/wiring/reasoning.ts 继续挂"
     },
     {
       "s": "/services/chat/pipeline.js",
@@ -517,12 +532,22 @@
     {
       "s": "/services/chat/app.js",
       "c": "classic",
-      "w": "2026-11-26 F4：聊天主引擎自 public/js/text/engine/app.js 迁入 tooling/l0/wiring/app.js；恢复守卫/摘要归一/后台 flush 去重进 services/chat/app.ts（同一产物）。appSvc 门面不变。"
+      "w": "2026-11-26 F4：聊天主引擎自 public/js/text/engine/app.js 迁入 tooling/l0/wiring/app.ts；恢复守卫/摘要归一/后台 flush 去重进 services/chat/app.ts（同一产物）。appSvc 门面不变。"
     },
     {
       "s": "/services/ui/chat-appearance.js",
       "c": "classic",
       "w": "主题与文字：字体/文字特效（仅本设备）。先于 settings-data.js，设置页直接消费 __chatAppearance。（2026-11-15 服务层搬迁：源=services/ui/chat-appearance.ts）"
+    },
+    {
+      "s": "/services/ui/bind.js",
+      "c": "classic",
+      "w": "2026-11-27 UI 绑定微原语（bindToggle/bindNumber/bindText）：每控件五步——查元素/回显/监听/写/存储回落——收敛为一条声明式调用（源=services/ui/bind.ts，接线挂 window.bindEl，非 __ 名不扩冻结面）。必须先于 settings.js（试点卡 multiAgentCard 六控件已改走 bind 原语）"
+    },
+    {
+      "s": "/services/ui/settings-card.js",
+      "c": "classic",
+      "w": "2026-11-28 设置卡壳工厂（createCardShell）：card/h4/p/settings-tip 骨架与卡内 q 查询收敛为一份（源=services/ui/settings-card.ts，接线挂 window.cardShell，非 __ 名不扩冻结面）。必须先于 settings.js（卡面经工厂拼装、挂载/幂等/围栏仍归 slotRegistry.declareCard）"
     },
     {
       "s": "/services/ui/settings-gen-params.js",
@@ -627,7 +652,7 @@
     {
       "s": "/services/ui/settings.js",
       "c": "classic",
-      "w": "2026-11-25 C6：设置面板自 public/js/text/ui/settings.js 迁入 tooling/l0/wiring/settings.js，页面级键/同步回读清单/归一化在 services/ui/settings.ts（同一产物）。"
+      "w": "2026-11-25 C6：设置面板自 public/js/text/ui/settings.js 迁入 tooling/l0/wiring/settings.ts，页面级键/同步回读清单/归一化在 services/ui/settings.ts（同一产物）。"
     },
     {
       "s": "/services/platform/oobe.js",
@@ -637,7 +662,7 @@
     {
       "s": "/services/agent/agent-kernel.js",
       "c": "classic",
-      "w": "网页内核(魂)· 工具调用内核 SDK，实现在 services/agent/agent-kernel.ts，classic 产物由接线挂 window.AgentKernel（createToolRegistry / runAgentLoop / isRunning / pairPendingToolCalls）。2026-11-17 迁出前它是 ESM（export 语法必须 type=\"module\"）；产物是 IIFE，故改回 classic：执行时机从 defer 提前到本行位置，仍在 app.js 之后，而 app.js 只在「发送」时按需取 window.AgentKernel，因此不受影响。tools.js 是 IIFE，挂 window.OwnChatTools，仅在 buildRegistry() 运行时才取 AgentKernel。"
+      "w": "网页内核(魂)· 工具调用内核 SDK，实现在 services/agent/agent-kernel.ts，classic 产物由接线挂 window.AgentKernel（createToolRegistry / runAgentLoop / isRunning / pairPendingToolCalls / normalizeToolCallTypes）。2026-11-17 迁出前它是 ESM（export 语法必须 type=\"module\"）；产物是 IIFE，故改回 classic：执行时机从 defer 提前到本行位置，仍在 app.js 之后，而 app.js 只在「发送」时按需取 window.AgentKernel，因此不受影响。tools.js 是 IIFE，挂 window.OwnChatTools，仅在 buildRegistry() 运行时才取 AgentKernel。"
     },
     {
       "s": "/services/policy/tool-policy.js",
@@ -732,7 +757,7 @@
     {
       "s": "/services/tools/agent/tools.js",
       "c": "classic",
-      "w": "2026-11-25 D5：tools 自 public/shared/agent/tools.js 迁入 tooling/l0/wiring/tools.js；四档名单/多智能体键与判定在 services/tools/agent/tools.ts（同一产物）。工具 schema 与转发壳不变。"
+      "w": "tools 装配体：四档名单/多智能体判定 = services/tools/agent/tools.ts；七个域工厂与页面端口 deps.ts 同目录（emit SOURCE_PARTS 拼进同一产物），接线文件只发布 window.OwnChatTools。"
     },
     {
       "s": "/services/agent/source-tools.js",
@@ -767,7 +792,7 @@
     {
       "s": "/services/ui/agent-console.js",
       "c": "classic",
-      "w": "2026-11-25 E1：Agent 控制台自 public/shared/agent/agent-console.js 迁入 tooling/l0/wiring/agent-console.js（由 module 改 classic）；事件→状态计划/格式化/权限参数/写文件卡形状在 services/ui/agent-console.ts（同一产物）。仍提供 globalThis.mountAgentConsole"
+      "w": "2026-11-25 E1：Agent 控制台自 public/shared/agent/agent-console.js 迁入 tooling/l0/wiring/agent-console.ts（由 module 改 classic）；事件→状态计划/格式化/权限参数/写文件卡形状在 services/ui/agent-console.ts（同一产物）。仍提供 globalThis.mountAgentConsole"
     },
     {
       "s": "/services/agent/skills.js",
@@ -811,7 +836,7 @@
     {
       "s": "/services/ui/cost-log.js",
       "c": "classic",
-      "w": "费用日志卡：今日/近 7 日/本月/总计四窗口 + 按日明细；须在 app.js 与 slot-registry 之后（2026-11-16 服务层搬迁：源=services/ui/cost-log.ts，槽位挂载与三按钮在 tooling/l0/wiring/cost-log.js）"
+      "w": "费用日志卡：今日/近 7 日/本月/总计四窗口 + 按日明细；须在 app.js 与 slot-registry 之后（2026-11-16 服务层搬迁：源=services/ui/cost-log.ts，槽位挂载与三按钮在 tooling/l0/wiring/cost-log.ts）"
     },
     {
       "s": "/services/image/channels.js",
@@ -938,7 +963,7 @@
     {
       "s": "/services/ui/stage-tools.js",
       "c": "classic",
-      "w": "agent 内容画布工具组（stage_list/open/close/view/call）：2026-11-17 迁 services/ui/stage-tools.ts，五个工具文本与结果文案在服务，panelSvc 门面查询与 __stageTools 桥在 tooling/l0/wiring/stage-tools.js"
+      "w": "agent 内容画布工具组（stage_list/open/close/view/call）：2026-11-17 迁 services/ui/stage-tools.ts，五个工具文本与结果文案在服务，panelSvc 门面查询与 __stageTools 桥在 tooling/l0/wiring/stage-tools.ts"
     },
     {
       "s": "/services/agent/job-tools.js",
@@ -960,7 +985,7 @@
     {
       "s": "/services/local/pc-settings-card.js",
       "c": "classic",
-      "w": "设置里的「远程电脑」卡（私密模式已解锁才挂；2026-11-17 迁 services/local/pc-settings-card.ts，标记与文案在服务、localStorage/fetch/监听在 tooling/l0/wiring/pc-settings-card.js）"
+      "w": "设置里的「远程电脑」卡（私密模式已解锁才挂；2026-11-17 迁 services/local/pc-settings-card.ts，标记与文案在服务、localStorage/fetch/监听在 tooling/l0/wiring/pc-settings-card.ts）"
     },
     {
       "s": "/services/ui/topbar-cost.js",
@@ -1004,12 +1029,12 @@
     {
       "s": "/services/sandbox/views.js",
       "c": "classic",
-      "w": "2026-11-27 沙盘视图接入：外链星图/地图页的 URL 构造与 seed/body/auto 校验（源=services/sandbox/views.ts，接线 tooling/l0/wiring/sandbox-views.js，非 __ 冻结名 sandboxViews；只拼 URL，不复制 AGPL 产物）"
+      "w": "2026-11-27 沙盘视图接入：外链星图/地图页的 URL 构造与 seed/body/auto 校验（源=services/sandbox/views.ts，接线 tooling/l0/wiring/sandbox-views.ts，非 __ 冻结名 sandboxViews；只拼 URL，不复制 AGPL 产物）"
     },
     {
       "s": "/bundles/mobile-shell/mobile-entry.js",
       "c": "module",
-      "w": "手机壳 shell bundle v0.6.0（唯一手机 UI）：自注入样式与 DOM、自搬节点；桌面 ≥1024px 零开销。清单末位 = 原 index.html 末行位置。2026-11-14 C2：改载 tooling/l0/bundle.mjs 的 IIFE 产物（源=public/shell/mobile-entry.js，改源后须 node tooling/l0/bundle.mjs --write 再 node tooling/l0/build.mjs --write）。v0.2.0：底栏令牌对齐主站四主题、与顶栏同款直角/blur 语言；演示台→控制台（覆盖式面板）、作品→产物。v0.3.0：顶栏状态胶囊 —— #modeToggle 与 .model-pill 搬进胶囊弹层（真节点搬家，桌面自动还原），「工作/角色扮演」常驻顶栏。v0.4.0：产物→沙盘（agent 挂载页/地图/图片/文档都算内容，手机态补齐 __panel 契约、内容落进沙盘页 iframe）、底栏三 tab 等宽。v0.4.1：修通 stage_open 真链路（open 立即记当前内容、点沙盘即铺开、state/view 不再报空）+ 补 stage_call 的 iframe 转发。v0.5.1：手机沙盘/控制台职责分离，流光不透明材质。v0.6.0：旧四 tab 底栏与 ?shell=off 回退整体删除，手机端只有新壳；壳样式静态前置，首帧不再出现旧 UI。"
+      "w": "手机壳 shell bundle v0.6.0（唯一手机 UI）：自注入样式与 DOM、自搬节点；桌面 ≥1024px 零开销。清单末位 = 原 index.html 末行位置。2026-11-14 C2：改载 tooling/l0/bundle.mjs 的 IIFE 产物（源=tooling/bundles/mobile-shell/mobile-entry.ts，改源后须 node tooling/l0/bundle.mjs --write 再 node tooling/l0/build.mjs --write）。v0.2.0：底栏令牌对齐主站四主题、与顶栏同款直角/blur 语言；演示台→控制台（覆盖式面板）、作品→产物。v0.3.0：顶栏状态胶囊 —— #modeToggle 与 .model-pill 搬进胶囊弹层（真节点搬家，桌面自动还原），「工作/角色扮演」常驻顶栏。v0.4.0：产物→沙盘（agent 挂载页/地图/图片/文档都算内容，手机态补齐 __panel 契约、内容落进沙盘页 iframe）、底栏三 tab 等宽。v0.4.1：修通 stage_open 真链路（open 立即记当前内容、点沙盘即铺开、state/view 不再报空）+ 补 stage_call 的 iframe 转发。v0.5.1：手机沙盘/控制台职责分离，流光不透明材质。v0.6.0：旧四 tab 底栏与 ?shell=off 回退整体删除，手机端只有新壳；壳样式静态前置，首帧不再出现旧 UI。"
     }
   ]
 }

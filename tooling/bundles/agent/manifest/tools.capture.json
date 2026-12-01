@@ -1,6 +1,6 @@
 {
   "capturedAt": "2026-11-28",
-  "count": 61,
+  "count": 62,
   "defs": [
     {
       "description": "给用户发一张图。type='selfie' 发角色本人自拍（保持同一人）；type='scene' 发场景/物品图（画面不出现角色）。剧情需要展示外观、场景或道具时调用。",
@@ -983,6 +983,16 @@
       }
     },
     {
+      "description": "查看本地能力状态:工作目录设在哪、里面有多少文件、Node 运行时是自带还是系统的。要动本地文件前先用它确认环境。",
+      "destructiveKind": "bool-false",
+      "name": "local_env",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
       "description": "列本机某个目录（相对工作区根或绝对路径，越界会被拒）。用于确认数据/文件在不在。",
       "destructiveKind": "bool-false",
       "name": "local_list_dir",
@@ -1518,5 +1528,5 @@
       "ok": true
     }
   ],
-  "source": "__agentRegistry.build({}) @ 8812 真实运行时（PC/多智能体门控预置全开，清单需全量声明）；2026-11-28 T3-D 补录 history_search（真实运行时捕获待重跑）"
+  "source": "__agentRegistry.build({}) @ 8812 真实运行时（PC/多智能体门控预置全开，清单需全量声明）；2026-11-28 T3-D 补录 history_search（真实运行时捕获待重跑）；2026-11-28 手工补录 local_env（桌面壳专属注册：AgentLocalTools 只在有 tauri invoke 时注册，浏览器真实捕获捕不到，待桌面真机重捕；def 逐字照抄 agent-local-tools.ts）"
 }

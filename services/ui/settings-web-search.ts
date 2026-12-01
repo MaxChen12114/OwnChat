@@ -70,7 +70,7 @@ export function createSettingsWebSearch(ports: WebSearchPorts): SettingsWebSearc
   function writeRaw(key: string, value: string): void {
     try {
       ports.setItem(key, value);
-    } catch (e) {}
+    } catch (e) { swallow("ui.settings-web-search", e); }
   }
 
   function read(): WebSearchState {

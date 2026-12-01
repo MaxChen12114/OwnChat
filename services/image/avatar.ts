@@ -7,8 +7,15 @@
  * every read wants at most one entry, and `characterSvc` reads it on each card render. A payload
  * that is not a JSON object is treated as empty, and non-string values are dropped on read, so a
  * bad write degrades to "no avatar" instead of breaking the settings card.
+ *
+ * This file keeps the expression table, the instruction builder and the {@link createAvatar}
+ * factory; the page ports and the settings card live in `./avatar/` behind one {@link AvatarDeps}
+ * object, and {@link initAvatar} is the assembly the adapter mounts.
  * @module services/image/avatar
  */
+
+import type { AvatarDeps } from "./avatar/deps";
+import { createAvatarCard } from "./avatar/card";
 
 export interface AvatarExpression {
   /** Label shown in the picker; also the exact string callers pass back to generate. */
@@ -232,4 +239,28 @@ export function createAvatar(ports: AvatarPorts): Avatar {
     activeName,
     list: AVATAR_EXPRESSIONS
   };
+}
+
+/**
+ * Mount the avatar product: the `createAvatar` bridge plus the settings card that drives it.
+ *
+ * The card's `status`/`preview` ports are the only DOM writes; the avatar engine never touches the
+ * page. `card.mount()` is deliberately left to the adapter, which publishes `avatar` first — the
+ * old wiring had the same order (provide, then the DOMContentLoaded card inject).
+ *
+ * @param deps - the page ports resolved by the adapter (`resolveAvatarDeps`).
+ */
+function initAvatar(deps: AvatarDeps) {
+  const card = createAvatarCard(deps);
+  const avatar = createAvatar({
+    storage: deps.storage,
+    hasEdit: () => deps.hasEdit(),
+    edit: (arg) => deps.edit(arg),
+    activeCard: () => deps.activeCard(),
+    notify: (id, url) => deps.dispatchChanged(id, url),
+    status: (msg) => card.setStatus(msg),
+    preview: () => card.preview(),
+  });
+  card.bind(avatar);
+  return { avatar, card };
 }

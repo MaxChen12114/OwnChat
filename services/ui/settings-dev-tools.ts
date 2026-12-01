@@ -12,16 +12,16 @@
  * reads and writes, and keeps `sourceToolsState` ('1' / '0' / '') for the card's three-way status
  * text alongside `sourceToolsOn`, the normalized boolean source-tools actually uses.
  *
- * Zero window, zero any: storage and hostname arrive as ports; the wiring wraps localStorage.
+ * Zero window, zero any: storage, hostname and the endpoint table arrive as ports; the wiring wraps
+ * localStorage and `endpointsSvc`.
  * @module services/ui/settings-dev-tools
  */
+
+import type { EndpointsApi } from "../platform/endpoints";
 
 export const SOURCE_ON_KEY = "cfw_source_tools_on_v1";
 export const SOURCE_URL_KEY = "cfw_source_url_v1";
 export const ARTIFACT_URL_KEY = "cfw_artifact_url_v1";
-
-export const DEFAULT_SOURCE_URL = "http://127.0.0.1:8797";
-export const DEFAULT_ARTIFACT_URL = "http://127.0.0.1:8796/artifacts";
 
 /** Storage port; the wiring wraps localStorage so quota errors never reach this module. */
 export interface KvStorage {
@@ -29,10 +29,12 @@ export interface KvStorage {
   setItem(key: string, value: string): void;
 }
 
-/** Injected environment: storage plus the page hostname for the unset-switch default. */
+/** Injected environment: storage, the page hostname and the local endpoint table. */
 export interface DevToolsPorts {
   storage: KvStorage;
   hostname(): string;
+  /** `endpointsSvc`, resolved at call time so the wiring stays the only platform reader. */
+  endpoints(): EndpointsApi;
 }
 
 /** `text()` in source-tools.ts: null reads as empty, strings pass through, the rest stringify. */
@@ -60,11 +62,7 @@ export function normalizeSourceToolsOn(raw: string | null, hostname: string): bo
   return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]";
 }
 
-/** `base()` / `artBase()` in source-tools.ts: trim, strip trailing slashes, else the default. */
-export function normalizeUrl(raw: string | null, fallback: string): string {
-  return text(raw).trim().replace(/\/+$/, "") || fallback;
-}
-
+/** The effective URLs: the endpoint table applies the same trim/strip/default rule on both sides. */
 export interface DevToolsSettings {
   /** '1' | '0' | '' (unset) — the trimmed stored state the settings card paints. */
   sourceToolsState: string;
@@ -105,13 +103,14 @@ export function createSettingsDevTools(ports: DevToolsPorts): SettingsDevToolsAp
     const on = ls(ports.storage, SOURCE_ON_KEY);
     const sourceUrl = ls(ports.storage, SOURCE_URL_KEY);
     const artifactUrl = ls(ports.storage, ARTIFACT_URL_KEY);
+    const endpoints = ports.endpoints();
     return {
       sourceToolsState: on,
       sourceToolsOn: normalizeSourceToolsOn(on, hostnameSafe()),
       sourceUrl: sourceUrl,
       artifactUrl: artifactUrl,
-      sourceBase: normalizeUrl(sourceUrl, DEFAULT_SOURCE_URL),
-      artifactBase: normalizeUrl(artifactUrl, DEFAULT_ARTIFACT_URL),
+      sourceBase: endpoints.resolve("source", sourceUrl),
+      artifactBase: endpoints.resolve("artifacts", artifactUrl),
     };
   }
 

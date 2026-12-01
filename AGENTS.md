@@ -15,8 +15,8 @@
 ## 注册表是生成物
 
 `src/prompts/*/index.js` 是**生成物**（已 gitignore，勿手改勿提交）：由 `tooling/scripts/gen-prompts.mjs`
-扫描目录生成，`wrangler dev` / `wrangler deploy` 前自动执行（`[build] command` 里还串了
-`node tooling/l0/build.mjs --write` 与 `tooling/scripts/check-syntax.mjs` 真语法门）。
+扫描目录生成，`wrangler dev` / `wrangler deploy` 前自动执行（`[build] command` 先
+`npm ci --prefix tooling/build`，再串 `tooling/l0/prepare.mjs` 与 `tooling/scripts/check-syntax.mjs` 真语法门）。
 
 ## 语言 / 风格
 

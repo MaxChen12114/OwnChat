@@ -12,8 +12,17 @@
  *
  * Menu placement: anchor below the ⋯ button, flip above when the menu would overflow the bottom,
  * and clamp inside the viewport with an 8px margin — all pure math so tests can lock it.
+ *
+ * The DOM half (the sidebar mount, the stylesheet, the row/menu/rename/delete builders and the
+ * poll/event wiring) lives in the `conv-list/` directory behind one resolved platform object; this
+ * file keeps the gates and the copy. `tooling/l0/emit.mjs` stitches the host and its modules into
+ * the same IIFE the old 280-line script produced, so the twelve exported `cl*`/`CL_*` names keep
+ * their exact identities.
  * @module services/ui/conv-list
  */
+import { resolveConvListDeps } from "./conv-list/deps";
+import { createConvList } from "./conv-list/product";
+import type { ConvListApi } from "./conv-list/product";
 
 /** Poll interval. Instant refresh comes from 4 event listeners + focus; polling is the fallback. */
 export const CL_POLL_MS = 8000;
@@ -138,4 +147,16 @@ export function clRenameCommit(oldName: unknown, input: unknown): string | null 
   const v = typeof input === "string" ? input.trim() : "";
   if (v && v !== oldName) return v;
   return null;
+}
+
+/**
+ * Assemble the conversation list over the browser globals (services/ui/conv-list/*.ts).
+ *
+ * The gates and the copy above are DOM-free; the mount, the rows and the poll/event wiring are typed
+ * factories one directory down, and deps.ts is the one file that reads the app facade, the escape
+ * port, the two storage strings, the viewport and the document. The adapter
+ * (tooling/l0/wiring/conv-list.js) publishes the two-name api as `hostApi.convList`.
+ */
+function initConvList(): ConvListApi {
+  return createConvList(resolveConvListDeps());
 }

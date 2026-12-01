@@ -33,11 +33,15 @@
  *   A failed load never throws and never blocks boot — the legacy dictionary still covers the old UI,
  *   and `catalogStats()` reports the failure.
  *
- * The DOM walking, skip lists, observer and dialog patching stay in the wiring.
+ * The DOM walking, skip lists, observer and dialog patching are typed factories one directory
+ * down (lib/i18n/); deps.ts is the slice's only page reader.
  *
  * Lock: `test/i18n-catalog.test.mjs`.
  * @module lib/i18n
  */
+import { resolveI18nDeps } from "./i18n/deps";
+import { createI18nProduct } from "./i18n/product";
+import type { I18nProduct } from "./i18n/product";
 
 export type Lang = "en" | "zh";
 
@@ -546,4 +550,18 @@ export function createI18n(env: I18nEnv): I18nApi {
     coveredByPattern: coveredByPattern,
     has: has,
   };
+}
+
+/**
+ * Assemble the browser product over the page globals (lib/i18n/*.ts).
+ *
+ * The engine above is pure value transformation; the walker, the skip lists, the lazy dictionary
+ * load, the observer, the dialog patch and the pseudo-element stylesheet are typed factories one
+ * directory down, and deps.ts is the one file that reads `localStorage`, `fetch`, `document`,
+ * `MutationObserver`, `location` and the two dictionary globals. The adapter
+ * (tooling/l0/wiring/i18n.js) provides the same `i18n` facade and calls `boot()`.
+ * @returns The published facade and the boot step.
+ */
+function initI18n(): I18nProduct {
+  return createI18nProduct(resolveI18nDeps());
 }

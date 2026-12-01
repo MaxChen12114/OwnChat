@@ -333,18 +333,18 @@ export function createTextFormat(ports: TextFormatPorts) {
       const tagRes = o.parseAffectionTag(full);
       if (tagRes && tagRes.delta) {
         if (o.affectionActive && typeof o.adjustAffection === "function") {
-          try { await o.adjustAffection(tagRes.delta); } catch (e) {}
+          try { await o.adjustAffection(tagRes.delta); } catch (e) { swallow("chat.text-format", e); }
           affectionDelta = tagRes.delta;
         }
       }
       if (tagRes && typeof tagRes.stripped === "string" && tagRes.stripped !== full) { full = tagRes.stripped; render(full); }
     }
 
-    // 3. Ambience tags: executed in window.__ambientTags, and once stripped they reach neither the bubble nor the session body
+    // 3. Ambience tags: executed through the ambientTags contract, and once stripped they reach neither the bubble nor the session body
     try {
       const r = ports.applyAmbientTags(full);
       if (r && typeof r.clean === "string" && r.clean !== full) { full = r.clean; render(full); }
-    } catch (e) {}
+    } catch (e) { swallow("chat.text-format", e); }
 
     // 4. WeChat image signal: firing is deferred until after the session write, when the caller uses photoSig/photoKind
     let photoSig: unknown = null;
@@ -356,7 +356,7 @@ export function createTextFormat(ports: TextFormatPorts) {
         photoKind = _r.kind || null; // 4.72: pass the parsed kind through instead of letting handleSignal guess again
         if (typeof _r.clean === "string" && _r.clean !== full) { full = _r.clean; render(full); }
       }
-    } catch (e) {}
+    } catch (e) { swallow("chat.text-format", e); }
 
     // 5. Snapshot: the fishbowl and group chat get the text as it was before labels and tags were stripped
     //    (the residual sweep also happens after this point)

@@ -5,8 +5,16 @@
  *
  * All markup is escaped through an injected port: card names and group names come from user data
  * and are inserted into attribute and text positions, so the caller MUST supply the shared esc.
+ *
+ * The DOM half (the builder modal, the sticky header and the boot wiring) lives in the
+ * `wechat-group/` directory behind one resolved platform object; this file keeps the rules and the
+ * markup. `tooling/l0/emit.mjs` stitches the host and its modules into the same IIFE the old
+ * 202-line script produced, so the sixteen exported names keep their exact identities. There is no
+ * frozen facade — every entry point is internal.
  * @module services/ui/wechat-group
  */
+import { resolveWechatGroupDeps } from "./wechat-group/deps";
+import { createWechatGroup } from "./wechat-group/product";
 
 export const WG_LS_NAME = "cfw_wechat_group_name_v1";
 export const WX_GREEN = "#07c160";
@@ -115,4 +123,16 @@ export function wgHeaderHtml(cards: WgCard[], name: string, esc: (s: string) => 
 /** A running or paused fishbowl must be stopped before the group chat takes over. */
 export function wgShouldStopFishbowl(state: unknown): boolean {
   return state === "running" || state === "paused";
+}
+
+/**
+ * Assemble the group-chat panel over the browser globals (services/ui/wechat-group/*.ts).
+ *
+ * The rules and the markup above are DOM-free; the builder modal, the sticky header and the boot
+ * wiring are typed factories one directory down, and deps.ts is the one file that reads the
+ * character registry, the multi-agent scene, the fishbowl, the reply-style setter and the document.
+ * The adapter (tooling/l0/wiring/wechat-group.js) calls this once at boot.
+ */
+function initWechatGroup(): void {
+  createWechatGroup(resolveWechatGroupDeps());
 }

@@ -17,7 +17,8 @@
  * The original default (trusted) both handed generated content same-origin rights and, because the
  * trusted branch only sets `src`, silently rendered nothing at all.
  *
- * Mounting, timers, theme reading and the frame element itself stay in `tooling/l0/wiring/panel-frame.js`.
+ * Mounting, timers, theme reading and the frame element itself live one directory down
+ * (services/panel/frame/*.ts); `frame/deps.ts` is the one platform reader.
  * One pane = one box element; the tab host owns those boxes, so `mount` never has to know how many
  * frames exist. Background panes stay mounted but are told to pause:
  * `{__panel:1,type:"visibility",data:{visible:false}}` is the freeze signal, and a page that ignores
@@ -27,6 +28,9 @@
  * and `test/tab-state.test.mjs` for the visibility envelope.
  * @module services/panel/panel-frame
  */
+import { resolveFrameDeps } from "./frame/deps";
+import { createFrameProduct } from "./frame/product";
+import type { FrameProduct } from "./frame/product";
 
 export type PanelMode = "trusted" | "host-html" | "external";
 
@@ -145,4 +149,18 @@ export function visibilityEnvelope(visible: unknown): PanelEnvelope {
 /** The srcdoc body for `host-html`: the bootstrap first, then the payload verbatim. */
 export function panelSrcDoc(html: unknown): string {
   return "<script>" + PANEL_BOOTSTRAP + "</scr" + "ipt>" + text(html);
+}
+
+/**
+ * Assemble the frame host over the browser globals (services/panel/frame/*.ts).
+ *
+ * The rules above stay here — they are the security contract and their names are the export bridge.
+ * The frame element itself (creation, load/timeout heuristics, bootstrap injection, the message
+ * relay) is the typed controller one directory down, and `frame/deps.ts` is the one file that reads
+ * `document`, `window` and `getComputedStyle`. The adapter (tooling/l0/wiring/panel-frame.js)
+ * publishes the result as `panelSvcFrame`, keeping the old `v === 1` idempotency guard.
+ * @returns The facade the adapter assigns to `window.panelSvcFrame`.
+ */
+function initPanelFrame(): FrameProduct {
+  return createFrameProduct(resolveFrameDeps());
 }

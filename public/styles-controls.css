@@ -27,9 +27,13 @@
  *     settings cards and already reads --ctl-h / --ctl-r / --ctl-fs. Re-materializing it here would
  *     repaint every settings card for no functional gain; it joins the shared state lists below.
  *
- * Load order: last stylesheet in index.html, so equal-specificity rules here win over
- * styles.css / styles-panel.css. Per-theme rules with higher specificity (html[data-theme] .iconbtn)
- * still win on purpose — they carry the shadow/backdrop a theme needs and have no token yet.
+ * Load order: styles.css → styles-2.css → styles-panel.css → this file → theme styles, so
+ * equal-specificity rules here win over the earlier sheets. The four legacy bases that used to
+ * lean on that order to override themselves (.meta, .chip-btn, .iconbtn, .input-floating —
+ * each defined in two or three sheets with conflicting values) are consolidated here with their
+ * final effective values; the earlier copies are gone. Theme-scoped overrides
+ * (html[data-theme] .iconbtn …) still win on purpose — they carry the shadow/backdrop a theme
+ * needs and have no token yet.
  */
 
 /* ── Layer 1 · geometry + motion fallbacks ──────────────────────────────────────────────── */
@@ -76,8 +80,25 @@
   color: var(--ctl-fg-strong);
 }
 
-/* The primitive is 34; the legacy .iconbtn keeps its 38 default (styles.css) so non-topbar
-   copies do not shrink. #topbar .iconbtn is already 34 via an ID rule. */
+/* The primitive is 34; the legacy .iconbtn keeps its 38 default so non-topbar copies do not
+   shrink (#topbar .iconbtn is 34 via an ID rule). Geometry + the emoji label font only — the
+   material comes from the shared block above. Consolidated from styles.css, whose copy leaned
+   on load order and lost every shared property to this file anyway. */
+.iconbtn {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  font-size: 18px;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif;
+  /* Consolidated from styles-2.css's shared .pill/.iconbtn rule (4.27 base polish); the .pill
+     half stays there. Theme-scoped shadows (glass/lumen/candle hover) outrank this anyway. */
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+/* Moved with the base from styles.css's ≤768px block; must sit after the base to keep winning
+   inside the breakpoint (same file, same specificity, source order decides). */
+@media (max-width: 768px) {
+  .iconbtn { width: 36px; height: 36px; flex: 0 0 36px; font-size: 17px; }
+}
 .ui-iconbtn {
   width: 34px;
   height: 34px;
@@ -328,6 +349,12 @@
   border-color: var(--accent-border);
   color: var(--seg-active-fg);
 }
+/* Legacy chip material the primitive must not inherit: composer chips render emoji labels
+   (think/attach toggles). The rest of the old styles.css chip block lost to this file on load
+   order and is gone; only this property survived it. */
+.chip-btn {
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif;
+}
 
 /* ── Layer 2 · composer voice input ─────────────────────────────────────────────────────── */
 /* The node is mounted by the composer wiring only when Web Speech exists and the layout is at
@@ -366,6 +393,76 @@
 @media (prefers-reduced-motion: reduce) {
   .voice-btn.listening,
   #composer .voice-btn.listening { animation: none; }
+}
+
+/* ── Layer 2 · chat meta line (consolidated legacy base) ────────────────────────────────── */
+/* styles.css owned 12px + padding; the styles-2.css 4.27 polish overrode the size and added
+   tracking/weight/opacity, winning on load order. The values below are those final effective
+   values — one owner now. Theme scoping (glass/candle/light-minimal) stays in styles-2.css. */
+.meta {
+  font-size: 11.5px;
+  letter-spacing: .2px;
+  font-weight: 500;
+  opacity: .92;
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+/* ── Layer 2 · composer dock (consolidated legacy base) ─────────────────────────────────── */
+/* Three partial definitions used to split this dock across styles.css (position/padding, then a
+   second block for the column flip) and styles-2.css (the desktop sidebar offset). Same
+   declarations, one owner. The ≥1024px offset must sit after the base for the same reason as
+   the ≤768px .iconbtn rule above. */
+.input-floating {
+  position: fixed;
+  bottom: var(--composer-gap);
+  left: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  padding: 0 clamp(16px, 7%, 64px);
+}
+@media (min-width: 1024px) {
+  .input-floating { left: 240px; right: 240px; width: auto; }
+}
+
+/* ── Layer 2 · settings form fields ─────────────────────────────────────────────────────── */
+/* The settings cards used to carry five copies of the same inline field material (30-chat.js ×3,
+   image-channels-ui.js, skills.js). The base carries the shared material; variants keep each
+   card's exact inline values so the swap renders pixel-equal. One-off layout (a width/flex the
+   variants do not cover) may stay inline on the element. */
+.field-input {
+  border: 1px solid var(--border, #333);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  padding: 7px 9px;
+  border-radius: 8px;
+}
+.field-input--grow { flex: 1; }
+.field-input--num { padding: 6px 8px; }
+.field-input--w96 { width: 96px; }
+.field-input--w88 { width: 88px; }
+.field-input--fluid { width: 100%; box-sizing: border-box; border-radius: 6px; }
+.field-input--pad-lg { padding: 8px 10px; }
+.field-label { font-size: 12px; color: var(--muted); }
+.field-label--block { display: block; margin-bottom: 4px; }
+.field-label--w56 { min-width: 56px; }
+.field-label--w72 { min-width: 72px; }
+.field-btn {
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #333);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 /* ── Shared interaction states ─────────────────────────────────────────────────────────── */

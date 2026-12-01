@@ -55,8 +55,7 @@ export function createSettingsReplyStyle(ports: ReplyStylePorts): ReplyStyleApi 
       const style = normalizeReplyStyle(value);
       try {
         ports.setItem(REPLY_STYLE_KEY, style);
-      } catch (e) {
-      }
+      } catch (e) { swallow("ui.settings-reply-style", e); }
       return style;
     },
     styles: () => REPLY_STYLES,

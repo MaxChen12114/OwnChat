@@ -3,12 +3,16 @@
   "note": "check-i18n.mjs 的分类清单。UI 覆盖率只统计 class=ui 的字符串；其余三类不计入分母，但仍在报告里列出规模。新增条目必须写明 reason：这张表是覆盖率可信度的一部分，随手加文件等于把缺口藏起来。",
   "classes": {
     "outOfScope": {
-      "reason": "本引擎（主文档的渲染后整串替换 + 目录 t()）根本看不到的界面：独立文档 / 独立应用 / 被 DOM 遍历显式跳过的开发者面板。它们不是「未翻译的缺口」，而是「不在这条链路上」。",
+      "reason": "本引擎（主文档的渲染后整串替换 + 目录 t()）根本看不到的界面：独立文档 / 独立应用 / 被 DOM 遍历显式跳过的开发者面板。它们不是「未翻译的缺口」，而是「不在这条链路上」。2026-11-30：前缀收窄到四个工具页 bundle 目录 —— tooling/bundles/ 现在还住着 mobile-shell 入口源（主文档 UI，字符串本来就在 legacy 字典里），把整个目录算 outOfScope 会把手机壳文案从覆盖率分母里抹掉。",
       "files": [
         "public/services/dev/console.js"
       ],
       "filePrefixes": [
-        "public/tools/"
+        "public/tools/",
+        "tooling/bundles/flow/",
+        "tooling/bundles/studio/",
+        "tooling/bundles/audio/",
+        "tooling/bundles/coding/"
       ],
       "linePatterns": []
     },

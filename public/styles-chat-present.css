@@ -166,11 +166,13 @@ html[data-chat-present="doc"] .bubble .md-body code:not(.hljs) {
 html[data-chat-present="doc"] .bubble pre {
   margin: 14px 0;
   padding: 12px 14px;
-  border: 1px solid rgb(255 255 255 / .08);
+  border: 1px solid var(--code-border, var(--border));
   border-radius: 10px;
-  background: #1d1f29;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, .14);
-  color: rgb(232 232 232);
+  /* Theme-aware paper surface: dark terminal only in dark schemes. The tokens are supplied by
+     styles.css and the lumen bridge; preferring them keeps this presentation layer theme-agnostic. */
+  background: var(--code-surface, color-mix(in srgb, var(--text) 6%, var(--bg)));
+  box-shadow: none;
+  color: var(--code-text, var(--text));
   overflow-x: auto;
 }
 html[data-chat-present="doc"] .bubble pre code {

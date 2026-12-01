@@ -21,6 +21,8 @@
  * @module services/panel/tab-state
  */
 
+import type { EndpointName } from "../platform/endpoints";
+
 export const PANEL_TABS_VERSION = 1;
 export const PANEL_LS_TABS = "cfw_panel_tabs_v1";
 /** Hard ceiling on tabs; opening past it drops the oldest inactive, non-keepAlive tab record. */
@@ -773,6 +775,21 @@ function liveToDestroy(state: unknown, mountedIds: unknown, max?: unknown): stri
   return out;
 }
 
+/**
+ * The printed default for a host-owned page. The endpoints product loads before this one; a page
+ * without the registry reads as "" so a tab plan still renders instead of throwing.
+ */
+function endpointDefault(name: EndpointName): string {
+  try {
+    const api = window.hostApi;
+    if (!api) return "";
+    const endpoints = api.service("endpointsSvc");
+    return endpoints ? endpoints.defaultBase(name) : "";
+  } catch (e) {
+    return "";
+  }
+}
+
 /** The standalone sandbox's setup page, shown when the views port has no usable source. */
 function sandboxGuideHtml(plan: SandboxViewPlanLike | null): string {
   const reason = plan !== null && plan.reason ? plan.reason : "未配置沙盘根地址";
@@ -788,7 +805,7 @@ function sandboxGuideHtml(plan: SandboxViewPlanLike | null): string {
     '<div style="color:#8595a6;margin-bottom:6px">1. 在沙盘仓库目录执行：</div>' +
     '<pre style="margin:0 0 12px;padding:9px 11px;background:#111820;border:1px solid #243040;border-radius:8px;' +
     'font:11px/1.6 ui-monospace,Consolas,monospace;color:#9fc0e0;overflow:auto;white-space:pre-wrap">cd OwnChat-Sandbox\nnpm run dev</pre>' +
-    '<div style="color:#8595a6;margin-bottom:6px">2. 默认地址为 <b>http://127.0.0.1:8000/</b>。到「设置 → 内容面板」把根地址填进去（手机访问需局域网 IP 或独立部署）。</div>' +
+    '<div style="color:#8595a6;margin-bottom:6px">2. 默认地址为 <b>' + escapeHtml(endpointDefault("panel")) + '</b>。到「设置 → 内容面板」把根地址填进去（手机访问需局域网 IP 或独立部署）。</div>' +
     '<div style="color:#6f8194;font-size:11px">配置后重新打开这一页。</div>' +
     '</div>';
 }

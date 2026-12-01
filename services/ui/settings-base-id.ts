@@ -10,7 +10,7 @@
  * and the only literal that selects the custom catalogue.
  *
  * The two globals the card touches are UI facades, deliberately NOT ports here:
- *   - window.__baseSwitchMode: a load-time channel flag that only gates whether the custom-directory
+ *   - the baseSwitchMode contract: a load-time channel flag that only gates whether the custom-directory
  *     dropdown/card is rendered. It is not the stored selection — that is `cfw_base_registry_v1`
  *     (which directory) plus the id key (which entry inside it). prompt-profile snapshots it as a
  *     mode, not as custom-id data.

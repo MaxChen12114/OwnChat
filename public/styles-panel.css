@@ -146,14 +146,57 @@ html.panel-resizing body { user-select: none; -webkit-user-select: none; }
 
 /* ── 面板条（展开态） ──
    2026-11-26（所有者定稿）：内容导航已经在 ptab-strip 的标签页里，条上不再放页面快捷方式、
-   「内容」标题下拉或「⋯」视图菜单 —— 只留 活动/群聊/状态 + 拉出 + 收起。 */
+   「内容」标题下拉或「⋯」视图菜单 —— 只留 活动/群聊/状态 + 拉出 + 收起。
+   2026-11-30（所有者）：这条不再独占一行。展开态把 .rs-header 做成一条「面板顶栏」：
+   左边是内容标签条（含「+」），右边是这排按钮，同一行；活动/群聊/状态覆盖层下标签条收起，
+   只剩右侧按钮，行高不变。原先 54px 顶栏 + 38px 标签条两行，现在合并成 ~44px 一行。 */
+html.panel-expanded #rightSidebar .rs-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-bottom: 0;
+  padding: 0 !important;
+  background: var(--surface-2, #16171a);
+  border-bottom: 1px solid var(--border-soft, #2a2b30);
+}
+html.panel-expanded #rightSidebar .rs-header > .ptab-strip {
+  align-self: stretch;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 0 5px 6px;
+  border: 0;
+  border-right: 1px solid var(--border-soft, #2a2b30);
+  background: transparent;
+}
+html.panel-expanded #rightSidebar .rs-header > .pbar {
+  flex: none;
+  padding: 5px 6px 5px 2px;
+}
+/* 窄面板回退（panel-host 按 .rs-header 实测宽度加 html.panel-row-stack）：
+   五个 34px 按钮固定要 186px，标签条再挤就不成样子；这里让两半换回上下两行，
+   标签条占满整行，按钮行右对齐。默认 460 宽不会命中。 */
+html.panel-expanded.panel-row-stack #rightSidebar .rs-header {
+  flex-wrap: wrap;
+}
+html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .ptab-strip {
+  flex: 1 0 100%;
+  border-right: 0;
+  border-bottom: 1px solid var(--border-soft, #2a2b30);
+}
+html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
+  flex: 1 0 100%;
+}
+/* 标签条现在自己管显隐（不再是 .rs-canvas 的子节点），[hidden] 必须能压过 .ptab-strip 的 display:flex */
+.ptab-strip[hidden] { display: none !important; }
+
 .pbar {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  flex: 1 1 auto;
+  flex: none;
   min-width: 0;
   flex-wrap: nowrap;
 }

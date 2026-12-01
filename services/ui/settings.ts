@@ -1,13 +1,27 @@
 /**
- * Settings page data: the page-level storage keys and the rules its open/sync passes apply.
+ * The settings panel: page-level storage keys and read rules, plus the assembly of its typed card
+ * modules into one product.
  *
- * Most cards now delegate their own keys to dedicated services. What remains here is the page
- * shell: the controls refreshed when the panel opens, the two value tables (`historyKeep` /
- * `promptKeep` / font size) and the external-settings re-read. Keys owned by other services
- * (appearance, multi-agent, persona) stay as literals in {@link SYNCED_CONTROLS} on purpose — this
- * product loads beside them, not above them, and the list is reviewed as one page-level snapshot.
+ * Why this file is both: the rules are the page's public contract — eight services read the same
+ * `cfw_*` keys through these normalizers, and `SYNCED_CONTROLS` is the one list of controls an
+ * external settings change re-reads. The assembly belongs here for the same reason `createSync`
+ * lives in services/data/sync.ts: `tooling/l0/emit.mjs` stitches this host together with the card
+ * modules (services/ui/settings/*.ts, SOURCE_PARTS) into the same IIFE the old wiring fragments
+ * produced, so the export surface and the frozen globals stay identical while the pieces are typed.
+ *
+ * The card modules receive one {@link SettingsDeps} object (services/ui/settings/deps.ts) and read
+ * no global themselves; this file is assembly only — no business logic lives here beyond the rules.
  * @module services/ui/settings
  */
+import type { ByoModel, SettingsDeps } from "./settings/deps";
+import { createAgentSettings } from "./settings/agent";
+import { createAppearanceSettings } from "./settings/appearance";
+import { createBaseSettings } from "./settings/base";
+import { createChatSettings } from "./settings/chat";
+import { createImagesSettings } from "./settings/images";
+import { createModelsSettings } from "./settings/models";
+import { createPageSettings } from "./settings/page";
+import { createSyncSettings } from "./settings/sync";
 
 /** Page-level keys; changing one is changing what a saved browser profile sees. */
 export const SETTINGS_PAGE_KEYS: Readonly<Record<string, string>> = {
@@ -74,4 +88,119 @@ export function normalizeAutoplay(raw: unknown): boolean {
 /** Re-read rule for the synced checkbox table: missing means ON, otherwise only `"1"` is on. */
 export function syncedCheckboxChecked(raw: unknown): boolean {
   return raw == null ? true : raw === "1";
+}
+
+/** The settings product's public surface; the adapter publishes the frozen names from it. */
+export interface SettingsProduct {
+  /** Mount every static card, wire the nav/panel/controls and the sync/auth panel. */
+  init(): void;
+  /** Open the panel on one category (frozen openSettingsCat global). */
+  openCat(cat: string): void;
+  /** Frozen byoProviderSvc global. */
+  byoProvider: { get(): ByoModel | null };
+  /** Frozen settingsRefreshAuth global. */
+  refreshAuth(): void;
+  /** Frozen settingsRefreshSync global. */
+  refreshSync(): void;
+  /** Re-read the synced controls (bound to `cfw:external-settings` by the adapter). */
+  syncControlsFromLS(): void;
+}
+
+/**
+ * Build the settings product from resolved dependencies.
+ *
+ * The static mount table is assembly, exactly like the old single IIFE's mapping table: the frozen
+ * mount order in services/ui/settings-card-order.ts is walked and each name is looked up here. A
+ * card that exists in the order but not in this table is skipped, which is how the order file stays
+ * reviewable without being a second source of function names.
+ * @param deps - platform and service ports resolved by the adapter.
+ * @returns The product's public surface.
+ */
+function createSettings(deps: SettingsDeps): SettingsProduct {
+  const appearance = createAppearanceSettings(deps);
+  const base = createBaseSettings(deps);
+  const chat = createChatSettings(deps);
+  const agent = createAgentSettings(deps);
+  const models = createModelsSettings(deps);
+  const sync = createSyncSettings(deps);
+  const images = createImagesSettings(deps);
+
+  const MOUNTS: Record<string, () => void> = {
+    mountConvAutonameCard: appearance.mountConvAutonameCard,
+    mountContextCard: chat.mountContextCard,
+    mountMemoryCard: chat.mountMemoryCard,
+    mountAuthCard: chat.mountAuthCard,
+    mountLocalHistoryCard: chat.mountLocalHistoryCard,
+    mountSyncCard: chat.mountSyncCard,
+    mountTopbarCostCard: appearance.mountTopbarCostCard,
+    mountDeployCard: chat.mountDeployCard,
+    mountThemeCard: appearance.mountThemeCard,
+    mountAmbientCard: appearance.mountAmbientCard,
+    mountBackgroundCard: appearance.mountBackgroundCard,
+    mountDisplayCard: chat.mountDisplayCard,
+    mountAppFxCard: appearance.mountAppFxCard,
+    mountI18nCard: appearance.mountI18nCard,
+    mountPanelToolsCard: appearance.mountPanelToolsCard,
+    mountNeutralCard: base.mountNeutralCard,
+    mountStateLayerCard: chat.mountStateLayerCard,
+    mountWebSearchCard: base.mountWebSearchCard,
+    mountBaseIdCard: base.mountBaseIdCard,
+    mountBaseRegistryCard: base.mountBaseRegistryCard,
+    mountChatModeCard: chat.mountChatModeCard,
+    mountAutopilotCard: chat.mountAutopilotCard,
+    mountAgentToolsCard: agent.mountAgentToolsCard,
+    mountMultiAgentCard: agent.mountMultiAgentCard,
+    mountDevToolsCard: agent.mountDevToolsCard,
+    mountPersonaCard: base.mountPersonaCard,
+    mountPersonalizeCard: chat.mountPersonalizeCard,
+    mountByoCard: models.mountByoCard,
+    mountDeepSeekKitCard: models.mountDeepSeekKitCard,
+    mountCustomPricingCard: models.mountCustomPricingCard,
+    mountGenParamsCard: agent.mountGenParamsCard,
+    mountDataBackupCard: chat.mountDataBackupCard,
+  };
+
+  /** Walk the frozen order and call the mounts present in the table. */
+  function mountStaticSettingsCards(): void {
+    const plan = deps.constants.planCardMounts(Object.keys(MOUNTS));
+    for (let i = 0; i < plan.length; i++) {
+      const fn = MOUNTS[plan[i]];
+      if (typeof fn === "function") fn();
+    }
+  }
+
+  const page = createPageSettings(deps, {
+    mountImageCards: images.mountImageCards,
+    mountVoiceCards: images.mountVoiceCards,
+    mountStaticSettingsCards: mountStaticSettingsCards,
+    refreshAuth: sync.refreshAuthUI,
+    refreshSync: sync.refreshSyncUI,
+    initSyncChatToggle: sync.initSyncChatToggle,
+    initSyncWipeBtn: sync.initSyncWipeBtn,
+    initCloudExcludeSection: sync.initCloudExcludeSection,
+    setupSyncAuthUI: sync.setupSyncAuthUI,
+    setupThinkDisplaySetting: sync.setupThinkDisplaySetting,
+    syncSettingsControlsFromLS: sync.syncSettingsControlsFromLS,
+  });
+
+  return {
+    init: page.init,
+    openCat: page.openCat,
+    byoProvider: models.byoProvider,
+    refreshAuth: sync.refreshAuthUI,
+    refreshSync: sync.refreshSyncUI,
+    syncControlsFromLS: sync.syncSettingsControlsFromLS,
+  };
+}
+
+/**
+ * Build and start the settings panel. The adapter calls this once at boot; the returned product is
+ * what it publishes under the frozen global names.
+ * @param deps - platform and service ports resolved by the adapter.
+ * @returns The product's public surface.
+ */
+function initSettings(deps: SettingsDeps): SettingsProduct {
+  const product = createSettings(deps);
+  deps.dom.whenReady(product.init);
+  return product;
 }

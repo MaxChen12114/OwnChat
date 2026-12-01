@@ -475,6 +475,9 @@ html[data-theme="lumen"][data-scheme="dark"] {
  * palette. */
 html[data-theme="lumen"] {
   --bg: var(--dg-window-bg);
+  --code-surface: var(--dg-surface);
+  --code-border: var(--dg-card-border);
+  --code-text: var(--dg-text-primary);
   --surface-2: var(--dg-glass-tint);
   --surface-3: var(--dg-card-fill);
   --border: var(--dg-card-border);

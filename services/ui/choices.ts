@@ -15,8 +15,16 @@
  * skips before parsing, and an empty parse result must NOT mark the row done — the moment a
  * stream just finished is exactly when a half-delivered block gets seen, and marking it done then
  * is what made chips appear intermittently.
+ *
+ * The DOM half (stylesheet, panel/chip construction, the send fallback chain, the bubble
+ * TreeWalker strip and the observer loop) lives in the `choices/` directory behind one resolved
+ * platform object; this file keeps the rules and assembles them into the facade the page calls.
+ * `tooling/l0/emit.mjs` stitches the host and its modules into the same IIFE the old 289-line
+ * script produced, so the seven exported `ch*` names keep their exact identities.
  * @module services/ui/choices
  */
+import { resolveChoicesDeps } from "./choices/deps";
+import { createChoices } from "./choices/product";
 
 /** Recognized openers, in match order. */
 export const CH_OPENS = ["[选项]", "[opt]", "[OPT]"];
@@ -113,4 +121,17 @@ export function chScanSkip(
   raw: string,
 ): boolean {
   return !autoScan || streaming || ocDone || !chFindBlock(raw);
+}
+
+/**
+ * Assemble the choice chips over the browser globals (services/ui/choices/*.ts).
+ *
+ * The rules above are DOM-free; the panel, the send chain, the bubble strip and the scan loop are
+ * typed factories one directory down, and deps.ts is the one file that reads the document, the
+ * timers, the observer and `appSvc.sendOne`. The adapter
+ * (tooling/l0/wiring/choices.js) publishes the returned object as `window.choicesSvc`, behind the
+ * same "already mounted" guard the old file opened with.
+ */
+function initChoices(): void {
+  window.choicesSvc = createChoices(resolveChoicesDeps());
 }

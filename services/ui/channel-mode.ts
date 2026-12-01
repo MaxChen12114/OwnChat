@@ -10,9 +10,13 @@
  * slots, because a half-cut emoji is worse than an ellipsis.
  *
  * Reading providers state and writing the DOM stay in the wiring; this module only answers what the
- * pill should say and what the next mode is.
+ * pill should say and what the next mode is. Those bodies now live in `./channel-mode/` behind one
+ * {@link ChannelModeDeps} object, and {@link initChannelMode} is the assembly the adapter provides.
  * @module services/ui/channel-mode
  */
+
+import type { ChannelEl, ChannelModeDeps } from "./channel-mode/deps";
+import { createChannelMode } from "./channel-mode/pill";
 
 export type ModeId = "free" | "fast";
 export type ChannelKind = "preset" | "custom";
@@ -115,4 +119,44 @@ export function cmPillPlan(input: { mode: unknown; guest: boolean; channel: Acti
 export function cmFollowPlan(current: unknown, want: unknown): ModeId | null {
   if (want !== "fast" && want !== "free") return null;
   return want === current ? null : want;
+}
+
+/**
+ * The per-page host object `create(host)` receives. Every member is optional: the old wiring
+ * defaulted each one, and a trimmed page may pass only the ports it owns.
+ */
+export interface ChannelModeHost {
+  getMode?(): unknown;
+  setMode?(mode: string): void;
+  setIcon?(el: ChannelEl, name: string, label: string): void;
+  refreshModels?(): void;
+  refreshCost?(): void;
+  refreshThink?(): void;
+  /** Overrides the platform `setTimeout(fn, 0)` deferrer. */
+  defer?(fn: () => void): void;
+  /** The storage key the mode is written under; a trimmed page may leave it out, as before. */
+  lsModeKey?: string;
+}
+
+/**
+ * Mount the mode pill for one page.
+ *
+ * Must load before app.js: that module calls `create(host)` at init and paints the pill from it.
+ *
+ * @param host - the page ports (mode getter/setter, icon painter, the three refreshers, the key).
+ * @param deps - the page ports resolved by the adapter (`resolveChannelModeDeps`).
+ */
+function initChannelMode(host: ChannelModeHost | null | undefined, deps: ChannelModeDeps) {
+  const h: ChannelModeHost = host || {};
+  const defaultSetIcon = function () {};
+  return createChannelMode(deps, deps.modeToggle(), {
+    getMode: typeof h.getMode === "function" ? h.getMode : () => "free",
+    setMode: typeof h.setMode === "function" ? h.setMode : () => {},
+    setIcon: typeof h.setIcon === "function" ? h.setIcon : defaultSetIcon,
+    refreshModels: typeof h.refreshModels === "function" ? h.refreshModels : () => {},
+    refreshCost: typeof h.refreshCost === "function" ? h.refreshCost : () => {},
+    refreshThink: typeof h.refreshThink === "function" ? h.refreshThink : () => {},
+    defer: typeof h.defer === "function" ? h.defer : deps.defer,
+    lsModeKey: h.lsModeKey,
+  });
 }

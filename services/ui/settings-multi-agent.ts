@@ -100,8 +100,7 @@ function safeGet(ports: MultiAgentPorts, key: string): string | null {
 function safeSet(ports: MultiAgentPorts, key: string, value: string): void {
   try {
     ports.setItem(key, value);
-  } catch (e) {
-  }
+  } catch (e) { swallow("ui.settings-multi-agent", e); }
 }
 
 export function createSettingsMultiAgent(ports: MultiAgentPorts): MultiAgentApi {

@@ -87,7 +87,7 @@ export interface TraceEnv {
   idb(): IdbFactoryLike | null;
 }
 
-/** Frozen contract surface, mounted as `window.__agentTrace` by the wiring. */
+/** Frozen contract surface, mounted as the agentTrace contract by the wiring. */
 export interface AgentTraceApi {
   begin(meta?: unknown): string;
   event(id: string, evt: unknown): boolean;

@@ -1,20 +1,24 @@
 // core/trust-gate.ts — admission gate for externally sourced bundles: pure verdict functions,
-// no loader, no signature verification, no window access.
+// no loader, no file IO, no window access; the one exception is Ed25519 verification through
+// node:crypto (build-time only).
 //
 // Why a single gate: once bundles can come from outside the repo, "may this load and what may it
 // touch" must be decided in exactly one place. Scattered checks fail silently — a wrong verdict
 // never turns red, it just quietly grants one permission too many.
 //
-// Scope boundary (this is a contract skeleton, not wired admission):
-//   · Types, one error-code table, one pure function. No loader, no file IO, no verification.
-//     Every environment fact (capability universe, slot specs, builtin whitelist) is injected by
-//     the caller via TrustContext; an empty universe means reject-everything — fail-closed by
-//     design, not a bug.
-//   · No signature verification: there is no key infrastructure in this repo, and a signature
-//     check that only pretends to verify is worse than none. The `signed` tier is therefore
-//     always rejected (TRUST_UNVERIFIED) until a real verifier exists.
-//   · Zero runtime imports (`import type` only): the gate never holds a second copy of the
-//     capability or slot lists.
+// Scope boundary:
+//   · Types, one error-code table, one pure verdict function. No loader, no file IO. Every
+//     environment fact (capability universe, slot specs, builtin whitelist, trusted public keys,
+//     the artifact digest) is injected by the caller via TrustContext; an empty universe means
+//     reject-everything — fail-closed by design, not a bug.
+//   · Signed tier: a real Ed25519 verification, not a decorative one. The signature covers the
+//     canonical payload defined by canonicalBundlePayload() below; the trusted public keys and the
+//     digest of the artifact actually on disk are injected (see tooling/trust/keys.json and
+//     tooling/l0/bundle.mjs). Unknown keyId / bad key material / missing fields / a mutated payload
+//     / an artifact whose digest does not match the manifest all deny. The `unsigned` tier stays
+//     rejected and `core` still requires the builtin whitelist.
+//   · One runtime import, deliberately: `node:crypto`. The gate never holds a second copy of the
+//     capability or slot lists, and no browser code imports it.
 //   · No loose escapes by the usual rules (no any / no assertions / no suppression comments).
 //
 // Deliberately NOT shared with the other two security filters (workflow-schema, zip-read,
@@ -33,6 +37,7 @@
 
 import type { CapabilityStatus } from "./capability";
 import type { SlotId, SlotSpec } from "./slot-registry";
+import * as nodeCrypto from "node:crypto";
 
 // Manifest shape (v0; the fields are the contract).
 
@@ -61,6 +66,17 @@ export interface BundleManifest {
   readonly capabilities: readonly string[];
   readonly slots: readonly string[];
   readonly trust: BundleTrustLevel;
+  /** Signing key identifier, required only for `trust:"signed"`. Matched against the injected
+   *  trusted-key list; an unknown id denies (never "try every key"). */
+  readonly keyId?: string;
+  /** sha256 (full 64 lowercase hex) over the LF-normalised UTF-8 bytes of the shipped entry
+   *  artifact, required only for `trust:"signed"`. The build tool recomputes it from the actual
+   *  output and hands it to the gate as `ctx.artifactSha256`; a manifest that names any other
+   *  bytes is rejected before anything is written. */
+  readonly artifactSha256?: string;
+  /** Base64 Ed25519 signature over canonicalBundlePayload(), required only for `trust:"signed"`.
+   *  64-byte signature, canonical base64 (88 chars, `==` padding). */
+  readonly signature?: string;
 }
 
 /** Required fields, in report order (stable order so tests can pin each one). */
@@ -73,6 +89,75 @@ export const BUNDLE_MANIFEST_REQUIRED_FIELDS: readonly string[] = [
   "slots",
   "trust",
 ];
+
+/** The signed extension fields, in report order. Required when `trust:"signed"`, forbidden on
+ *  every other tier: signature material next to a core claim would be decoration, and letting it
+ *  pass unnoticed invites "signed" bundles that never went through the verifier. */
+export const BUNDLE_SIGNATURE_FIELDS: readonly string[] = ["keyId", "artifactSha256", "signature"];
+
+/** Domain separator + schema tag of the signed payload. Bumping this invalidates every existing
+ *  signature, which is exactly what a format change should do. */
+export const BUNDLE_SIGNATURE_SCHEMA = "ownchat-bundle-manifest-v1";
+
+/** The only accepted signature algorithm. `node:crypto` verifies Ed25519 with `verify(null, ...)`
+ *  (the algorithm is implied by the key type; passing a digest name would break Ed25519). */
+export const BUNDLE_SIGNATURE_ALGORITHM = "ed25519";
+
+/** A public key the caller trusts. `spkiPem` is an SPKI PEM block (`-----BEGIN PUBLIC KEY-----`);
+ *  private keys never live in this repo or in this interface. */
+export interface BundlePublicKey {
+  readonly keyId: string;
+  /** Must be `ed25519`; anything else is rejected instead of being tried and failing obscurely. */
+  readonly alg: string;
+  readonly spkiPem: string;
+}
+
+/** Fields covered by the signature. `signature` itself, `trust` and any future presentation
+ *  metadata are deliberately outside: the tier is routing (only "signed" reaches this verifier,
+ *  every other tier is rejected elsewhere), and a signature cannot sign itself. */
+export interface BundleSignedPayloadInput {
+  readonly id: string;
+  readonly version: string;
+  readonly entry: string;
+  readonly format: BundleEntryFormat;
+  readonly capabilities: readonly string[];
+  readonly slots: readonly string[];
+  readonly keyId: string;
+  readonly artifactSha256: string;
+}
+
+/**
+ * Canonical bytes under the signature — the one definition the signer and the verifier share.
+ *
+ * `JSON.stringify` over a literal with this exact key order (property insertion order is
+ * deterministic for string keys, and the arrays keep the declared capability/slot order, which is
+ * also the grant order). No whitespace, no sorting, no locale: the same values always produce the
+ * same UTF-8 bytes.
+ *
+ *     {"schema":"ownchat-bundle-manifest-v1","id":…,"version":…,"entry":…,"format":…,
+ *      "capabilities":[…],"slots":[…],"keyId":…,"artifactSha256":…}
+ *
+ * Deliberately NOT "the manifest minus signature": a caller could then add a key that JSON
+ * serialises differently elsewhere (or reorder fields through a generic serialiser) and still
+ * verify, which makes the signed bytes depend on the serialiser instead of this list. The fields
+ * are listed here so adding one is a visible, testable change.
+ *
+ * Ed25519 hashes the message internally; `verify(null, payloadBytes, key, signature)` must receive
+ * these bytes unchanged — no pre-hash, no hex round-trip.
+ */
+export function canonicalBundlePayload(input: BundleSignedPayloadInput): string {
+  return JSON.stringify({
+    schema: BUNDLE_SIGNATURE_SCHEMA,
+    id: input.id,
+    version: input.version,
+    entry: input.entry,
+    format: input.format,
+    capabilities: input.capabilities,
+    slots: input.slots,
+    keyId: input.keyId,
+    artifactSha256: input.artifactSha256,
+  });
+}
 
 export const BUNDLE_TRUST_LEVELS: readonly BundleTrustLevel[] = ["core", "signed", "unsigned"];
 export const BUNDLE_ENTRY_FORMATS: readonly BundleEntryFormat[] = ["module", "classic"];
@@ -100,9 +185,14 @@ export type BundleIssueCode =
   | "DUPLICATE_CAPABILITY_SOURCE"
   | "DUPLICATE_SLOT"
   | "BAD_TRUST"
+  | "BAD_SIGNATURE_FIELD"
   | "TRUST_UNVERIFIED"
   | "TRUST_UNSIGNED"
   | "TRUST_NOT_BUILTIN"
+  | "TRUST_UNKNOWN_KEY"
+  | "TRUST_BAD_KEY"
+  | "TRUST_BAD_SIGNATURE"
+  | "TRUST_ARTIFACT_MISMATCH"
   | "CAPABILITY_NOT_READY"
   | "SLOT_OWNED_BY_INDEX";
 
@@ -138,12 +228,19 @@ export interface TrustVerdict {
  * `slots` is L1b's SLOT_SPECS (owner/area needed, not just ids).
  * `builtinIds` is the bundle-id whitelist shipped with the app; absent/empty = everything
  * non-builtin is rejected.
+ * `publicKeys` are the trusted Ed25519 public keys (tooling/trust/keys.json loaded by the build
+ * tool). Absent/empty = every signed bundle is rejected (fail-closed), never "skip verification".
+ * `artifactSha256` is the digest of the artifact actually produced/read by the caller. Required
+ * for a signed verdict: the signature binds the manifest to bytes, so without the caller's digest
+ * there is nothing to compare against and the gate denies.
  */
 export interface TrustContext {
   readonly capabilities: readonly CapabilityStatus[];
   readonly capabilityIds: readonly string[];
   readonly slots: readonly SlotSpec[];
   readonly builtinIds?: readonly string[];
+  readonly publicKeys?: readonly BundlePublicKey[];
+  readonly artifactSha256?: string;
 }
 
 const NO_GRANTS: BundleGrants = { capabilities: [], slots: [] };
@@ -190,6 +287,107 @@ function isStringArray(v: unknown): v is readonly string[] {
 
 function issue(code: BundleIssueCode, field: string, message: string): BundleIssue {
   return { code: code, field: field, message: message };
+}
+
+// ── Signature field shapes ───────────────────────────────────────────────────────────────────
+// keyId: 1~64 chars, starts alphanumeric (a leading `-` would read as a CLI flag in scripts).
+const BUNDLE_KEY_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** Full sha256 digest, lowercase hex. Truncated hashes are display-only and never signed. */
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+const CANONICAL_BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/**
+ * Canonical Ed25519 signature test: base64 must be the canonical re-encoding of exactly 64 bytes.
+ * `Buffer.from(s, "base64")` is lenient (it ignores junk and short input), so a shape check that
+ * only ran the decoder would accept "AAAA" as "a signature" and report a confusing mismatch.
+ */
+function isEd25519Signature(raw: string): boolean {
+  if (raw.length !== 88) return false;
+  if (!CANONICAL_BASE64_RE.test(raw)) return false;
+  const bytes = Buffer.from(raw, "base64");
+  return bytes.length === 64 && bytes.toString("base64") === raw;
+}
+
+/** SPKI parser. Any parse failure or non-Ed25519 key returns null; the caller turns that into a
+ *  denial, never an exception out of the verdict (a thrown verdict is a partially judged bundle). */
+function parseEd25519PublicKey(spkiPem: string): ReturnType<typeof nodeCrypto.createPublicKey> | null {
+  try {
+    const key = nodeCrypto.createPublicKey({ key: spkiPem, format: "pem", type: "spki" });
+    if (key.asymmetricKeyType !== BUNDLE_SIGNATURE_ALGORITHM) return null;
+    return key;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Gate 4's signed branch: bind the declaration to the artifact and check the Ed25519 signature.
+ *
+ * Fail-closed at every step, and each failure has its own code so a log points at the actual
+ * cause instead of a generic "unverified":
+ *   · shape of the three signed fields (already checked in gate 2, re-checked because ctx and the
+ *     manifest arrive from runtime);
+ *   · the caller must supply the artifact digest, and it must equal the manifest's — a valid
+ *     signature over a manifest naming bytes we did not build is still the wrong bundle;
+ *   · exactly one trusted key must match keyId (zero = unknown, two = ambiguous order, both deny);
+ *   · the key material must parse as Ed25519 SPKI;
+ *   · the signature must verify over canonicalBundlePayload().
+ * Ed25519 verification is `verify(null, bytes, key, signature)`: the `null` is mandatory (the
+ * digest is part of the Ed25519 scheme; naming a hash algorithm makes `verify` throw).
+ */
+function checkSignedBundle(input: BundleSignedPayloadInput & { readonly signature: unknown }, ctx: TrustContext): BundleIssue[] {
+  if (typeof input.signature !== "string" || !isEd25519Signature(input.signature)) {
+    return [issue("BAD_SIGNATURE_FIELD", "signature", "signature 必须是 64 字节的规范 base64")];
+  }
+  const declaredArtifact = input.artifactSha256;
+  if (!SHA256_HEX_RE.test(declaredArtifact)) {
+    return [issue("BAD_SIGNATURE_FIELD", "artifactSha256", "artifactSha256 必须是 64 位小写十六进制 sha256")];
+  }
+  const actualArtifact = ctx.artifactSha256;
+  if (typeof actualArtifact !== "string" || !SHA256_HEX_RE.test(actualArtifact)) {
+    return [issue("TRUST_ARTIFACT_MISMATCH", "artifactSha256",
+      "调用方未提供产物摘要，签名无法绑定到实际产物（fail-closed，不跳过校验）")];
+  }
+  if (actualArtifact !== declaredArtifact) {
+    return [issue("TRUST_ARTIFACT_MISMATCH", "artifactSha256",
+      "manifest 声明的产物摘要与实际产物不一致：manifest 未被篡改则是产物换了，两者都必须重签")];
+  }
+  const keys = ctx.publicKeys === undefined ? [] : ctx.publicKeys;
+  let matched: BundlePublicKey | null = null;
+  for (let i = 0; i < keys.length; i++) {
+    const candidate = keys[i];
+    if (!candidate || candidate.keyId !== input.keyId) continue;
+    if (matched !== null) {
+      return [issue("TRUST_BAD_KEY", "ctx.publicKeys",
+        "同一 keyId 注入了多把公钥：" + input.keyId + "（哪把生效取决于数组顺序，不可审计）")];
+    }
+    matched = candidate;
+  }
+  if (matched === null) {
+    return [issue("TRUST_UNKNOWN_KEY", "keyId",
+      "未知签名 keyId：" + input.keyId + "（公钥源见 tooling/trust/keys.json）")];
+  }
+  if (matched.alg !== BUNDLE_SIGNATURE_ALGORITHM) {
+    return [issue("TRUST_BAD_KEY", "ctx.publicKeys",
+      "公钥算法必须是 " + BUNDLE_SIGNATURE_ALGORITHM + "，收到：" + String(matched.alg))];
+  }
+  const keyObject = parseEd25519PublicKey(matched.spkiPem);
+  if (keyObject === null) {
+    return [issue("TRUST_BAD_KEY", "ctx.publicKeys",
+      "公钥无法解析为 Ed25519 SPKI（或声明成别的密钥类型）：" + input.keyId)];
+  }
+  const payload = canonicalBundlePayload(input);
+  let verified = false;
+  try {
+    verified = nodeCrypto.verify(null, Buffer.from(payload, "utf8"), keyObject, Buffer.from(input.signature, "base64"));
+  } catch (e) {
+    verified = false;
+  }
+  if (!verified) {
+    return [issue("TRUST_BAD_SIGNATURE", "signature",
+      "Ed25519 签名校验失败：payload 被改动、签名不属于该公钥，或配对的两半不一致")];
+  }
+  return [];
 }
 
 // Gate 0: the authorization universe. The ruler is checked before the thing being measured.
@@ -285,6 +483,9 @@ export function evaluateBundle(input: unknown, ctx: TrustContext): TrustVerdict 
   for (let i = 0; i < declared.length; i++) {
     const key = declared[i];
     if (BUNDLE_MANIFEST_REQUIRED_FIELDS.indexOf(key) >= 0) continue;
+    // Signature fields are known optional fields (see BUNDLE_SIGNATURE_FIELDS); their presence
+    // rules are checked below, so a typo like `singature` is still UNKNOWN_FIELD.
+    if (BUNDLE_SIGNATURE_FIELDS.indexOf(key) >= 0) continue;
     // Unknown fields must reject, not be ignored: a silently ignored typo like `capabilites`
     // lets the bundle pass admission with zero requests while its author believes the wanted
     // permissions are declared — the symptom is features that work only sometimes.
@@ -326,6 +527,44 @@ export function evaluateBundle(input: unknown, ctx: TrustContext): TrustVerdict 
   if (trustValue !== undefined) {
     if (trustValue !== "core" && trustValue !== "signed" && trustValue !== "unsigned") {
       errors.push(issue("BAD_TRUST", "trust", "trust 必须是 core / signed / unsigned"));
+    }
+  }
+
+  // ── Gate 2b: signature extension fields (presence + shape, not yet the crypto check) ──
+  // Presence is tied to the tier: signed requires all three; core/unsigned must carry none.
+  // Signature material on a non-signed manifest would be visible decoration — and a reviewer who
+  // sees `signature` next to `trust:"core"` could believe verification happened.
+  const keyIdValue = raw["keyId"];
+  const artifactValue = raw["artifactSha256"];
+  const signatureValue = raw["signature"];
+  if (trustValue === "signed") {
+    for (let i = 0; i < BUNDLE_SIGNATURE_FIELDS.length; i++) {
+      const field = BUNDLE_SIGNATURE_FIELDS[i];
+      if (raw[field] === undefined) {
+        errors.push(issue("MISSING_FIELD", field, "trust:signed 必须带签名扩展字段: " + field));
+      }
+    }
+    if (keyIdValue !== undefined) {
+      if (typeof keyIdValue !== "string" || !BUNDLE_KEY_ID_RE.test(keyIdValue)) {
+        errors.push(issue("BAD_SIGNATURE_FIELD", "keyId", "keyId 必须是 1~64 位 [A-Za-z0-9._-]，且首字符为字母或数字"));
+      }
+    }
+    if (artifactValue !== undefined) {
+      if (typeof artifactValue !== "string" || !SHA256_HEX_RE.test(artifactValue)) {
+        errors.push(issue("BAD_SIGNATURE_FIELD", "artifactSha256", "artifactSha256 必须是 64 位小写十六进制 sha256（截断值只用于展示，不可签名）"));
+      }
+    }
+    if (signatureValue !== undefined) {
+      if (typeof signatureValue !== "string" || !isEd25519Signature(signatureValue)) {
+        errors.push(issue("BAD_SIGNATURE_FIELD", "signature", "signature 必须是 64 字节 Ed25519 签名的规范 base64（88 字符，== 结尾）"));
+      }
+    }
+  } else if (trustValue !== undefined) {
+    for (let i = 0; i < BUNDLE_SIGNATURE_FIELDS.length; i++) {
+      const field = BUNDLE_SIGNATURE_FIELDS[i];
+      if (raw[field] !== undefined) {
+        errors.push(issue("BAD_SIGNATURE_FIELD", field, "签名扩展字段只能出现在 trust:signed（当前 " + String(trustValue) + "）"));
+      }
     }
   }
 
@@ -417,7 +656,32 @@ export function evaluateBundle(input: unknown, ctx: TrustContext): TrustVerdict 
         errors.push(issue("TRUST_NOT_BUILTIN", "trust", "声明 core 但不在内置白名单: " + String(idValue) + "（声明不是证据）"));
       }
     } else if (level === "signed") {
-      errors.push(issue("TRUST_UNVERIFIED", "trust", "本阶段无签名验证器，signed 一律拒（等 L3）"));
+      // Gate 2b proved presence/shape only when the manifest was clean; re-narrow here so the
+      // crypto call never runs on an unchecked value (ctx and manifests come from runtime).
+      if (
+        typeof idValue === "string" &&
+        typeof versionValue === "string" &&
+        typeof entryValue === "string" &&
+        (formatValue === "module" || formatValue === "classic") &&
+        typeof keyIdValue === "string" &&
+        typeof artifactValue === "string" &&
+        typeof signatureValue === "string"
+      ) {
+        const signedErrors = checkSignedBundle({
+          id: idValue,
+          version: versionValue,
+          entry: entryValue,
+          format: formatValue,
+          capabilities: capabilityGrants,
+          slots: slotGrants,
+          keyId: keyIdValue,
+          artifactSha256: artifactValue,
+          signature: signatureValue,
+        }, ctx);
+        for (let i = 0; i < signedErrors.length; i++) errors.push(signedErrors[i]);
+      } else {
+        errors.push(issue("BAD_SIGNATURE_FIELD", "signature", "签名扩展字段形状未通过校验，无法验证"));
+      }
     } else if (level === "unsigned") {
       errors.push(issue("TRUST_UNSIGNED", "trust", "未签名 bundle 不予准入"));
     }

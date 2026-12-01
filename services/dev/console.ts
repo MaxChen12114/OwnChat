@@ -13,6 +13,19 @@
  * the ring and the selection testable without a DOM and without a fetch.
  * @module services/dev/console
  */
+import type { DevDeps } from "./console/deps";
+import { resolveDevDeps } from "./console/deps";
+import type { DevLate } from "./console/state";
+import { createDevState } from "./console/state";
+import { createDevHandle } from "./console/handle";
+import { createDevIo } from "./console/io";
+import { createDevPanel } from "./console/panel";
+import { createDevHud } from "./console/hud";
+import { createDevExport } from "./console/export";
+import { createDevBadge } from "./console/badge";
+import { createDevCard } from "./console/card";
+import { installDevFetch } from "./console/fetch";
+import { createIoTools } from "./console/tools";
 
 export const DEV_CONSOLE_MODE_KEY = "cfw_dev_mode_v1";
 export const DEV_DEBUG_KEY = "cfw_dev_debug_v1";
@@ -474,4 +487,65 @@ export function estCostCNY(model: unknown, usage: unknown, pricing: unknown): nu
   const cached = numOr(u.prompt_cache_hit_tokens, 0);
   const normal = Math.max(0, prompt - cached);
   return (cached * numOr(p.cache_hit, 0) + normal * numOr(p.input, 0) + comp * numOr(p.output, 0)) / 1e6;
+}
+
+/* ── Browser assembly ─────────────────────────────────────────────────────────────────────── */
+
+/** The two handles the adapter needs: the frozen devSvc object and the DOMContentLoaded boot. */
+export interface DevConsoleProduct {
+  api: import("./console/handle").DevHandle;
+  boot(): void;
+}
+
+/**
+ * Mount every browser-side piece of the console and return its public handles.
+ *
+ * The factories mount in dependency order; the two cycles between them (panel ↔ store, fetch ↔ HUD)
+ * are closed by the `late` table once each factory has returned. Nothing here makes a decision:
+ * the capture ring, the store, the panel, the HUD, the exporters, the chrome bindings and the
+ * fetch middleware each own their rules, and this function only hands them to each other.
+ * @param deps - platform and service ports resolved by the adapter.
+ * @returns The frozen handle plus the boot sequence the adapter registers.
+ */
+function initDevConsole(deps: DevDeps): DevConsoleProduct {
+  const state = createDevState(deps);
+  const late: DevLate = {};
+  const handle = createDevHandle(deps, late);
+  const io = createDevIo(deps, state, late);
+  const panel = createDevPanel(deps, state, handle, io, late);
+  const hud = createDevHud(deps, state);
+  const exporter = createDevExport(deps, late);
+  const badge = createDevBadge(deps, state, handle, late);
+  const card = createDevCard(deps, handle, io, late);
+  late.toggleDev = badge.toggleDev;
+  late.exportCfwLs = exporter.exportCfwLs;
+  late.exportAllLs = exporter.exportAllLs;
+  late.exportAllRecords = exporter.exportAllRecords;
+  late.openPanel = panel.openPanel;
+  late.renderPanel = panel.renderPanel;
+  late.updateHud = hud.updateHud;
+  late.showHud = hud.showHud;
+  late.toast = badge.toast;
+  late.ioPersist = io.persist;
+  late.ioLoadHistory = io.loadHistory;
+  late.ioClear = io.clear;
+  late.ioRecordOn = io.recordOn;
+  installDevFetch(deps, state, handle, io, late);
+  deps.provideIoTools(createIoTools(io));
+
+  function boot(): void {
+    card.mountCard();
+    badge.applyVisibility();
+    badge.ensureBadge();
+    badge.wireGithubLongPress();
+    badge.wireSyncPauseBtn();
+    try {
+      if (deps.storage.get(DEV_HUD_KEY) === "1" && handle.isOn()) hud.showHud();
+    } catch (e) {
+      /* a stored HUD preference must not break boot */
+    }
+    handle.log("dev console loaded · mode =", handle.isOn() ? "ON" : "OFF");
+  }
+
+  return { api: handle, boot: boot };
 }

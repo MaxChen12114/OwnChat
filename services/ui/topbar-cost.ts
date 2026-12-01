@@ -7,8 +7,16 @@
  * zero before rounding, while the card re-formats whatever the dataset already holds and maps a
  * non-finite value to "0.0000". Collapsing them changes what a garbled figure renders as.
  *
+ * This file keeps the rules; the button paint, the popover and every host read live in
+ * `./topbar-cost/` behind one {@link TopbarCostDeps} object, and {@link initTopbarCost} is the
+ * assembly the adapter provides.
+ *
  * @module services/ui/topbar-cost
  */
+
+import type { TopbarCostDeps } from "./topbar-cost/deps";
+import { createTopbarCostButton } from "./topbar-cost/button";
+import { createTopbarCostPopover } from "./topbar-cost/popover";
 
 /** The mode lives in storage, not in memory: `applyMode` writes it before repainting the top bar. */
 export const TOPBAR_COST_LS_MODE = "cfw_mode";
@@ -127,4 +135,23 @@ export function topbarCostPopPlace(input: {
   if (left + width > input.viewportWidth - TOPBAR_COST_POP_GAP) left = input.viewportWidth - width - TOPBAR_COST_POP_GAP;
   if (left < TOPBAR_COST_POP_GAP) left = TOPBAR_COST_POP_GAP;
   return { left: Math.round(left), top: Math.round(input.anchorBottom + TOPBAR_COST_POP_GAP) };
+}
+
+/**
+ * Mount the top-bar billing button and its popover.
+ *
+ * The two halves are built first and then started inside the ready callback, in the old order
+ * (`ready()` binds the listeners, `refresh()` paints the initial state). `refresh` is also called
+ * from app.js on a timer, so the returned function must stay callable after init.
+ *
+ * @param deps - the page ports resolved by the adapter (`resolveTopbarCostDeps`).
+ */
+function initTopbarCost(deps: TopbarCostDeps) {
+  const button = createTopbarCostButton(deps);
+  const popover = createTopbarCostPopover(deps);
+  deps.whenReady(function () {
+    popover.ready();
+    button.refresh();
+  });
+  return { refresh: button.refresh };
 }

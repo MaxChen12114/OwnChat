@@ -43,7 +43,10 @@ export interface ScopeCard {
 export interface ContextEnv {
   readonly multi?: { isMulti(): boolean };
   readonly character?: { getActiveCard(): ScopeCard | null };
-  readonly agentKernel?: { pairPendingToolCalls(msgs: ChatMessage[], reason: string): void };
+  readonly agentKernel?: {
+    pairPendingToolCalls(msgs: ChatMessage[], reason: string): void;
+    normalizeToolCallTypes(calls: unknown): unknown[];
+  };
   readonly ctxExact?: Record<string, number>;
   readonly ctxHints?: [string, number][];
   readonly storage: {
@@ -221,16 +224,16 @@ export function createContextFactory(env: ContextEnv) {
             try { cid = getActiveConvId(); } catch (e) { cid = ""; }
             return cid ? ("group:" + cid) : "group";
           }
-        } catch (e) {}
+        } catch (e) { swallow("chat.context", e); }
         try {
           const c = env.character && env.character.getActiveCard ? env.character.getActiveCard() : null;
           if (c && c.id) return "char:" + c.id;
-        } catch (e) {}
+        } catch (e) { swallow("chat.context", e); }
         return "free";
       }
 
       function scopeTag<T extends ChatMessage>(obj: T): T {
-        try { obj.sc = currentScopeKey(); } catch (e) {}
+        try { obj.sc = currentScopeKey(); } catch (e) { swallow("chat.context", e); }
         return obj;
       }
 
@@ -281,7 +284,13 @@ export function createContextFactory(env: ContextEnv) {
           const o: ChatMessage = { role: m.role, content: typeof m.content === "string" ? m.content : (Array.isArray(m.content) ? m.content : "") };
           if (hasTC) {
             o.content = "";
-            o.tool_calls = m.tool_calls;
+            // This is the history-to-request exit for the agent path: calls stored by older turns
+            // may predate the OpenAI `type` discriminant, and a call without it 422s the next
+            // request. Repair here and in pairPendingToolCalls below; without the kernel handle
+            // the raw array passes through unchanged, exactly as before this repair existed.
+            o.tool_calls = (env.agentKernel && typeof env.agentKernel.normalizeToolCallTypes === "function")
+              ? env.agentKernel.normalizeToolCallTypes(m.tool_calls)
+              : m.tool_calls;
             if (typeof m.reasoning_content === "string" && m.reasoning_content) o.reasoning_content = m.reasoning_content;
           }
           if (typeof m.speakerName === "string") o.speakerName = m.speakerName;
@@ -303,7 +312,7 @@ export function createContextFactory(env: ContextEnv) {
             if (env.agentKernel && typeof env.agentKernel.pairPendingToolCalls === "function") {
               env.agentKernel.pairPendingToolCalls(kept, "回合被中断，工具结果未知（客户端协议自愈）");
             }
-          } catch (e) {}
+          } catch (e) { swallow("chat.context", e); }
           return kept;
         }
         return out;
@@ -330,7 +339,7 @@ export function createContextFactory(env: ContextEnv) {
       // Manual override, else APP_CTX_EXACT/HINTS pushed by the worker's /config.js, else the 128K fallback.
       function ctxLimitForCompact() {
         let v = 0;
-        try { v = parseInt(env.storage.getItem("cfw_ctx_window_v1") || "", 10) || 0; } catch (e) {}
+        try { v = parseInt(env.storage.getItem("cfw_ctx_window_v1") || "", 10) || 0; } catch (e) { swallow("chat.context", e); }
         if (v >= 1024) return v;
         try {
           const mid = env.modelId();
@@ -338,9 +347,9 @@ export function createContextFactory(env: ContextEnv) {
           if (mid && exact[mid]) return exact[mid];
           const hints = Array.isArray(env.ctxHints) ? env.ctxHints : [];
           for (let i = 0; i < hints.length; i++) {
-            try { if (new RegExp(hints[i][0], "i").test(mid)) return hints[i][1]; } catch (e) {}
+            try { if (new RegExp(hints[i][0], "i").test(mid)) return hints[i][1]; } catch (e) { swallow("chat.context", e); }
           }
-        } catch (e) {}
+        } catch (e) { swallow("chat.context", e); }
         return 131072;
       }
 

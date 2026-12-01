@@ -243,7 +243,7 @@ export function createChatStream(ports: ChatStreamPorts): ChatStreamApi {
     } finally {
       try {
         reader.releaseLock();
-      } catch (e) {}
+      } catch (e) { swallow("data.chat-stream", e); }
     }
   }
 
@@ -259,7 +259,7 @@ export function createChatStream(ports: ChatStreamPorts): ChatStreamApi {
       let t = "";
       try {
         if (typeof r.text === "function") t = await r.text();
-      } catch (e) {}
+      } catch (e) { swallow("data.chat-stream", e); }
       throw new Error("服务返回 " + r.status + (t !== "" ? " · " + t.slice(0, 160) : ""));
     }
     if (!r.body) throw new Error("服务未返回流式内容");
@@ -275,7 +275,7 @@ export function createChatStream(ports: ChatStreamPorts): ChatStreamApi {
             full += content;
             if (typeof onDelta === "function") onDelta(full);
           }
-        } catch (e) {}
+        } catch (e) { swallow("data.chat-stream", e); }
       },
       { permissive: true }
     );

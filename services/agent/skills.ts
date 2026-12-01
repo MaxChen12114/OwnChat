@@ -19,6 +19,9 @@
  * Lock: `tooling/scripts/test-skills-import.mjs` (imports through the real store) and `test/slot-runtime.test.mjs`.
  * @module services/agent/skills
  */
+import { resolveSkillsDeps } from "./skills/deps";
+import { createSkillsProduct } from "./skills/product";
+import type { SkillsProduct } from "./skills/product";
 
 const SKILLS_LS_KEY = "cfw_skills_v1";
 const SKILLS_LS_ENABLED_KEY = "cfw_skills_enabled_v1";
@@ -398,4 +401,17 @@ export function createSkills(env: SkillsEnv): SkillsApi {
     sizeHint: sizeHint,
     bodyWarn: SKILLS_BODY_WARN,
   };
+}
+
+/**
+ * Assemble the browser product over the page globals (services/agent/skills/*.ts).
+ *
+ * The store above stays DOM-free; the settings card and the lazy ZIP-script chain are typed
+ * factories one directory down, and deps.ts is the one file that reads `localStorage`, `fetch`,
+ * `escapeSvc`, `slotRegistry`, `cardShell`, `feedbackSvc`, `hostApi` and `ZipRead`. The adapter
+ * (tooling/l0/wiring/skills.js) publishes the same twelve-member `skillsSvc` and mounts the card.
+ * @returns The published facade and the settings card.
+ */
+function initSkills(): SkillsProduct {
+  return createSkillsProduct(resolveSkillsDeps());
 }

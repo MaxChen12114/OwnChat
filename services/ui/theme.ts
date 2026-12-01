@@ -13,8 +13,17 @@
  *
  * The mixer deck persisted value is validated on read: an unknown track id or an out-of-range volume
  * falls back to the deck default, never plays a track the table does not know.
+ *
+ * The DOM apply, the Web Audio mixer and the settings wiring live in `./theme/` and are mounted by
+ * {@link initTheme}; this file stays the pure rule table plus that one assembly point.
  * @module services/ui/theme
  */
+
+import type { ThemeDeps } from "./theme/deps";
+import { createThemeMixer } from "./theme/mixer";
+import { createThemeSettings } from "./theme/settings-ui";
+import { createMixerState } from "./theme/state";
+import { createThemeStyle } from "./theme/style";
 
 /** Styles in radio order; adding one means adding the [data-theme] CSS, nothing else. */
 export const THEME_STYLES = ["minimal", "glass", "lumen", "candle"];
@@ -185,4 +194,65 @@ export function audioEnabledFrom(raw: unknown): boolean {
 export function clampVolume(v: unknown): number | null {
   const n = typeof v === "number" ? v : NaN;
   return n >= 0 && n <= 1 ? n : null;
+}
+
+/**
+ * Mount the theme: the ambient mixer, the style/DOM rules and the settings rows over one state.
+ *
+ * `tooling/l0/wiring/theme.js` calls this with `resolveThemeDeps()` (declared in `./theme/deps.ts`),
+ * publishes `product.themeSvc` and hands `product.ambient` to `hostApi.provide("ambient", …)` — the
+ * frozen `__ambient` contract, the only window name this slice adds.
+ *
+ * The two immediate applies are part of the old load order: the scheme lands before the first paint
+ * after load (the FOUC guard in index.html already painted it once), and the background no longer
+ * waits for the appearance editor's init. The load handler is registered but not run here.
+ *
+ * Nothing is exported on purpose: the artifact's export bridge stays exactly the 30 rule-table
+ * names `test/theme.test.mjs` drives.
+ *
+ * @param deps - The page ports; the only place this slice names a platform global.
+ */
+function initTheme(deps: ThemeDeps) {
+  const state = createMixerState();
+  const mixer = createThemeMixer(deps, state);
+  const style = createThemeStyle(deps, mixer);
+  const settings = createThemeSettings(deps, mixer, style);
+
+  // Apply the scheme immediately to reduce data-scheme flicker; the background too (it used to wait
+  // for the editor's init).
+  try {
+    style.applyBg();
+  } catch (e) {
+    /* a malformed override must not stop the boot */
+  }
+  try {
+    style.applyScheme();
+  } catch (e) {
+    /* same posture as before */
+  }
+  try {
+    style.applyChatPresent();
+  } catch (e) {
+    /* same posture as before */
+  }
+
+  deps.whenLoad(function () {
+    settings.boot();
+  });
+
+  return {
+    themeSvc: {
+      get: style.getAll,
+      set: style.set,
+      is: style.is,
+      styles: style.styles,
+      subscribe: style.subscribe,
+      panic: style.panic,
+      audio: style.audio,
+      applyBg: style.applyBg,
+      applyFromLS: style.applyFromLS,
+      wireAmbientCard: settings.wireAmbientCard,
+    },
+    ambient: mixer,
+  };
 }

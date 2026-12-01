@@ -6,8 +6,15 @@
  * The presets double as the UI's button list and the generation queue, so their order is the order
  * the pack is produced in. Editing instructions are English because the edit model is prompted in
  * it; only the keys (labels) are user-facing.
+ *
+ * This file keeps the preset table, the instruction builder and the {@link createExpressions}
+ * factory; the page ports and the settings card live in `./expressions/` behind one
+ * {@link ExpressionsDeps} object, and {@link initExpressions} is the assembly the adapter mounts.
  * @module services/image/expressions
  */
+
+import type { ExpressionsDeps } from "./expressions/deps";
+import { createExpressionsCard } from "./expressions/card";
 
 export interface ExpressionPreset {
   /** Label shown on the button and on the thumbnail caption; also the key callers pass to generate. */
@@ -143,4 +150,27 @@ export function createExpressions(ports: ExpressionPorts): Expressions {
   }
 
   return { generate, generateAll, list: EXPRESSION_PRESETS };
+}
+
+/**
+ * Mount the expression-pack product: the `createExpressions` bridge plus the settings card that
+ * drives it.
+ *
+ * The card's `status`/`onResult` ports are the only DOM writes; the engine keeps no image state and
+ * never touches the page. `card.mount()` is left to the adapter so the mount order matches the old
+ * wiring (factory first, card inject on DOMContentLoaded).
+ *
+ * @param deps - the page ports resolved by the adapter (`resolveExpressionsDeps`).
+ */
+function initExpressions(deps: ExpressionsDeps) {
+  const card = createExpressionsCard(deps);
+  const expressions = createExpressions({
+    hasEdit: () => deps.hasEdit(),
+    edit: (arg) => deps.edit(arg),
+    activeCard: () => deps.activeCard(),
+    status: (msg) => card.setStatus(msg),
+    onResult: (key, url) => card.addResult(key, url),
+  });
+  card.bind(expressions);
+  return { expressions, card };
 }

@@ -35,21 +35,21 @@ function die(message) {
   process.exit(1);
 }
 
-function ensurePromptRegistries() {
-  const generated = [
-    "src/prompts/bases/unlocked/index.js",
-    "src/prompts/bases/locked/index.js",
-    "src/prompts/presets/index.js",
-    "src/prompts/skills/index.js",
-  ];
-  if (generated.every((rel) => fs.existsSync(path.join(ROOT, rel)))) return;
-  console.log("[stage-host] generated prompt registries missing; running tooling/scripts/gen-prompts.mjs");
-  const r = spawnSync(process.execPath, [path.join(ROOT, "tooling", "scripts", "gen-prompts.mjs")], {
+/**
+ * public/ is generated (nothing under it is tracked except the two registered boundaries), so the
+ * snapshot is only meaningful after the one materialisation entry has run. Always rebuild here:
+ * this script also runs before `cargo tauri dev`, where a stale page tree is the normal failure.
+ */
+function ensurePublicArtifacts() {
+  const prepare = path.join(ROOT, "tooling", "l0", "prepare.mjs");
+  if (!fs.existsSync(prepare)) die("missing tooling/l0/prepare.mjs (public/ cannot be materialised)");
+  console.log("[stage-host] materialising public artifacts (tooling/l0/prepare.mjs)");
+  const r = spawnSync(process.execPath, [prepare], {
     cwd: ROOT,
     stdio: "inherit",
     env: process.env,
   });
-  if (r.status !== 0) die("tooling/scripts/gen-prompts.mjs failed");
+  if (r.status !== 0) die("tooling/l0/prepare.mjs failed");
 }
 
 /** Copy one tree with a filter; never ship a developer's .dev.vars or a stale local data dir. */
@@ -92,7 +92,7 @@ async function writeConfigJs() {
 }
 
 async function main() {
-  ensurePromptRegistries();
+  ensurePublicArtifacts();
 
   // Full rebuild of the staged tree: a file deleted in the repo must not survive in the installer.
   fs.rmSync(path.join(TAURI_ROOT, "host"), { recursive: true, force: true });

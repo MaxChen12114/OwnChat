@@ -18,6 +18,12 @@
 //     ---
 //   未写 source 的条目会在生成时打印「未标注出处」提醒（软提醒，不中止）。
 //
+// 生成物边界（2026-11-30，显式登记）：src/ 的手写源码全部是 .ts；本脚本产出的 4 个 index.js
+//   是**唯一允许留在 src/ 下的 .js**（数据产物，不是手写代码，不进 TS 迁移）。白名单写死在
+//   test/src-ts-gate.test.mjs；改编辑面 = 改 sources 目录里的 *.md / *.txt，永远不是这四个文件。
+//   src/prompts/registry.ts 对它们是静态 import（tsc 按 allowJs 读取宽松类型），所以它们必须存在 ——
+//   tooling/scripts/check-types.mjs 在缺失时会先补跑本脚本，再把结果交给 tsc。
+//
 // 文本型的识别规则（2026-10-05 放开命名）：**目录下任意 .md / .txt 就是一套**，文件名去掉扩展名即 id ——
 // 想靠名字分辨效果，就把效果写进文件名。排除按**基名**判（不带扩展名）：readme.* / shared.*。
 // 目录（= 一套多文件提示词，「体系化作战」那种）：子目录名即 id，里面 .md/.txt 按文件名排序后用
@@ -87,6 +93,7 @@ const TABLE_TITLE = { BASES: "基座提示词", CUSTOMS: "自定义基座提示�
 /** optional target 的空注册表：0 条 + 默认档为空串（调用方必须自己兜底）。 */
 function writeEmptyRegistry({ dir, table, defaultConst, withShared }, why) {
   const out = `// src/prompts/${dir}/index.js — ⚠️ 自动生成，勿手改（tooling/scripts/gen-prompts.mjs）
+// 生成物边界：这是 src/ 下唯一允许的 .js 形态（数据产物），手写源码一律 .ts；白名单见 test/src-ts-gate.test.mjs。
 // ${why}（该目录是 optional target，允许暂时没有内容）。
 // 往目录里放进 .md / .txt（或一整个子目录 = 一套多文件基座）后重新 dev / deploy，这里就会自动多出条目。
 
@@ -200,6 +207,7 @@ function buildOne({ dir, table, defaultConst, withShared, optional }) {
     : "";
 
   const out = `// src/prompts/${dir}/index.js — ⚠️ 自动生成，勿手改（tooling/scripts/gen-prompts.mjs）
+// 生成物边界：这是 src/ 下唯一允许的 .js 形态（数据产物），手写源码一律 .ts；白名单见 test/src-ts-gate.test.mjs。
 // 编辑面是本目录下的 *.md / *.txt 与子目录；wrangler dev / deploy 前会自动重新生成。
 // 手动重新生成：node tooling/scripts/gen-prompts.mjs
 
@@ -309,6 +317,7 @@ function buildEntries({ dir, table, groupKey }) {
     `${table}[${JSON.stringify(r.id)}] = ${JSON.stringify({ id: r.id, name: r.name, group: r.group, order: r.order, enabled: r.enabled, lang: r.lang, description: r.description, source: r.source, license: r.license, note: r.note, file: r.file, text: r.text })};`);
   const hash = crypto.createHash("sha1").update(records.map((r) => r.id + "\u0000" + r.text).join("\u0001")).digest("hex").slice(0, 12);
   const out = `// src/prompts/${dir}/index.js — ⚠️ 自动生成，勿手改（tooling/scripts/gen-prompts.mjs）
+// 生成物边界：这是 src/ 下唯一允许的 .js 形态（数据产物），手写源码一律 .ts；白名单见 test/src-ts-gate.test.mjs。
 // 编辑面是本目录下的 *.md / *.txt${groupKey ? "（第一层子目录 = 分组）" : ""}；wrangler dev / deploy 前会自动重新生成。
 // 手动重新生成：node tooling/scripts/gen-prompts.mjs
 

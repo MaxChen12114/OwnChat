@@ -21,6 +21,8 @@
  * @module services/agent/env-context
  */
 
+import type { HostServiceName, HostServiceValueMap } from "../../core/host-api";
+
 export interface EnvSnapshot {
   local_time: string;
   tz: string;
@@ -51,8 +53,8 @@ export interface LoadOrderResult {
 }
 
 export interface EnvContextEnv {
-  /** Reads a global by name (`devSvc`, `AgentKernel`, …). */
-  read(key: string): unknown;
+  /** Reads a service global by name (`devSvc`, `AgentKernel`, …) through the hostApi registry. */
+  read<K extends HostServiceName>(key: K): HostServiceValueMap[K] | undefined;
   /** App version from the DOM environment (`documentElement.dataset.appVersion`), or "". */
   appVersion(): unknown;
   /** `window.fetch` — inspected to see whether the auth chain wrapped it. */

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "capturedAt": "2026-11-28",
-  "capturedFrom": "__agentRegistry.build({}) @ 8812 真实运行时（PC/多智能体门控预置全开，清单需全量声明）；2026-11-28 T3-D 补录 history_search（真实运行时捕获待重跑）",
+  "capturedFrom": "__agentRegistry.build({}) @ 8812 真实运行时（PC/多智能体门控预置全开，清单需全量声明）；2026-11-28 T3-D 补录 history_search（真实运行时捕获待重跑）；2026-11-28 手工补录 local_env（桌面壳专属注册：AgentLocalTools 只在有 tauri invoke 时注册，浏览器真实捕获捕不到，待桌面真机重捕；def 逐字照抄 agent-local-tools.ts）",
   "entries": [
     {
       "id": "adjust_affinity",
@@ -125,7 +125,7 @@
         "post",
         "往「三方会商」留言板发一帖（席位=geo，即你）"
       ],
-      "provider": "__jobTools",
+      "provider": "__councilTools",
       "requires": [],
       "risk": "write",
       "sideEffect": true,
@@ -181,7 +181,7 @@
         "read",
         "看「三方会商」留言板（zcode 平台侧 / dsh 工作台 / 你 geo 三方共用"
       ],
-      "provider": "__jobTools",
+      "provider": "__councilTools",
       "requires": [],
       "risk": "write",
       "sideEffect": true,
@@ -593,7 +593,7 @@
         "artifacts",
         "列出产物目录（需 source-server 启动时配 --artifacts）里的文件，含大小/时间"
       ],
-      "provider": "OwnChatTools",
+      "provider": "__sourceTools",
       "requires": [],
       "risk": "read",
       "sideEffect": false,
@@ -655,7 +655,7 @@
         "source",
         "列出可检索的源码/文档文件清单（由本地 source-server 的 --root 决定范围"
       ],
-      "provider": "OwnChatTools",
+      "provider": "__sourceTools",
       "requires": [],
       "risk": "read",
       "sideEffect": false,
@@ -710,6 +710,34 @@
             "required": [
               "name"
             ],
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "id": "local_env",
+      "group": "本地执行",
+      "summary": "查看本地能力状态:工作目录设在哪、里面有多少文件、Node 运行时是自带还是系统的",
+      "keywords": [
+        "local",
+        "env",
+        "查看本地能力状态:工作目录设在哪、里面有多少文件、node 运行时是自带还是系统的"
+      ],
+      "provider": "AgentLocalTools",
+      "requires": [],
+      "risk": "read",
+      "sideEffect": false,
+      "residentCandidate": true,
+      "defaultEnabled": true,
+      "schema": {
+        "type": "function",
+        "function": {
+          "name": "local_env",
+          "description": "查看本地能力状态:工作目录设在哪、里面有多少文件、Node 运行时是自带还是系统的。要动本地文件前先用它确认环境。",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {},
             "type": "object"
           }
         }
@@ -796,7 +824,7 @@
         "command",
         "在本机执行一个程序（不经 shell：command 是程序路径，args 是参数数组"
       ],
-      "provider": "OwnChatTools",
+      "provider": "__localExecTools",
       "requires": [],
       "risk": "read",
       "sideEffect": false,
@@ -848,7 +876,7 @@
         "file",
         "写本机文件（父目录自动创建，路径必须在工作区内）"
       ],
-      "provider": "OwnChatTools",
+      "provider": "__localExecTools",
       "requires": [],
       "risk": "read",
       "sideEffect": false,
@@ -1717,7 +1745,7 @@
         "cost",
         "查询本设备累计的联网付费消耗：web_search 命中 exa 的次数与估算花费（usd / 人民币）"
       ],
-      "provider": "OwnChatTools",
+      "provider": "AgentReach",
       "requires": [],
       "risk": "read",
       "sideEffect": false,
@@ -1745,7 +1773,7 @@
         "diagnose",
         "联网自检工具：依次探测【运行环境 / 同源 api 路由部署 / web_search(exa/ddg) 通道 / fetch_page 代理通道 / 桌面原生直连 / 浏览器跨域直连】六个通道，多目标探针(任一成功即判网络可达，不被 b…"
       ],
-      "provider": "OwnChatTools",
+      "provider": "AgentReach",
       "requires": [],
       "risk": "read",
       "sideEffect": false,
@@ -1778,7 +1806,7 @@
         "artifact",
         "读产物内容（text 白名单、≤2mib"
       ],
-      "provider": "OwnChatTools",
+      "provider": "__sourceTools",
       "requires": [],
       "risk": "read",
       "sideEffect": false,
@@ -1909,7 +1937,7 @@
         "source",
         "按行读可检索根内的文件（带行号、字符预算，超出给 nextstart 续读）"
       ],
-      "provider": "OwnChatTools",
+      "provider": "__sourceTools",
       "requires": [],
       "risk": "read",
       "sideEffect": false,
@@ -2004,11 +2032,11 @@
         "file",
         "在工作区文件里检索（grep 语义）：返回命中**行号 + 上下文**"
       ],
-      "provider": "AgentReach",
+      "provider": "__agentWorkspace",
       "requires": [
-        "network"
+        "workspace"
       ],
-      "risk": "external",
+      "risk": "read",
       "sideEffect": false,
       "residentCandidate": true,
       "defaultEnabled": true,
@@ -2112,11 +2140,9 @@
         "source",
         "在可检索根内做字面/正则搜索，返回「文件:行号 + 行内容」"
       ],
-      "provider": "AgentReach",
-      "requires": [
-        "network"
-      ],
-      "risk": "external",
+      "provider": "__sourceTools",
+      "requires": [],
+      "risk": "read",
       "sideEffect": false,
       "residentCandidate": true,
       "defaultEnabled": true,
@@ -2162,7 +2188,7 @@
         "diagnostics",
         "运行环境快照 + 加载完整性自检 + 联网逐环节自检"
       ],
-      "provider": "OwnChatTools",
+      "provider": "__envContext",
       "requires": [],
       "risk": "read",
       "sideEffect": false,
@@ -2247,7 +2273,7 @@
         "ambient",
         "指挥氛围音:环境声(amb)/背景音乐(mus)两条独立音轨可同时播放,voice 是气息垫(轻息,并入环境轨)"
       ],
-      "provider": "OwnChatTools",
+      "provider": "AmbientTools",
       "requires": [],
       "risk": "read",
       "sideEffect": false,
@@ -2515,12 +2541,12 @@
         "job",
         "把「多步、分钟级、需要沙箱执行」的活派给外部作业台异步跑，后台执行完把产物送进右栏画布"
       ],
-      "provider": "OwnChatTools",
+      "provider": "__jobTools",
       "requires": [],
-      "risk": "read",
-      "sideEffect": false,
-      "residentCandidate": true,
-      "defaultEnabled": true,
+      "risk": "write",
+      "sideEffect": true,
+      "residentCandidate": false,
+      "defaultEnabled": false,
       "schema": {
         "type": "function",
         "function": {

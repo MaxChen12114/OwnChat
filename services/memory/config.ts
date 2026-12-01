@@ -13,7 +13,7 @@
  * on dirty input and clamp into their documented range.
  *
  * Zero environment access: localStorage arrives through {@link MemoryConfigStorage}. The wiring owns
- * the try/catch and attaches this API to the existing `window.__memCore` facade.
+ * the try/catch and attaches this API to the existing `memCore` contract.
  * @module services/memory/config
  */
 

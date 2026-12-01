@@ -138,7 +138,7 @@ export function createAgentRegistry(env: RegistryEnv): AgentRegistryApi {
       } catch (e) {
         // One bundle failing must not take the others down; a single duplicate-define throw once
         // left every later bundle unregistered.
-        try { console.warn(s.label, e); } catch (_) {}
+        try { console.warn(s.label, e); } catch (e) { swallow("agent.registry", e); }
         report.push({ name: s.key, ok: false, err: errText(e) });
       }
     }
@@ -150,11 +150,11 @@ export function createAgentRegistry(env: RegistryEnv): AgentRegistryApi {
       try {
         envMod.defineTools(registry);
         if (hasSnapshot(envMod)) {
-          try { envSnap = envMod.snapshotText({ registry: registry }); } catch (_se) {}
+          try { envSnap = envMod.snapshotText({ registry: registry }); } catch (e) { swallow("agent.registry", e); }
         }
         report.push({ name: "__envContext", ok: true });
       } catch (e) {
-        try { console.warn("[env-context] defineTools 失败:", e); } catch (_) {}
+        try { console.warn("[env-context] defineTools 失败:", e); } catch (e) { swallow("agent.registry", e); }
         report.push({ name: "__envContext", ok: false, err: errText(e) });
       }
     } else {
@@ -187,7 +187,7 @@ export function createAgentRegistry(env: RegistryEnv): AgentRegistryApi {
       // The user's own "skip confirmation" switch for remote control. Plan mode is excluded by
       // design — the whole point of plan mode is that nothing runs.
       if (isPc && !isPlan) {
-        try { if (env.storage.getItem("cfw_pc_skip_confirm_v1") === "1") return true; } catch (e) {}
+        try { if (env.storage.getItem("cfw_pc_skip_confirm_v1") === "1") return true; } catch (e) { swallow("agent.registry", e); }
       }
       if (typeof askBase === "function") {
         try {

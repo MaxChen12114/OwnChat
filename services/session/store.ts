@@ -168,7 +168,7 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
     try {
       if (all && Object.keys(all).length) storage.setItem(LS_CHAT_SESSION, JSON.stringify(all));
       else storage.removeItem(LS_CHAT_SESSION);
-    } catch (e) {}
+    } catch (e) { swallow("session.store", e); }
   }
 
   function readJsonRecord(key: string): Record<string, unknown> {
@@ -206,7 +206,7 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
       }
       if (any) storage.setItem(LS_CHAT_COLD_PENDING, JSON.stringify(out));
       else storage.removeItem(LS_CHAT_COLD_PENDING);
-    } catch (e) {}
+    } catch (e) { swallow("session.store", e); }
   }
 
   function readMigrated(): Record<string, unknown> {
@@ -217,7 +217,7 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
     try {
       if (Object.keys(marker).length) storage.setItem(LS_SESSION_EVENTS_MIGRATED, JSON.stringify(marker));
       else storage.removeItem(LS_SESSION_EVENTS_MIGRATED);
-    } catch (e) {}
+    } catch (e) { swallow("session.store", e); }
   }
 
   function copyMsg(m: unknown): Msg {
@@ -436,8 +436,8 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
   }
 
   function clearAllLocal(): void {
-    try { storage.removeItem(LS_CHAT_SESSION); } catch (e) {}
-    try { storage.removeItem(LS_CHAT_COLD_PENDING); } catch (e) {}
+    try { storage.removeItem(LS_CHAT_SESSION); } catch (e) { swallow("session.store", e); }
+    try { storage.removeItem(LS_CHAT_COLD_PENDING); } catch (e) { swallow("session.store", e); }
     for (const key of Object.keys(mirror)) delete mirror[key];
     for (const key of Object.keys(pending)) delete pending[key];
     for (const key of Object.keys(archived)) delete archived[key];
@@ -451,7 +451,7 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
       const m: Record<string, unknown> = (typeof raw === "object" && raw !== null) ? toRecord(raw) : {};
       m[slotKey] = { updatedAt: Date.now(), deviceId: getDeviceId() };
       storage.setItem(LS_CHAT_SLOT_META, JSON.stringify(m));
-    } catch (e) {}
+    } catch (e) { swallow("session.store", e); }
   }
   function writeChatTombstone(slotKey: string): void {
     if (!slotKey) return;
@@ -460,7 +460,7 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
       const t: Record<string, unknown> = (typeof raw === "object" && raw !== null) ? toRecord(raw) : {};
       t[slotKey] = { deletedAt: Date.now(), deviceId: getDeviceId() };
       storage.setItem(LS_CHAT_TOMB, JSON.stringify(t));
-    } catch (e) {}
+    } catch (e) { swallow("session.store", e); }
   }
 
   // One-shot purge of the pre-2026-09 slot format, whose keys were "<cardId>#<convId>" or a bare
@@ -492,10 +492,10 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
         const sm2: Record<string, unknown> = {};
         for (const k of Object.keys(sm)) if (isConvId(k)) sm2[k] = sm[k];
         storage.setItem(LS_CHAT_SLOT_META, JSON.stringify(sm2));
-      } catch (e) {}
+      } catch (e) { swallow("session.store", e); }
       storage.setItem("cfw_conv_purged_v2", "1");
       console.log("[conv] 已清理旧格式对话槽位:", n, "个");
-    } catch (e) {}
+    } catch (e) { swallow("session.store", e); }
   }
 
   function persistSessionForConv(convId: string, arr: MsgArr): void {
@@ -508,7 +508,7 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
     // Stable ids are assigned once and shared by the in-memory slot and the stored copy, so the
     // next diff can only report additions.
     let full = arr;
-    try { if (ensureMessageIds) full = ensureMessageIds(arr, convId, getDeviceId()); } catch (e) {}
+    try { if (ensureMessageIds) full = ensureMessageIds(arr, convId, getDeviceId()); } catch (e) { swallow("session.store", e); }
     // First write of a conversation that has no slot stamp yet: an empty baseline counts as [],
     // otherwise the first user message is never reported as an append. A conversation with no
     // in-memory baseline stays null, so a whole history is not re-sent as one giant append.
@@ -518,10 +518,10 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
       const cur = sm[convId];
       const hasMeta = !!(cur && typeof cur === "object" && "updatedAt" in cur && cur.updatedAt);
       if (prev === null && !hasMeta) prevForDiff = full.length <= 1 ? [] : null;
-    } catch (e) {}
+    } catch (e) { swallow("session.store", e); }
     // The in-memory slot is updated unconditionally, even with history off: that is what lets a
     // background turn resume when the user switches back.
-    try { memSlots[convId] = full.map(function (m) { return Object.assign({}, m); }); } catch (e) {}
+    try { memSlots[convId] = full.map(function (m) { return Object.assign({}, m); }); } catch (e) { swallow("session.store", e); }
     if (!getHistoryEnabled()) return;
     mirror[convId] = copyArr(full);
     const coldCut = Math.max(0, full.length - HOT_KEEP);
@@ -555,7 +555,7 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
       bumpSlotMeta(convId); // last-modified stamp for slot-level merge
       touchConv(convId, {}); // keeps list ordering by real activity, background turns included
       // Hand this write's diff to the live channel (append or full replace).
-      try { if (recordLocal) recordLocal(convId, prevForDiff, full); } catch (e) {}
+      try { if (recordLocal) recordLocal(convId, prevForDiff, full); } catch (e) { swallow("session.store", e); }
       queueCold(convId, coldExtra);
       kickArchive(convId);
     } catch (e) {
@@ -610,7 +610,7 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
 
   function reset(): void {
     clearAllLocal();
-    try { storage.removeItem(LS_CHAT_SLOT_META); } catch (e) {}
+    try { storage.removeItem(LS_CHAT_SLOT_META); } catch (e) { swallow("session.store", e); }
   }
 
   /** Archive a batch for one conversation and fold the confirmed ids into the skip set. */
@@ -713,7 +713,7 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
     try {
       const meta = getConvMeta();
       for (const key of Object.keys(meta)) keys.add(key);
-    } catch (e) {}
+    } catch (e) { swallow("session.store", e); }
     for (const convId of keys) {
       if (!convId || convId === "__none__") continue;
       let coldMsgs: MsgArr;
@@ -735,7 +735,7 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
       const merged = mergeColdHot(coldMsgs.concat(pending[convId] || []), base);
       mirror[convId] = merged;
       if (onHydrated && merged.length > base.length) {
-        try { onHydrated(convId, copyArr(merged)); } catch (e) {}
+        try { onHydrated(convId, copyArr(merged)); } catch (e) { swallow("session.store", e); }
       }
     }
   }

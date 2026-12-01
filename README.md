@@ -65,7 +65,7 @@ Deployed to Cloudflare Workers, the site runs in your account, keeps data in you
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MaxChen12114/OwnChat)
 
-The button clones the repo into your GitHub, creates KV and D1, and asks for the secrets. The deploy script applies the database migrations, so the first visit already uses the unified schema.
+The button clones the repo into your GitHub, creates KV and D1, and asks for the secrets. The deploy script applies the database migrations, so the first visit already uses the unified schema. Generated page scripts are not committed: the build step installs its bundler with `npm ci --prefix tooling/build` and rebuilds every product from source.
 
 <details>
 <summary>Deploy from the terminal</summary>
@@ -88,7 +88,7 @@ wrangler d1 migrations apply TAVERN_EVENTS --remote
 wrangler secret put DEEPSEEK_API_KEY     # or NVIDIA_API_KEY — only what you use
 wrangler secret put CHAT_PASSWORD        # without it the site is guest mode
 
-# deploy; the build step regenerates prompt registries and runs a syntax gate
+# deploy; the build installs esbuild (npm ci --prefix tooling/build), rebuilds pages and runs a syntax gate
 wrangler deploy
 ```
 

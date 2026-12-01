@@ -192,7 +192,7 @@ export function createToolModeRuntime(input?: ToolModeInput | null): ToolModeRun
         config: { mode: "directory", resident: resident },
       });
       if (typeof i.onDirectoryText === "function" && typeof compiled.directoryText === "string") {
-        try { i.onDirectoryText(compiled.directoryText); } catch (e) {}
+        try { i.onDirectoryText(compiled.directoryText); } catch (e) { swallow("policy.tool-mode", e); }
       }
       return Array.from(compiled.tools);
     },

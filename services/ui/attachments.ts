@@ -13,6 +13,13 @@
  * the lightbox gestures and the frozen attach facade; everything here is pure and vm-testable.
  * @module services/ui/attachments
  */
+import type { AttachDeps, AttachLate } from "./attachments/deps";
+import { resolveAttachDeps } from "./attachments/deps";
+import type { AttachFacade } from "./attachments/facade";
+import { createAttachFacade } from "./attachments/facade";
+import { createAttachStorage } from "./attachments/storage";
+import { createAttachRender } from "./attachments/render";
+import { createAttachLightbox } from "./attachments/lightbox";
 
 /** Single-document character cap for request assembly (the only source of truth). */
 export const ATT_MAX_CHARS = 100000;
@@ -469,4 +476,45 @@ export function createAttachmentsCore(host: AttachCoreHost): AttachCore {
     attFileTokens,
     expandAttachmentMessages
   };
+}
+
+/* ── Browser assembly ─────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Mount the browser half: the storage adapter, the renderers, the lightbox and the frozen facade.
+ *
+ * The two cycles between the pieces are closed here: the core's pending hook needs the strip
+ * renderer (built after the ports it feeds), and the renderer's card click needs the lightbox
+ * opener (created after the renderer so it can borrow its stylesheet installer). Both are filled
+ * before any user action can reach them.
+ * @param deps - platform and service ports resolved by the adapter.
+ * @returns The facade the adapter assigns to `window.attachSvc`.
+ */
+function initAttachments(deps: AttachDeps): { facade: AttachFacade } {
+  const late: AttachLate = {};
+  let core: AttachCore | null = null;
+  const storage = createAttachStorage(deps, function () {
+    return core ? core.list() : [];
+  });
+  const render = createAttachRender(deps, function () {
+    return core;
+  }, storage, late);
+  const lightbox = createAttachLightbox(deps, render.ensureCss);
+  late.openLightbox = lightbox.openLightbox;
+  core = createAttachmentsCore({
+    putBlob: storage.put,
+    getBlob: storage.get,
+    getText: storage.getText,
+    onPendingChange: function () {
+      render.renderPendingBar();
+    },
+  });
+  // One orphan sweep 4s after boot (blobs left behind by deleted messages). It waits for the
+  // backend probe so a migration in flight is never half-swept.
+  const idb = deps.idb();
+  if (idb && idb.hasDatabases()) deps.win.later(function () { storage.sweepOrphans(); }, 4000);
+  const escape = deps.services.escape;
+  if (!escape) throw new Error("attachments need window.escapeSvc");
+  const facade = createAttachFacade({ core: core, render: render, lightbox: lightbox, storage: storage, esc: escape.esc });
+  return { facade: facade };
 }

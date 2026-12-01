@@ -1,7 +1,7 @@
 {
   "$meta": {
     "version": 1,
-    "updated": "2026-11-26",
+    "updated": "2026-11-27",
     "note": "zh 是源语言：新增 key 先写这里。占位符与复数规则见 docs/i18n/rules.md，术语见 docs/i18n/terminology.md。"
   },
   "common": {

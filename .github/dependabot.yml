@@ -5,7 +5,7 @@ version: 2
 # "kind/dependency" + "area/infra"（需先在仓库里建好这两个标签）。
 updates:
   - package-ecosystem: "npm"
-    directory: "/tooling/typecheck"
+    directory: "/tooling/build"
     schedule:
       interval: "cron"
       cronjob: "0 4 * * *"

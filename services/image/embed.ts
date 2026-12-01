@@ -15,8 +15,22 @@
  *
  * Numbers are clamped here rather than trusted from the inputs: they are number fields a user can
  * type into, and `parseInt("")` is NaN, not 1.
+ *
+ * The modal itself (shell, both forms, the output list, the two runs) lives in the `embed/`
+ * directory behind one resolved dependency object; this file keeps the decisions and assembles them
+ * into one product. `tooling/l0/emit.mjs` stitches the host and its modules into the same IIFE the
+ * old 496-line script produced, so the frozen `window.imageStudioSvc` surface stays identical.
  * @module services/image/embed
  */
+import type { EmbedDeps } from "./embed/deps";
+import { createStudioState } from "./embed/state";
+import { createStudioMedia } from "./embed/media";
+import { createStudioOutput } from "./embed/output";
+import { createStudioChoices } from "./embed/choices";
+import { createStudioRuns } from "./embed/runs";
+import type { GenerateOptions } from "./embed/runs";
+import { createStudioForms } from "./embed/forms";
+import { createStudioShell } from "./embed/shell";
 
 export interface Resolution {
   key: string;
@@ -298,4 +312,60 @@ export function editFailure(aborted: boolean): EditFailure {
 /** The edit result had no `file_url`: success from the provider, nothing to show. */
 export function editNoFile(): EditFailure {
   return { status: "改图 无 file_url", badge: "err", title: "成功但无 file_url" };
+}
+
+/* ── Product assembly ────────────────────────────────────────────────────────────────────── */
+
+/** The workshop's public surface; the adapter publishes exactly these five names. */
+export interface ImageStudioProduct {
+  /** Open the modal, optionally switching mode first (`"z"` | `"edit"`). */
+  open(mode?: string): void;
+  close(): void;
+  /** Switch tab; anything but `"z"` / `"edit"` is ignored. */
+  switchMode(mode: string | null): void;
+  /** Programmatic generation for the portrait flow: follows the current channel, returns [{ url }]. */
+  generate(opts?: GenerateOptions): Promise<{ url: string }[]>;
+  /** Ask the running edit poll to stop; the failure is then reported as a cancel, not an error. */
+  abort(): void;
+  /** Boot half: enable the left rail's image button once the document is parsed. */
+  mount(): void;
+}
+
+/**
+ * Build the workshop from resolved dependencies.
+ *
+ * The order is the dependency order the old single closure had: media → output → selects → runs →
+ * forms → shell. Each factory receives only what it uses, which is the whole point of the split: a
+ * new field cannot reach the channel registry or the badge without going through an argument.
+ * @param deps - the dependency object resolved by tooling/l0/wiring/image-embed.js.
+ * @returns The product the adapter publishes.
+ */
+function createImageStudio(deps: EmbedDeps): ImageStudioProduct {
+  const state = createStudioState();
+  const media = createStudioMedia(deps);
+  const output = createStudioOutput(deps);
+  const choices = createStudioChoices(deps);
+  const runs = createStudioRuns(deps, state, { media: media, output: output, choices: choices });
+  const forms = createStudioForms(deps, state, { runs: runs, output: output, choices: choices });
+  const shell = createStudioShell(deps, state, { output: output, renderBody: forms.renderBody });
+  return {
+    open: shell.open,
+    close: shell.close,
+    switchMode: shell.switchMode,
+    generate: runs.generate,
+    abort: runs.abort,
+    mount: shell.bindSidebarEntry,
+  };
+}
+
+/**
+ * Build and start the workshop. The adapter calls this once at boot; the rail button is enabled when
+ * the document is ready, exactly like the old script's `init` hook.
+ * @param deps - the dependency object resolved by tooling/l0/wiring/image-embed.js.
+ * @returns The product's public surface.
+ */
+function initImageStudio(deps: EmbedDeps): ImageStudioProduct {
+  const product = createImageStudio(deps);
+  deps.dom.whenReady(product.mount);
+  return product;
 }

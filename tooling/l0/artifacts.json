@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "note": "public/ 下「不是 emit.mjs 从 TS 发射、也不是 bundle.mjs 打的」.js 的显式边界清单。L3 的判据只有一句话：public/ 里出现的每一份 .js 都必须能说清是谁生产的。真源合起来构成合法集合 —— emit.mjs 的 WIRINGS/CORE_WIRINGS/LIB_WIRINGS/PLAIN_SOURCES（TS 发射，其中 PLAIN_SOURCES 就是固定 URL 的 Worker / 注册槽位 / 外部页胶水）、bundles.json（bundle 产物与入口源）、本文件的 boundaries（确实不能进构建链的边界）。门禁 tooling/scripts/check-public-artifacts.mjs 会遍历 public/**/*.js，凡不在集合里的当场判红。加一条边界 = 在这里写 category + reason，先说清为什么不进 bundle；能作为 TS 源发射的（例如 2026-11-30 收口的 service-worker.js / sw-register.js / stage-call-client.js）优先走 emit.mjs 的 PLAIN_SOURCES，不要在这里留第二份手写文件。",
+  "categories": {
+    "worker": "必须按固定 URL 独立存在的 Worker 脚本（注册路径即 scope，打包会改掉 URL 契约）。",
+    "worker-register": "boot 清单里的极小注册片段；它是 core/slot-registry.ts 里登记的「已外置槽位」，锚点就是这段代码本身。",
+    "external-contract": "仓外/跨源页面直接 <script src> 引用的协议胶水；改路径等于改第三方页契约。",
+    "data": "纯数据字典（无逻辑），由引擎按 URL 懒加载；不是 UI 源码，也不该被 esbuild 改写。",
+    "vendored": "上游子树（AGPL 沙盘）保持源码形态：页面侧模块是它与宿主的接缝，import.meta.url 是运行期取规则包的基准，且该子树被导出脚本整体排除在公开树之外——打成产物会把 AGPL 代码搬进公开树。",
+    "generated": "由另一个自带 --check 的生成器产出的数据注入脚本（不是 bundle 语义：产物形状是「把数据赋进 hostApi」而不是功能层）。",
+    "third-party": "第三方发行包（transformers.js + onnxruntime wasm），由 tooling/scripts/fetch-model.mjs 下载、public/models/ 整体 gitignore，从不手改。可缺省：未拉取模型时文件不存在是合法状态。"
+  },
+  "boundaries": [
+    {
+      "path": "public/shared/core/i18n-dict.js",
+      "category": "data",
+      "type": "classic",
+      "producedBy": null,
+      "reason": "legacy 双语字典本体（约 2200 条键），由 /shared/lib/i18n.js 按 URL 懒加载、只在英文界面启用。它是数据不是逻辑：打包会把一份随时增补的数据资产绑进构建产物，字典扩充就得重打包。"
+    },
+    {
+      "path": "public/bundles/agent/manifest/tools.js",
+      "category": "generated",
+      "type": "classic",
+      "producedBy": "tooling/l0/tools-manifest.mjs",
+      "reason": "全量工具清单的运行时注入脚本：由 tools-manifest.mjs 从运行时捕获（tools.capture.json）生成，形状是 hostApi.tools.manifest = {...} 的数据赋值，不是功能层。它有自己的 --check（verify.yml 的「Tool manifest matches the runtime capture」），再走 bundle.mjs 会变成第二套产物链。"
+    },
+    {
+      "path": "public/models/tf/transformers.min.js",
+      "category": "third-party",
+      "type": "module",
+      "producedBy": "tooling/scripts/fetch-model.mjs",
+      "optional": true,
+      "reason": "第三方 ESM 发行包（transformers.js + onnxruntime），由 fetch-model.mjs 下载到 gitignore 的 public/models/。未拉取模型时不存在是合法状态，所以 optional:true；存在时也只登记不加工。"
+    }
+  ],
+  "runtimeRoutes": [
+    {
+      "path": "/config.js",
+      "reason": "不是仓内文件：由 src/worker.js 在请求期生成（模型名单随环境变化），页面与本门禁都只能看到 URL。tooling/l0/scripts.json 的 boot 行第一条就带着它，Service Worker 的 isBypassed() 也是按这个路径放过。"
+    }
+  ]
+}

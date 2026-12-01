@@ -11,11 +11,13 @@
  * model to call broken tools.
  *
  * Addresses are storage-overridable (`cfw_source_url_v1`, `cfw_artifact_url_v1`) so moving the service
- * needs no code change, and the "service down" message names the exact command to start it.
+ * needs no code change; the defaults and the "service down" message come from the endpoint table.
  *
  * Lock: `test/source-tools.test.mjs` (written with the migration).
  * @module services/agent/source-tools
  */
+
+import type { EndpointsApi } from "../platform/endpoints";
 
 export interface SourceResponse {
   ok: boolean;
@@ -28,6 +30,8 @@ export interface SourceEnv {
   /** Hostname of the page, used for the loopback default when the switch is unset. */
   hostname(): string;
   fetch(url: string, init?: unknown): Promise<SourceResponse>;
+  /** `endpointsSvc`, resolved at call time so the wiring stays the only platform reader. */
+  endpoints(): EndpointsApi;
 }
 
 export interface SourceToolsApi {
@@ -102,11 +106,11 @@ export function createSourceTools(env: SourceEnv): SourceToolsApi {
   }
 
   function base(): string {
-    return ls(SOURCE_URL_KEY).replace(/\/+$/, "") || "http://127.0.0.1:8797";
+    return env.endpoints().resolve("source", ls(SOURCE_URL_KEY));
   }
 
   function artBase(): string {
-    return ls(SOURCE_ART_KEY).replace(/\/+$/, "") || "http://127.0.0.1:8796/artifacts";
+    return env.endpoints().resolve("artifacts", ls(SOURCE_ART_KEY));
   }
 
   function down(extra?: unknown): string {

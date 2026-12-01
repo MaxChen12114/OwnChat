@@ -27,6 +27,7 @@
  * multi-round tool loop with a live fetch) and by the vm lock with a fake host and fake kernel.
  * @module services/agent-host/turn
  */
+import type { ChatMessage } from "../chat/context";
 
 /** One session message. UI and protocol fields coexist, hence the index signature. */
 export interface TurnMessage {
@@ -115,7 +116,7 @@ export interface AgentTurnPorts {
   events(): EventsLike | null;
   console(): ConsoleLike | null;
   charMemory(): CharMemoryLike | null;
-  /** L1/L2 memory facade used by the end-of-turn auto writer (window.__memCore). */
+  /** L1/L2 memory facade used by the end-of-turn auto writer (the memCore contract). */
   memory(): MemoryBridgeLike | null;
   feedback(): FeedbackLike | null;
   /** B2 C-3: the tool-mode runtime module (window.toolModeSvc), or null when the policy domain is absent. */
@@ -223,7 +224,7 @@ export interface AgentTurnHost {
 }
 
 export interface AgentTurnCreateArgs {
-  session: TurnMessage[];
+  session: ChatMessage[];
   controller: AbortController;
   turn: AgentTurn;
   host: AgentTurnHost;
@@ -387,7 +388,7 @@ export function createAgentTurn(ports: AgentTurnPorts, args: AgentTurnCreateArgs
       const kernel = ports.kernel();
       const _acRunning = !!(kernel && typeof kernel.isRunning === "function" && kernel.isRunning());
       if (_ac && typeof _ac.clear === "function" && !_acRunning) _ac.clear();
-    } catch (_) {}
+    } catch (e) { swallow("agent.turn", e); }
 
     // Events are recorded for background conversations and drawn only for the current one.
     const eventsMod = ports.events();
@@ -426,7 +427,7 @@ export function createAgentTurn(ports: AgentTurnPorts, args: AgentTurnCreateArgs
         });
         _mapped.forEach(function (m) { session.push(m); });
         if (_mapped.length) host.persist();
-      } catch (_wb) {}
+      } catch (e) { swallow("agent.turn", e); }
     };
 
     // Character memory: register its tools, then inject this turn's hits through the host.
@@ -468,7 +469,7 @@ export function createAgentTurn(ports: AgentTurnPorts, args: AgentTurnCreateArgs
         }
         _kbInj = await mem.buildInjection(host.getCharacterCard(), _lastUser);
       }
-    } catch (e) {}
+    } catch (e) { swallow("agent.turn", e); }
     // Compaction continuity: the summary is a system-prompt block (not Layer 2), so the agent
     // keeps the plot/decisions removed from `session` without changing its RP posture.
     const _prior = String(host.getPriorSummary() || "").trim();
@@ -493,7 +494,7 @@ export function createAgentTurn(ports: AgentTurnPorts, args: AgentTurnCreateArgs
           manifest: tc.toolManifest,
           registry: registry,
           onDirectoryText: function (text: string) {
-            try { host.setInjections(_kbInj, _envWithSummary + (text ? "\n\n" + text : "")); } catch (_dt) {}
+            try { host.setInjections(_kbInj, _envWithSummary + (text ? "\n\n" + text : "")); } catch (e) { swallow("agent.turn", e); }
           },
         });
         if (rt && typeof rt.registerToolSearch === "function" && typeof rt.resolveSchemas === "function") {
@@ -558,7 +559,7 @@ export function createAgentTurn(ports: AgentTurnPorts, args: AgentTurnCreateArgs
       // Abort: finish the step block, write back the dangling tool_calls the kernel prepared, then
       // rethrow untouched — the app's catch only freezes the partial text, nothing else lands.
       if (e && e.name === "AbortError") {
-        try { const _S = host.getSteps(); if (_S) _S.finish("aborted"); } catch (_fz) {}
+        try { const _S = host.getSteps(); if (_S) _S.finish("aborted"); } catch (e) { swallow("agent.turn", e); }
         if (e._agentMessages) _writeBackRounds(e._agentMessages);
         state.status = "aborted";
         state.reason = String((e && e.message) || "");
@@ -574,7 +575,7 @@ export function createAgentTurn(ports: AgentTurnPorts, args: AgentTurnCreateArgs
     const stopReason = result && typeof result.stopReason === "string" ? result.stopReason : "stop";
     state.status = stopReason === "stop" ? "done" : stopReason;
     // End of turn: the step block collapses into a one-line summary, the reply follows below.
-    try { const _S = host.getSteps(); if (_S) _S.finish("done"); } catch (_fz) {}
+    try { const _S = host.getSteps(); if (_S) _S.finish("done"); } catch (e) { swallow("agent.turn", e); }
 
     // Write the tool rounds back into the session. Dropping them made the model restart from
     // scratch every round, which is what made the agent look like it was playing house. Appended
@@ -592,7 +593,7 @@ export function createAgentTurn(ports: AgentTurnPorts, args: AgentTurnCreateArgs
         memory.autoWriteTurn(finalText, host.getCharacterCard(), turn.convId);
       }
     } catch (e) {
-      try { console.warn("[memory] 自动写入失败（回合不受影响）:", e); } catch (_) {}
+      try { console.warn("[memory] 自动写入失败（回合不受影响）:", e); } catch (e) { swallow("agent.turn", e); }
     }
 
     return { finalText: finalText, messages: arrOf(result && result.messages), usage: usage.summary(), status: state.status };

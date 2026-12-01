@@ -6,8 +6,16 @@
  * The per-device fold is accumulated beside the all-device fold rather than derived from it. A day
  * is bucketed by device so two machines merge instead of overwriting, and "this machine" is the only
  * figure the user can act on, so both come out of the same pass instead of re-summing each day.
+ *
+ * This file keeps the rules and the fragments; the slot mount, the render pass, the three buttons
+ * and every facade/storage read live in `./cost-log/` behind one {@link CostLogDeps} object, and
+ * {@link initCostLog} is the assembly the adapter starts.
  * @module services/ui/cost-log
  */
+
+import type { CostLogDeps } from "./cost-log/deps";
+import { createCostLogCard } from "./cost-log/card";
+import { startCostLog } from "./cost-log/product";
 
 /** One day's totals. Every field is a plain number, zero when the bucket carries nothing. */
 export interface CostDaySum {
@@ -273,14 +281,27 @@ export function costDailyListHtml(aggregate: CostLogAggregate): string {
 }
 
 /**
- * The card shell that is inserted into the settings slot.
- * @returns HTML for the card body, including the summary and list containers and the three buttons.
- *   The copy is user-visible text and is not translated by comment-cleanup passes.
+ * The card's title fragment (icon + label). 2026-11-28: the single costCardHtml() string was split
+ * into title/desc/extra so the wiring can feed cardShell.createCardShell — assembled output is
+ * byte-identical to the old one-string card (h4/p/extra in the same order). The copy is
+ * user-visible text and is not translated by comment-cleanup passes.
+ * @returns The `<h4>` inner HTML.
  */
-export function costCardHtml(): string {
+export function costCardTitle(): string {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M7 15h3"/></svg>用量与费用日志';
+}
+
+/** @returns The `<p>` inner HTML under the title. */
+export function costCardDesc(): string {
+  return '快速档按 token 实时计费（默认走 DeepSeek 官方，渠道见「设置→模型 API」）；免费档也记录每次 API 调用的 token 用量（费用为 0）。记录在本地（LS <code>cfw_cost_log_v1</code>），开启云同步后按设备分桶跨设备合并。';
+}
+
+/**
+ * @returns The body markup between the description and the card end: the summary and list
+ *   containers and the three buttons.
+ */
+export function costCardExtra(): string {
   return (
-    '<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M7 15h3"/></svg>用量与费用日志</h4>' +
-    '<p>快速档按 token 实时计费（默认走 DeepSeek 官方，渠道见「设置→模型 API」）；免费档也记录每次 API 调用的 token 用量（费用为 0）。记录在本地（LS <code>cfw_cost_log_v1</code>），开启云同步后按设备分桶跨设备合并。</p>' +
     '<div id="costSummary" class="cost-summary"></div>' +
     '<div id="costDailyList" class="cost-daily"></div>' +
     '<div class="rowline" style="margin-top:10px;"><div></div><div class="btns">' +
@@ -298,4 +319,18 @@ export function costCardHtml(): string {
  */
 export function costLogJson(log: unknown): string {
   return JSON.stringify(log, null, 2);
+}
+
+/**
+ * Mount the cost-log product: the card plus its three buttons, all on the load handler.
+ *
+ * Nothing runs at parse time — the settings drawer may not have built its slots yet, which is the
+ * same reason the old wiring deferred its mount.
+ *
+ * @param deps - the page ports resolved by the adapter (`resolveCostLogDeps`).
+ */
+function initCostLog(deps: CostLogDeps) {
+  const card = createCostLogCard(deps);
+  startCostLog(deps, card);
+  return { card };
 }

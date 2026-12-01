@@ -15,11 +15,16 @@
  * sides with a preview so a human can pick. The preview is the last non-empty message, cut to 60 chars,
  * because the first message is almost always the same greeting on both sides and tells you nothing.
  *
- * The decisions live here; `FileReader`, the DOM and the event wiring stay in the wiring.
+ * The decisions live here; `FileReader`, the DOM and the event wiring live in the `chat-extras/`
+ * directory behind one resolved platform object, and `tooling/l0/emit.mjs` stitches the host and its
+ * modules into the same IIFE the old 249-line script produced.
  *
- * Lock: `test/chat-extras.test.mjs` (written with the migration).
+ * Lock: `test/chat-extras.test.mjs` (written with the migration), plus
+ * `test/chat-extras-deps-gate.test.mjs` for the dependency seam.
  * @module services/ui/chat-extras
  */
+import { resolveChatExtrasDeps } from "./chat-extras/deps";
+import { createChatExtrasProduct } from "./chat-extras/product";
 
 export interface AttachResult {
   name: string;
@@ -150,4 +155,17 @@ export function createChatExtras(): ChatExtrasApi {
     convMetaOf: convMetaOf,
     slotLabel: slotLabel,
   };
+}
+
+/**
+ * Assemble the two extras over the browser globals (services/ui/chat-extras/*.ts).
+ *
+ * The decisions above are DOM-free; the paperclip (file/image readers, the quota notices) and the
+ * sync-conflict modal are typed factories one directory down, and deps.ts is the one file that reads
+ * `attachSvc`, `feedbackSvc`, `syncSvc`, the conversation registry string, the readers and the
+ * document. The adapter (tooling/l0/wiring/chat-extras.js) calls this once at boot; the product is
+ * private (no frozen facade — every entry point is internal).
+ */
+function initChatExtras(): void {
+  createChatExtrasProduct(resolveChatExtrasDeps());
 }

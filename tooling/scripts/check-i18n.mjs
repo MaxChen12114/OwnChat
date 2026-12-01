@@ -52,6 +52,15 @@ import { auditCatalogs } from "./i18n-catalog-audit.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const PUB = path.join(ROOT, "public");
+/**
+ * 2026-11-30：工具页的页面逻辑从 public/tools/<id>/*.js 迁到 tooling/bundles/<id>/（bundle 源）
+ * 之后，它们的中文串不再出现在 public/ 下。审计口径是「界面文案在哪儿就要在哪儿被看见」，所以扫描
+ * 根里补上 tooling/bundles —— 不补的话这 4 个页面的文案会整体从审计里消失，--strict 的「原本覆盖
+ * 的字符串失去覆盖」会误报成 200+ 条回退，而真正的回退反而被噪音埋掉。
+ * 分类不变：.i18n-ignore.json 把 tooling/bundles/ 也算 outOfScope（与 public/tools/ 同一条理由：
+ * 独立文档，不在主站 DOM 替换链路里）。
+ */
+const EXTRA_SCAN_ROOTS = [path.join(ROOT, "tooling", "bundles")];
 const ENGINE_PATH = path.join(PUB, "shared", "lib", "i18n.js");
 const BASELINE_PATH = path.join(ROOT, "tooling", "scripts", ".i18n-baseline.json");
 const CONFIG_PATH = path.join(ROOT, "tooling", "scripts", ".i18n-ignore.json");
@@ -62,7 +71,10 @@ const SKIP_DIRS = new Set(["node_modules", ".git"]);
 // strings that are neither translatable by this engine nor actionable. Exclude by absolute path so a
 // same-named dir elsewhere is not skipped.
 const SKIP_PATHS = new Set([path.join(PUB, "bundles")]);
-const EXT = new Set([".js", ".html"]);
+// 2026-11-30 第三轮收口：bundle 源可以是 TS（mobile-shell 的 mobile-entry.ts 已迁），
+// 扫描的是文本里的字符串字面量而不是 AST，所以 .ts 与 .js 同一口径。只扫 EXTRA_SCAN_ROOTS 下的
+// .ts（public/ 没有 TS 源），服务层 TS 不会被拖进覆盖率分母。
+const EXT = new Set([".js", ".html", ".ts"]);
 
 // ── classification config ───────────────────────────────────────────────────────────────────────
 
@@ -205,7 +217,8 @@ function extract(src, isHtml) {
 // ── scan ─────────────────────────────────────────────────────────────────────────────────────────
 
 const counts = new Map(); // string -> { n, files:Set, classes:Map }
-for (const f of listFiles(PUB)) {
+const scanRoots = [PUB].concat(EXTRA_SCAN_ROOTS);
+for (const root of scanRoots) for (const f of listFiles(root)) {
   const rel = path.relative(ROOT, f).split(path.sep).join("/");
   if (CONFIG.scanExclude.has(rel)) continue;
   const raw = fs.readFileSync(f, "utf8");

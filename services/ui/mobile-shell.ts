@@ -10,9 +10,14 @@
  * read as a scroll.
  *
  * The wiring owns the scroll listener, the rAF throttle, `matchMedia` and the real node moves; it
- * calls in here for every decision.
+ * calls in here for every decision. Those bodies now live in `./mobile-shell/` behind one
+ * {@link MobileShellDeps} object, and {@link initMobileShell} is the assembly the adapter provides.
  * @module services/ui/mobile-shell
  */
+
+import type { MobileShellDeps, MsEl } from "./mobile-shell/deps";
+import { setupTopbarOverflow } from "./mobile-shell/overflow";
+import { setupScrollHide } from "./mobile-shell/scroll";
 
 /** Movement (px) below which a scroll event is treated as jitter and ignored. */
 export const MS_SCROLL_THRESHOLD = 8;
@@ -79,4 +84,27 @@ export function msMenuShouldClose(open: boolean, insideMenu: boolean, onButton: 
 /** Which topbar layout applies at the current width. */
 export function msLayout(narrow: boolean): "menu" | "inline" {
   return narrow ? "menu" : "inline";
+}
+
+/**
+ * Mount the mobile shell for one transcript.
+ *
+ * `getHistory` is read once, at `create()` time — the same moment the old wiring read it — because
+ * the scroll container is created by the chat engine before this artifact is mounted and a later
+ * lookup would need a different contract.
+ *
+ * @param host - the transcript port; `getHistory` is the only member.
+ * @param deps - the page ports resolved by the adapter (`resolveMobileShellDeps`).
+ */
+function initMobileShell(host: { getHistory?(): MsEl | null } | null | undefined, deps: MobileShellDeps) {
+  const h = host || {};
+  const historyWrap = typeof h.getHistory === "function" ? h.getHistory() : null;
+  return {
+    setupScrollHide: function (): void {
+      setupScrollHide(deps, historyWrap);
+    },
+    setupTopbarOverflow: function (): void {
+      setupTopbarOverflow(deps);
+    },
+  };
 }

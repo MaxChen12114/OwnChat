@@ -10,9 +10,12 @@
  * An unconfigured endpoint is not a registration failure: the tools register anyway and each call
  * returns the setup hint, so the model can tell the user what to start instead of surfacing a raw
  * network error. Tool descriptions and returned text stay Chinese — they are agent-facing copy, not
- * comments. See test/local-exec-tools.test.mjs.
+ * comments. The example URLs come from the endpoint table at call time.
+ * See test/local-exec-tools.test.mjs.
  * @module services/local/local-exec-tools
  */
+
+import type { EndpointsApi } from "../platform/endpoints";
 
 const LEX_LS_URL = "cfw_local_exec_url";
 const LEX_LS_TOKEN = "cfw_local_exec_token";
@@ -48,6 +51,8 @@ export interface LexPorts {
   fetchImpl(url: string, init: LexInit): Promise<LexResponse>;
   /** True when the desktop bridge is present; the invoke-based module owns the names then. */
   desktop(): boolean;
+  /** `endpointsSvc`, resolved at call time so the wiring stays the only platform reader. */
+  endpoints(): EndpointsApi;
 }
 
 /** One tool descriptor as the agent registry expects it. */
@@ -137,19 +142,20 @@ export function lexReady(cfg: LexConfig): boolean {
 
 /**
  * @param cfg Current config.
+ * @param endpoints The local endpoint table (its local-exec row supplies the example URL and port).
  * @returns The setup guidance shown when a call cannot be made. It names the concrete server
  * command and the two storage keys, and distinguishes "no address yet" from "address set but the
  * service or token is wrong" — the two failures have different fixes.
  */
-export function lexHint(cfg: LexConfig): string {
+export function lexHint(cfg: LexConfig, endpoints: EndpointsApi): string {
   return (
     "本机执行服务未就绪。" +
     (cfg.url
       ? "（已配地址 " + cfg.url + "，可能服务没启动或 token 不对）"
       : "（尚未配置地址与 token）") +
-    "\n启动：node local-exec/local-exec-server.mjs --root <工作区> --port 8801" +
-    "\n配置：localStorage.setItem('cfw_local_exec_url','http://127.0.0.1:8801');" +
-    " localStorage.setItem('cfw_local_exec_token','<工作区>/.local-exec-token 的内容')"
+    "\n启动：node local-exec/local-exec-server.mjs --root <工作区> --port " + endpoints.port("localExec") +
+    "\n配置：localStorage.setItem('" + endpoints.key("localExec") + "','" + endpoints.defaultBase("localExec") + "');" +
+    " localStorage.setItem('" + LEX_LS_TOKEN + "','<工作区>/.local-exec-token 的内容')"
   );
 }
 
@@ -170,7 +176,7 @@ async function lexCall(
   body?: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   const cfg = lexConfig(ports.storage);
-  if (!lexReady(cfg)) throw new Error(lexHint(cfg));
+  if (!lexReady(cfg)) throw new Error(lexHint(cfg, ports.endpoints()));
   const init: LexInit = {
     method,
     headers: { "content-type": "application/json", "x-local-token": cfg.token },
@@ -191,6 +197,7 @@ async function lexCall(
 }
 
 function lexTools(ports: LexPorts): LexTool[] {
+  const localBase = ports.endpoints().defaultBase("localExec");
   return [
     {
       name: "local_list_dir",
@@ -246,8 +253,8 @@ function lexTools(ports: LexPorts): LexTool[] {
         "写本机文件（父目录自动创建，路径必须在工作区内）。\n" +
         "**写完要展示给人看（图/网页/CSV）时**：不要用 /xxx 这种站内相对路径（wrangler 的资产清单是启动时的快照，\n" +
         "新文件会 404，必须重启才可见）。改用本地服务的静态通道：\n" +
-        "  写 <相对工作区的路径> → 用 URL http://127.0.0.1:8801/static/<同一个相对路径> 打开\n" +
-        "  （例：写 OwnChat/public/_art/a.png → stage_open({url:'http://127.0.0.1:8801/static/OwnChat/public/_art/a.png'})）",
+        "  写 <相对工作区的路径> → 用 URL " + localBase + "/static/<同一个相对路径> 打开\n" +
+        "  （例：写 OwnChat/public/_art/a.png → stage_open({url:'" + localBase + "/static/OwnChat/public/_art/a.png'})）",
       parameters: {
         type: "object",
         properties: {
@@ -267,7 +274,7 @@ function lexTools(ports: LexPorts): LexTool[] {
           const shown = String(args.path).replace(/\\/g, "/").replace(/^\/+/, "");
           return (
             "已写入 " + lexRaw(d.path) + "（" + lexRaw(d.bytes) + "B）。展示用 URL：" +
-            "http://127.0.0.1:8801/static/" + shown
+            localBase + "/static/" + shown
           );
         } catch (e) {
           return lexErrText(e);

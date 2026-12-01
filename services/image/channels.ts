@@ -251,7 +251,7 @@ export function createChannels(ports: ChannelsPorts): Channels {
     for (const fn of listeners) {
       try {
         fn(getActive());
-      } catch (e) {}
+      } catch (e) { swallow("image.channels", e); }
     }
   }
 
@@ -260,7 +260,7 @@ export function createChannels(ports: ChannelsPorts): Channels {
     if (!a.some((x) => x.id === id)) return false;
     try {
       ports.storage.setItem(LS_ACTIVE, id);
-    } catch (e) {}
+    } catch (e) { swallow("image.channels", e); }
     emit();
     return true;
   }
@@ -316,7 +316,7 @@ export function createChannels(ports: ChannelsPorts): Channels {
     write(a);
     try {
       if (readActive() === id) ports.storage.setItem(LS_ACTIVE, a[0].id);
-    } catch (e) {}
+    } catch (e) { swallow("image.channels", e); }
     emit();
     return true;
   }

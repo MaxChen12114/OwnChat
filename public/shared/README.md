@@ -12,7 +12,7 @@
 
 | --- | --- | --- | --- |
 | `agent/agent-kernel.js` | `globalThis.AgentKernel = { createToolRegistry, runAgentLoop }` | **`<script type="module">`**（用了 ES `export`，经典脚本会抛 SyntaxError，全局永不挂载） | ✅ 已接线 |
-| `services/tools/agent/tools.ts`（产物 `/services/tools/agent/tools.js`） | `globalThis.OwnChatTools = { buildRegistry, defineTools }` | 经典 `<script>`（由 `tooling/l0/emit.mjs` 发射；四档名单在服务里，schema 在 `tooling/l0/wiring/tools.js`） | ✅ 已接线 |
+| `services/tools/agent/tools.ts`（产物 `/services/tools/agent/tools.js`） | `globalThis.OwnChatTools = { buildRegistry, defineTools }` | 经典 `<script>`（由 `tooling/l0/emit.mjs` 发射；四档名单在宿主，schema 与依赖在同一目录的 `services/tools/agent/tools/*.ts` 工厂，接线只发布 `OwnChatTools`） | ✅ 已接线 |
 | `agent/agent-reach.js` | `globalThis.AgentReach = { defineTools }` | 经典 `<script>` | ✅ 已接线（app.js 无条件追加其 7 个联网工具） |
 | `services/ui/agent-console.ts`（产物 `/services/ui/agent-console.js`） | `globalThis.mountAgentConsole(container, opts)` | 经典 `<script>`（事件→状态计划在服务里，DOM 在 `tooling/l0/wiring/agent-console.js`） | ✅ 已接线（右栏运行面板） |
 | `agent/env-context.js` | `globalThis.__envContext` | 经典 `<script>` | ✅ 已接线（self_diagnostics 工具 + 会话环境快照） |

@@ -21,6 +21,9 @@
  *
  * @module services/scene/multi-agent
  */
+import { resolveSceneDeps } from "./multi-agent/deps";
+import { createSceneProduct } from "./multi-agent/product";
+import type { SceneProduct } from "./multi-agent/product";
 
 /** A role card from this module's point of view: only `id` / `name` / `icon` are ever read. */
 export interface SceneCard {
@@ -373,4 +376,17 @@ export function createScene(ports: ScenePorts): Scene {
 export function clampRounds(raw: unknown, fallback: number): number {
   const n = parseInt(String(raw || fallback), 10) || fallback;
   return Math.max(1, Math.min(1000, n));
+}
+
+/**
+ * Assemble the scene product over the browser globals (services/scene/multi-agent/*.ts).
+ *
+ * This is the host's assembly half: the engine above is DOM-free, and the topbar toggle, the
+ * group-chat console and the peer roster live in the typed factories one directory down. The
+ * adapter (tooling/l0/wiring/scene-multi-agent.js) calls this once and publishes `api` as the
+ * frozen `multiSvc`; `start` registers the same DOMContentLoaded listeners the classic wiring did.
+ * @returns The scene instance and the panel starter.
+ */
+function initScene(): SceneProduct {
+  return createSceneProduct(resolveSceneDeps());
 }

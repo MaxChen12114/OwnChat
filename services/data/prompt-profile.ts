@@ -39,7 +39,7 @@ export interface PromptProfilePorts {
   baseIds(): unknown;
   /** window.APP_CUSTOM_IDS — the custom tier catalogue. */
   customIds(): unknown;
-  /** window.__baseSwitchMode — true on the public channel; snapshotted at creation, as before. */
+  /** The baseSwitchMode flag — true on the public channel; snapshotted at creation, as before. */
   baseSwitchMode(): boolean;
   /** app.js useBuiltin — the built-in/custom prompt switch. */
   isUseBuiltin(): boolean;
@@ -60,7 +60,7 @@ export interface RegistryDescription {
 /** Per-card capability set: base / instruction modules / skills / model overrides for one card. Shape is loose and narrowed on read. */
 export type CharCap = Record<string, unknown>;
 
-/** Public surface, name for name identical to what window.__promptProfile.create() returned. */
+/** Public surface, name for name identical to what hostApi.get("promptProfile").create() returned. */
 export interface PromptProfileApi {
   baseIdsList(): string[];
   customIdsList(): string[];
@@ -102,7 +102,7 @@ const LS_CHAR_CAPS = "cfw_char_caps_v1";
  * Create a tier-assembly instance. BASE_SWITCH_MODE and the personaToggle reference are frozen at
  * creation time and never re-read.
  * @param ports - storage, tier catalogues, host callbacks and the two creation-time snapshots.
- * @returns Name for name the surface window.__promptProfile.create() used to return.
+ * @returns Name for name the surface hostApi.get("promptProfile").create() used to return.
  */
 export function createPromptProfile(ports: PromptProfilePorts): PromptProfileApi {
   const storage = ports.storage;
@@ -124,7 +124,7 @@ export function createPromptProfile(ports: PromptProfilePorts): PromptProfileApi
   function write(key: string, value: string): void {
     try {
       storage.setItem(key, value);
-    } catch (e) {}
+    } catch (e) { swallow("data.prompt-profile", e); }
   }
 
   /** Read as an object map; non-object, array and broken JSON all read as {}. */

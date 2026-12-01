@@ -66,7 +66,7 @@ export interface ConvStore {
   saveConvMeta(m: Record<string, MetaEntry>): void;
   touchConv(convId: string, patch?: Record<string, unknown>): void;
   convCharId(convId: string): unknown;
-  setConvCharId(convId: string, charId: unknown): void;
+  setConvCharId(convId: string, characterId: unknown): void;
   getMainConvId(): string;
   ensureDefaultConv(): string;
   dedupeDefaultConvs(): void;
@@ -124,7 +124,7 @@ export function createConvStore(ports: ConvStorePorts, host?: ConvStoreHost): Co
   function newConvId(): string { return CONV_PREFIX + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6); }
   function isConvId(id: string): boolean { return typeof id === "string" && id.indexOf(CONV_PREFIX) === 0; }
   function loadActiveConvRaw(): string { try { return storage.getItem(LS_CONV_ACTIVE) || ""; } catch { return ""; } }
-  function setActiveConvId(id: string): void { try { if (id) storage.setItem(LS_CONV_ACTIVE, id); else storage.removeItem(LS_CONV_ACTIVE); } catch {} }
+  function setActiveConvId(id: string): void { try { if (id) storage.setItem(LS_CONV_ACTIVE, id); else storage.removeItem(LS_CONV_ACTIVE); } catch (e) { swallow("conv.store", e); } }
 
   function loadConvMeta(): Record<string, MetaEntry> {
     try {
@@ -132,7 +132,7 @@ export function createConvStore(ports: ConvStorePorts, host?: ConvStoreHost): Co
       return (typeof m === "object" && m !== null && !Array.isArray(m)) ? toMeta(m) : {};
     } catch { return {}; }
   }
-  function saveConvMeta(m: Record<string, MetaEntry>): void { try { storage.setItem(LS_CONV_META, JSON.stringify(m)); } catch {} }
+  function saveConvMeta(m: Record<string, MetaEntry>): void { try { storage.setItem(LS_CONV_META, JSON.stringify(m)); } catch (e) { swallow("conv.store", e); } }
 
   function activeCardId(): unknown {
     try {
@@ -154,10 +154,10 @@ export function createConvStore(ports: ConvStorePorts, host?: ConvStoreHost): Co
     const e = m[convId];
     return (e && e.charId) || "";
   }
-  function setConvCharId(convId: string, charId: unknown): void {
+  function setConvCharId(convId: string, characterId: unknown): void {
     if (!isConvId(convId)) return;
     const before = convCharId(convId);
-    const next = charId || "";
+    const next = characterId || "";
     touchConv(convId, { charId: next });
     if (before === next) return; // switching conversations re-records the same value: no event
     recordMeta(convId, { charId: next }, "meta");
@@ -208,7 +208,7 @@ export function createConvStore(ports: ConvStorePorts, host?: ConvStoreHost): Co
         console.log("[conv] 已合并重复的空默认会话:", n, "条");
       }
       storage.setItem("cfw_conv_dedup_v1", "1");
-    } catch {}
+    } catch (e) { swallow("conv.store", e); }
   }
 
   function activeConvId(): string { ensureDefaultConv(); reconcileDuplicateMains(); return loadActiveConvRaw() || ensureDefaultConv(); }
@@ -245,7 +245,7 @@ export function createConvStore(ports: ConvStorePorts, host?: ConvStoreHost): Co
       saveConvMeta(meta);
       saveAllSessions(all);
       console.log("[conv] 已合并重复的空主对话:", dups.length, "条(保留", keep, ")");
-    } catch {}
+    } catch (e) { swallow("conv.store", e); }
   }
 
   function numOf(v: unknown): number { return typeof v === "number" ? v : 0; }
@@ -264,13 +264,13 @@ export function createConvStore(ports: ConvStorePorts, host?: ConvStoreHost): Co
         try {
           const c = getActiveCard() || null;
           if (c && c.name) toast("已按「会话记住的角色」切到 " + c.name + "（不是刚选的；左栏角色面板可换）", 4200);
-        } catch {}
+        } catch (e) { swallow("conv.store", e); }
       } else if (!want && cur) {
         // Switching to a conversation with no character must unset the current one, or the card
         // leaks across conversations.
         setActiveCardId("");
       }
-    } catch {}
+    } catch (e) { swallow("conv.store", e); }
   }
 
   // Sidebar rows: pure assembly and ordering. No UI in this module.

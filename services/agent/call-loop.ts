@@ -110,10 +110,10 @@ export function createCallLoop(env: CallLoopEnv): CallLoopFactory {
         let totalTimer: ReturnType<typeof setTimeout> | null = null;
 
         // A host abort must stay distinguishable from a watchdog abort: only the latter retries.
-        const onHostAbort = function () { try { ctrl.abort(); } catch (e) {} };
+        const onHostAbort = function () { try { ctrl.abort(); } catch (e) { swallow("agent.call-loop", e); } };
         if (signal) {
           if (signal.aborted) onHostAbort();
-          else { try { signal.addEventListener("abort", onHostAbort, { once: true }); } catch (e) {} }
+          else { try { signal.addEventListener("abort", onHostAbort, { once: true }); } catch (e) { swallow("agent.call-loop", e); } }
         }
 
         const idleMs = R.cfg.IDLE_MS + attempt * R.cfg.IDLE_STEP_MS; // each retry widens the window by 30s
@@ -122,7 +122,7 @@ export function createCallLoop(env: CallLoopEnv): CallLoopFactory {
           if (idleTimer) clearTimeout(idleTimer);
           idleTimer = setTimeout(function () {
             idleTimedOut = true;
-            try { ctrl.abort(); } catch (e) {}
+            try { ctrl.abort(); } catch (e) { swallow("agent.call-loop", e); }
           }, ms || R.cfg.IDLE_MS);
         };
         const disarmIdle = function () { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } };
@@ -131,7 +131,7 @@ export function createCallLoop(env: CallLoopEnv): CallLoopFactory {
         armIdle(idleMs);
         totalTimer = setTimeout(function () {
           totalTimedOut = true;
-          try { ctrl.abort(); } catch (e) {}
+          try { ctrl.abort(); } catch (e) { swallow("agent.call-loop", e); }
         }, capMs);
 
         try {
@@ -154,7 +154,7 @@ export function createCallLoop(env: CallLoopEnv): CallLoopFactory {
           }
           const delay = R.delay(attempt);
           onResetLive();
-          try { onRetry(attempt, code); } catch (_nt) {}
+          try { onRetry(attempt, code); } catch (e) { swallow("agent.call-loop", e); }
           // The backoff wait honours stop too (the old version ignored it for up to ten seconds).
           // With a host signal it uses a cancellable timer, so an abort settles immediately and
           // leaves nothing pending; without one (unit tests) it uses the injectable sleep.
@@ -162,11 +162,11 @@ export function createCallLoop(env: CallLoopEnv): CallLoopFactory {
             await new Promise<void>(function (r) {
               const t = setTimeout(done, delay);
               function done() {
-                try { clearTimeout(t); } catch (_e) {}
-                try { signal.removeEventListener("abort", done); } catch (_e) {}
+                try { clearTimeout(t); } catch (e) { swallow("agent.call-loop", e); }
+                try { signal.removeEventListener("abort", done); } catch (e) { swallow("agent.call-loop", e); }
                 r();
               }
-              try { signal.addEventListener("abort", done, { once: true }); } catch (_e) {}
+              try { signal.addEventListener("abort", done, { once: true }); } catch (e) { swallow("agent.call-loop", e); }
             });
             if (signal.aborted) throw e;
           } else {
@@ -175,7 +175,7 @@ export function createCallLoop(env: CallLoopEnv): CallLoopFactory {
         } finally {
           disarmIdle();
           disarmTotal();
-          if (signal) { try { signal.removeEventListener("abort", onHostAbort); } catch (e2) {} }
+          if (signal) { try { signal.removeEventListener("abort", onHostAbort); } catch (e) { swallow("agent.call-loop", e); } }
         }
       }
     }

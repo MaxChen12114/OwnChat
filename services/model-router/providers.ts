@@ -218,7 +218,7 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
     try {
       const o = JSON.parse(ports.storage.getItem(K3) || "null");
       if (o && o.v === 3 && Array.isArray(o.custom)) return o;
-    } catch (e) {}
+    } catch (e) { swallow("model-router.providers", e); }
     return null;
   }
   function migrate(): RegistryState {
@@ -248,7 +248,7 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
         });
         if (p1) { st.custom = [p1]; st.activeId = "custom:" + p1.id; }
       }
-    } catch (e) {}
+    } catch (e) { swallow("model-router.providers", e); }
     st.updatedAt = nowMs();
     return st;
   }
@@ -270,14 +270,14 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
   }
   function write(st: RegistryState): void {
     st.updatedAt = nowMs();
-    try { ports.storage.setItem(K3, JSON.stringify(st)); } catch (e) {}
-    try { ports.storage.setItem(K3PUB, JSON.stringify(publicCopy(st))); } catch (e) {}
+    try { ports.storage.setItem(K3, JSON.stringify(st)); } catch (e) { swallow("model-router.providers", e); }
+    try { ports.storage.setItem(K3PUB, JSON.stringify(publicCopy(st))); } catch (e) { swallow("model-router.providers", e); }
     emit("save");
   }
   // Recompute the public copy only, without bumping updatedAt: the sync layer calls this after it
   // merges the full registry, so the key-stripped copy never lags behind.
   function republish(): void {
-    try { ports.storage.setItem(K3PUB, JSON.stringify(publicCopy(read()))); } catch (e) {}
+    try { ports.storage.setItem(K3PUB, JSON.stringify(publicCopy(read()))); } catch (e) { swallow("model-router.providers", e); }
   }
   // Merge the cloud's public copy inwards: match by id, take the non-sensitive fields, keep this
   // device's apiKey (the public copy never carries one).
@@ -301,7 +301,7 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
         write(st);
         emit("external");
       }
-    } catch (e) {}
+    } catch (e) { swallow("model-router.providers", e); }
   }
 
   // ── events ──
@@ -309,7 +309,7 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
   function on(cb: (detail: { reason: string }) => void): void { if (typeof cb === "function") subs.push(cb); }
   function emit(reason: string): void {
     const detail = { reason: reason || "" };
-    for (let i = 0; i < subs.length; i++) { try { subs[i](detail); } catch (e) {} }
+    for (let i = 0; i < subs.length; i++) { try { subs[i](detail); } catch (e) { swallow("model-router.providers", e); } }
     ports.notify(detail);
   }
   // Once per model id, mirroring the retired adapter's `warned` map. The text itself is pure; this
@@ -320,7 +320,7 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
     const text = deprecationNotice(model);
     if (!text) return;
     warnedDeprecated[model] = 1;
-    try { if (ports.notifyDeprecated) ports.notifyDeprecated(text); } catch (e) {}
+    try { if (ports.notifyDeprecated) ports.notifyDeprecated(text); } catch (e) { swallow("model-router.providers", e); }
   }
   // Cross-tab storage events. Registration belongs to the adapter; the decision belongs here,
   // because these two keys are this module's own.
@@ -342,7 +342,7 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
       const au = ports.auth();
       const tk = (au && typeof au.getToken === "function") ? au.getToken() : null;
       if (tk && !h.Authorization) h.Authorization = "Bearer " + tk;
-    } catch (e) {}
+    } catch (e) { swallow("model-router.providers", e); }
     return h;
   }
   async function refreshPresets(): Promise<boolean> {
@@ -357,7 +357,7 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
         write(st);
         return true;
       }
-    } catch (e) {}
+    } catch (e) { swallow("model-router.providers", e); }
     return false;
   }
 
@@ -513,7 +513,7 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
     const mode = modeForPreset(pid);
     if (!mode) return;
     let leg: unknown[] = [];
-    try { leg = JSON.parse(ports.storage.getItem("cfw_models_" + mode + "_v1") || "[]") || []; } catch (e) {}
+    try { leg = JSON.parse(ports.storage.getItem("cfw_models_" + mode + "_v1") || "[]") || []; } catch (e) { swallow("model-router.providers", e); }
     if (!Array.isArray(leg) || !leg.length) return;
     if (!cs.disabled || typeof cs.disabled !== "object") cs.disabled = {};
     // A pool covering ≥80% of the current list is a snapshot somebody's fetch produced, not a
@@ -694,7 +694,7 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
     try {
       const kk = parseKey(next);
       if (kk && kk.kind === "preset" && next && modelsStale(next)) { fetchModels(next); }
-    } catch (e) {}
+    } catch (e) { swallow("model-router.providers", e); }
   }
 
   // Startup reconciliation, once per page: a registry that already holds model lists but was never
@@ -716,7 +716,7 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
         }
       });
       if (changed) write(st);
-    } catch (e) {}
+    } catch (e) { swallow("model-router.providers", e); }
   }
 
   // Silent refresh, once per page: re-check every cached preset list against its TTL. Without it a
@@ -733,7 +733,7 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
         // Silent on failure: the previous list keeps working.
         if (modelsStale(key)) fetchModels(key);
       });
-    } catch (e) {}
+    } catch (e) { swallow("model-router.providers", e); }
   }
 
   function toRec(o: object): Record<string, unknown> {

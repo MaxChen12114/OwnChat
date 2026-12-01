@@ -23,6 +23,12 @@ jobs:
           # 同一次构建的 stage-host 脚本也跑在这个版本上。
           node-version: 24
 
+      # public/ 不入库（TS 真源 + bundle 源才是仓库内容），打包快照前先物化全部产物。
+      - name: Install build toolchain and prepare public artifacts
+        run: |
+          npm ci --prefix tooling/build
+          node tooling/l0/prepare.mjs
+
       - name: Stage the bundled Node runtime
         shell: pwsh
         run: |
@@ -94,6 +100,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+
+      # 同 Windows job：产物不入库，stage-host 之前先物化 public/。
+      - name: Install build toolchain and prepare public artifacts
+        run: |
+          npm ci --prefix tooling/build
+          node tooling/l0/prepare.mjs
 
       - name: Setup Java
         uses: actions/setup-java@v4

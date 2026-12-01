@@ -84,7 +84,7 @@ export function createAppMode(host: AppModePorts | undefined) {
     setItem: (k: string, v: string): void => {
       try {
         localStorage.setItem(k, v);
-      } catch (e) {}
+      } catch (e) { swallow("conv.app-mode", e); }
     },
   };
   const activeConvId = typeof h.activeConvId === "function" ? h.activeConvId : () => "";
@@ -104,7 +104,7 @@ export function createAppMode(host: AppModePorts | undefined) {
   function write(k: string, v: string): void {
     try {
       storage.setItem(k, v);
-    } catch (e) {}
+    } catch (e) { swallow("conv.app-mode", e); }
   }
 
   // Default rp: verbatim the pre-mode behaviour, where the main chat always got the full RP layer.
@@ -151,7 +151,7 @@ export function createAppMode(host: AppModePorts | undefined) {
       try {
         const id = activeConvId();
         if (id) touchConv(id, { appMode: current });
-      } catch (e) {}
+      } catch (e) { swallow("conv.app-mode", e); }
     }
     paint();
     emit(current);
@@ -171,7 +171,7 @@ export function createAppMode(host: AppModePorts | undefined) {
       if (loaded && typeof loaded === "object") {
         for (const k of Object.keys(loaded)) meta[k] = loaded[k];
       }
-    } catch (e) {}
+    } catch (e) { swallow("conv.app-mode", e); }
     const raw = (convId && meta[convId]) || {};
     const field: Record<string, unknown> = {};
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {

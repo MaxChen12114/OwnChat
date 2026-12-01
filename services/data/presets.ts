@@ -117,7 +117,7 @@ export function createPresetStore(ports: PresetPorts): PresetStore {
     save(list) {
       try {
         ports.storage.setItem(PRESETS_KEY, JSON.stringify(list));
-      } catch (e) {}
+      } catch (e) { swallow("data.presets", e); }
       // Outside the try on purpose: even a failed write must announce the change, as the editor did.
       ports.onSave();
     },

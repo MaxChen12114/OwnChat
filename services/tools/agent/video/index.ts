@@ -18,32 +18,12 @@
  * @module services/tools/agent/video
  */
 
-/** Minimum canvas context used to copy the decoded frame. */
-export interface VideoCanvasContext {
-  drawImage(image: unknown, dx: number, dy: number, dw: number, dh: number): void;
-}
-
-/** One structural slice for both the <video> decoder and the <canvas> grabber. */
-export interface VideoElementLike {
-  preload: string;
-  muted: boolean;
-  playsInline: boolean;
-  src: string;
-  duration: number;
-  currentTime: number;
-  videoWidth: number;
-  videoHeight: number;
-  width: number;
-  height: number;
-  addEventListener(type: string, handler: () => void): void;
-  getContext(kind: string): VideoCanvasContext;
-  toBlob(cb: (blob: unknown) => void, type: string): void;
-}
-
-export interface VideoDocument {
-  createElement(tag: string): VideoElementLike;
-}
-
+/**
+ * The relay builds one `<video>` decoder and one `<canvas>` grabber through the injected document.
+ * The port is the real `Document`: the two element types differ (only video has `duration`, only
+ * canvas has `toBlob`), so a single structural slice could never be what a browser actually hands
+ * over — the old slice described the call sites, not the input.
+ */
 export interface VideoStorage {
   getItem(key: string): string | null;
 }
@@ -80,8 +60,8 @@ export interface VideoTimers {
 }
 
 export interface VideoDeps {
-  /** DOM slice, looked up per call. Null means a non-browser host. */
-  document(): VideoDocument | null;
+  /** DOM, looked up per call. Null means a non-browser host. */
+  document(): Document | null;
   /** Storage behind the three keys (channel key, two legacy keys, login token). */
   storage(): VideoStorage | null;
   /** Image-channel registry; only `get("gitee")` is ever read. */
@@ -201,7 +181,7 @@ export function createVideoStoryTools(deps: VideoDeps): VideoApi {
         (store ? store.getItem("moark_api_key") : null) ||
         ""
       );
-    } catch (e) {}
+    } catch (e) { swallow("tools.agent.video.index", e); }
     if (!apiKey) return { ok: false, error: "未找到 Gitee API Key：请先到 设置 → 模型 API → 图像渠道 给 Gitee 预设填 Key（只存本机）" };
 
     // 设了访问密码的部署：/img/* 要求带应用登录态（X-Sync-Token）；Authorization 让给上游 Key
@@ -209,7 +189,7 @@ export function createVideoStoryTools(deps: VideoDeps): VideoApi {
     try {
       const store = deps.storage();
       syncTok = store ? trimOf(store.getItem("cfw_auth_token_v1") || "") : "";
-    } catch (e) {}
+    } catch (e) { swallow("tools.agent.video.index", e); }
     function authHdr(extra?: Record<string, unknown>): Record<string, unknown> {
       const h = Object.assign({ Authorization: "Bearer " + apiKey }, extra || {});
       if (syncTok) h["X-Sync-Token"] = syncTok;

@@ -205,7 +205,7 @@
     "确定": "OK",
     "取消": "Cancel",
     "访问码": "Access code",
-    "本地记忆": "Local memory",
+    "对话数据": "Chat data",
     "外观风格": "Appearance",
     "氛围音": "Ambient sound",
     "联网搜索": "Web search",
@@ -226,10 +226,12 @@
     "费用与记录": "Costs & logs",
     "API Key 只存本机，不同步。": "API keys stay on this device and are never synced.",
     "自定义直连 · API Key 只存本机": "Custom direct · API key stays on this device",
-    "发送时附带本机历史消息；不进云同步。": "Sends local message history with each request; not synced.",
-    "发送历史消息": "Send message history",
-    "追加自定义提示词": "Append custom prompt",
-    "历史消息越多越费 token；过长时清空对话。": "More history costs more tokens; clear it when it gets long.",
+    "对话会自动保存在本机，并随「云同步」同步；刷新或重开会自动恢复。":
+      "Chats are saved on this device automatically and follow \"Cloud sync\"; a refresh or restart restores them.",
+    "想清掉个别会话，到左栏「对话」里删；这里只保留清空全部会话的入口。":
+      "To remove individual chats, delete them from \"Chat\" in the left sidebar; this card only keeps the clear-all entry.",
+    "清空全部会话会删除本设备所有会话的对话记录与剧情摘要，并同步删除云端备份，不可撤销。":
+      "Clearing all chats deletes every conversation's messages and story summaries on this device, and the cloud backup too. This cannot be undone.",
     "同步到 Cloudflare KV，换浏览器或设备都能看到角色卡、指令模块、亲密度与费用日志。对话历史需勾选「同步聊天历史」；改动 30 秒内自动上传。不同步：访问码与同步状态。": "Sync to Cloudflare KV so character cards, prompt modules, affinity and cost logs follow you across browsers and devices. Chat history requires \"Sync chat history\"; changes upload within 30 seconds. Not synced: access code and sync status.",
     "云同步需要访问码。登录后请求自动带访问码；退出后以访客身份使用你自己的模型渠道与 API Key。": "Cloud sync requires an access code. Once signed in, requests carry it automatically; after signing out you browse as a guest using your own model channel and API key.",
     "访客模式 · 使用你自己的模型渠道与 API Key": "Guest mode · use your own model channel and API key",
@@ -522,13 +524,13 @@
     "开启后发消息会带上本机历史上下文，AI 能记住你们说过的话。仅本设备（不进云同步）。":
       "When on, messages carry this device's history so the AI remembers what you said. This device only (not cloud-synced).",
     "记住本机对话（带上历史消息）": "Remember chats on this device (send history along)",
-    "清空对话": "Clear chats",
+    "清空全部会话": "Clear all chats",
     "记住自定义提示词（每次对话带上）": "Remember custom prompts (attach every time)",
     "网页自定义人物模板": "Custom persona template",
     "仅在顶栏切到「自定义」且当前无角色卡时生效（有卡时角色卡优先，本段不会发送）。适合补充你对 AI 行为的统一要求。仅本设备。":
       "Only applies when the top bar is set to Custom and no character card is active (a card takes precedence and this text is not sent). Good for standing instructions about how the AI should behave. This device only.",
-    "上方「追加自定义提示词」开关控制本内容是否实际发送。留空 = 不追加任何内容。":
-      "The “Append custom prompt” switch above controls whether this is actually sent. Empty = nothing appended.",
+    "这段只在上面开关关掉时发送；留空 = 不追加任何内容。":
+      "Sent only when the switch above is off; empty = nothing appended.",
     "输入自定义人物设定或全局指令…": "Enter a custom persona or global instructions…",
     "个性化": "Personalization",
     "Agent · 个性化": "Agent · Personalization",
@@ -611,7 +613,7 @@
       "Enter the value of your Cloudflare secret CHAT_PASSWORD. It is kept in this browser and signs you in next time.",
     "输入 Cloudflare Secret CHAT_PASSWORD 的值。": "Enter the value of your Cloudflare secret CHAT_PASSWORD.",
     "请先在上方打开「启用云同步」并输入密码,再点立即同步": "Turn on \"cloud sync\" above and enter your password, then press sync now.",
-    "对话历史未同步:勾选上方「同步聊天历史」后,对话才会跨设备共享 ·": "Chat history isn't synced: tick \"sync chat history\" above to share chats across devices ·",
+    "对话历史未同步，本次只上传了设置与资料 ·": "Chat history isn't synced; only settings and profile data were uploaded this time ·",
     "导入将覆盖本地所有数据（角色卡 / 历史 / 指令模块 / 费用日志）。确认？":
       "Importing overwrites all local data (character cards / history / instruction modules / cost log). Continue?",
     "退出登录会清除本地保存的密码 token，并关闭云同步和聊天保护。确认？":
@@ -771,7 +773,7 @@
     "Gitee API Key": "Gitee API key",
     "可留空（本地端点）": "Optional (local endpoint)",
     "（先填模型列表）": "(fill in the model list first)",
-    "，需要单独的 Gitee API Key（LS": ", needs its own Gitee API key (LS",
+    "，需要单独的 Gitee API Key，": ", needs its own Gitee API key",
     "Gitee 免费图像额度每天约": "The Gitee free tier allows about",
     "张。": " images a day.",
     "；直连渠道与本地 ComfyUI 不计入。": "; direct channels and local ComfyUI are not counted.",
@@ -779,17 +781,23 @@
     "跳过验证": "Skip verification",
     "给助手定的 system 行为准则——语言口吻、事实与诚实、扮演与创作、代码与技术、排版格式。":
       "The standing system instructions for the assistant — tone, honesty, roleplay and creation, code and tech, formatting.",
-    "底座是 system 提示词的第一段，所有聊天都吃它——内置模型与自定义直连一样。这里选的是它的版本。":
-      "The base is the first block of the system prompt — every chat uses it, whether with built-in or custom-endpoint models. Select its version here.",
+    "基座提示词是 system 提示词的第一段，所有聊天都吃它——内置模型与自定义直连一样。这里选的是它的版本。":
+      "The base prompt is the first block of the system prompt — every chat uses it, whether with built-in or custom-endpoint models. Select its version here.",
     "生效。往那里放一个新文件、部署，这里自动多一项。": " Take effect. Drop a new file there and deploy; a new option shows up here.",
     "（Default = 排序第一份；想让某份当默认，就在它名字最前面加个数字）。切换后":
       " (Default = the first one sorted; to make another the default, prefix its name with a number). After switching,",
-    "生效（上游缓存前缀会重算一次）。往那里放一个新": " takes effect (the upstream cache prefix is recomputed once). Put a new",
+    "生效。往那里放一个新": " takes effect. Put a new",
+    "生效。两套目录各自记住选择，来回切不会丢；目录为空时使用默认档。":
+      " takes effect. Each directory remembers its own choice, so switching back and forth never loses it; an empty directory falls back to the default.",
     "，部署后这里自动多一项。锁定态走的是另一套「基础行为准则」（": " there and deploy; a new option shows up here. The locked state uses a separate \"basic conduct\" set (",
-    "解限底座": "Unlocked base",
-    "下拉才会换。解限底座按厂商前缀自动匹配(glm → 2 号、gpt-oss/nemotron → 3 号、其它 → 1 号),新型号不用手配。自带 API 的直连在下面「自定义直连」卡,不受本卡影响。":
-      "the dropdown updates. The unlocked base auto-matches by vendor prefix (glm → #2, gpt-oss/nemotron → #3, others → #1), so new models need no setup. Custom endpoints live in the \"custom endpoint\" card below and ignore this card.",
+    "基座提示词": "Base prompt",
+    "下拉才会换。基座提示词按厂商前缀自动匹配(glm → 2 号、gpt-oss/nemotron → 3 号、其它 → 1 号),新型号不用手配。自带 API 的直连在下面「自定义直连」卡,不受本卡影响。":
+      "the dropdown updates. The base prompt auto-matches by vendor prefix (glm → #2, gpt-oss/nemotron → #3, others → #1), so new models need no setup. Custom endpoints live in the \"custom endpoint\" card below and ignore this card.",
     "决定 Agent 执行动作时的放行尺度(对齐成熟 agent 工具的做法)。": "Decides how freely the agent may act (in line with mature agent tools).",
+    "决定 Agent 执行动作时的放行尺度。": "Decides how freely the agent may act.",
+    // 工具档位下拉：只写档名，不带工具条数（条数随注册表变化，写死会过期）
+    "常用": "Common",
+    "全量": "Full",
     "内容尺度已改为跟随私人模式:解锁即固定拉满,锁定即关闭,不再有等级或开关(退出按钮在设置面板底部)。":
       "Content level now follows the private mode: unlocked = fully open, locked = off; no levels or switches anymore (the exit button is at the bottom of this panel).",
     "轮数决定一次回复能跑多少来回:读写多个文件、多轮检索这类任务要调大;太小会在中途被\"已达最大轮数\"截断。":
@@ -832,8 +840,8 @@
     "缺 description · 目录里只能靠名字触发": "Missing description · only triggerable by name",
     "含 1 个 reference · 不加载": "Contains 1 reference · not loaded",
     "默认基准（\"恢复默认\"回到的就是这些）：": "Built-in defaults (what \"restore defaults\" restores):",
-    "留空是推荐状态。开思考时 max_tokens 会被推理内容占用，设小了会出现正文被截断或空白 —— 写长文建议 8192。温度设 0 不等于更准，长对话会明显重复；若换模型后上游报错，回来清空或调低。":
-      "Blank is the recommended state. With thinking on, max_tokens is consumed by reasoning — too small and the body is cut off or empty (8192 is a good baseline for long writing). Temperature 0 is not \"more accurate\"; long chats repeat noticeably. If a new model errors upstream, come back and clear or lower it.",
+    "留空是推荐状态。开思考时 max_tokens 会被推理内容占用，设小了会出现正文被截断或空白 —— 写长文建议 8192。温度设 0 不等于更准，长对话会明显重复；若换模型后服务商报错，回来清空或调低。":
+      "Blank is the recommended state. With thinking on, max_tokens is consumed by reasoning — too small and the body is cut off or empty (8192 is a good baseline for long writing). Temperature 0 is not \"more accurate\"; long chats repeat noticeably. If a new model errors at the provider, come back and clear or lower it.",
     "温度 1.0（0~2）· max_tokens 不传时 非思考 8K / 思考 64K（DeepSeek 官方文档；免费档 NIM 为 vLLM 系，温度默认同为 1.0）。注意：":
       "Temperature 1.0 (range 0–2) · max_tokens defaults to 8K without thinking, 64K with (DeepSeek docs; the free NIM tier is vLLM-based, also 1.0 by default). Note:",
     "生成参数（Generation Params）": "Generation parameters",
@@ -868,7 +876,7 @@
     "API Key(本地 vLLM/ollama 可留空)": "API key (leave blank for local vLLM / ollama)",
     "填自带的 OpenAI 兼容端点(GPT/Qwen/GLM/Kimi/本地 vLLM 等)。现在可先拉取该端点真实模型列表再选择；拉不到也能手填。填了就":
       "Point OwnChat at your own OpenAI-compatible endpoint (GPT / Qwen / GLM / Kimi / local vLLM…). You can fetch its real model list, or type a model id by hand. Once set,",
-    "直连该端点，自定义模型仍吃解限底座。Key 当前仍": " requests go straight there and the base prompt still applies. The key currently lives",
+    "直连该端点，自定义模型仍吃基座提示词。Key 当前仍": " requests go straight there and the base prompt still applies. The key currently lives",
     "● 已启用自定义直连 · mock-model": "● Custom endpoint enabled · mock-model",
     "要带 token,关闭后聊天接口公开(任何扫到域名的人都能用你的余额)。":
       "requests must carry the token; with this off the chat API is public (anyone who finds the URL can spend your balance).",
@@ -1289,6 +1297,8 @@
     "私下小会（向角色私下征询，结论不进时间线）": "Private meeting (consult characters privately; conclusions stay out of the timeline)",
     "每次小会最多几位角色（每位都是一次独立计费调用）": "Max characters per meeting (each is a separately billed call)",
     "最大工具轮数(默认不限；填 1~1000 自设上限)": "Max tool rounds (unlimited by default; set 1–1000 for a cap)",
+    "留空 = 不限；填 1~1000 可自设一次回复的最大工具轮数。改完下一次开 Agent 生效。":
+      "Leave empty for no limit; set 1–1000 to cap the tool rounds in one reply. The change takes effect the next time Agent mode starts.",
     "该渠道模型支持思考（会补 reasoning 历史）": "This channel's models support thinking (reasoning history included)",
     "还没拉取过模型列表 · 点上面「拉取模型列表」（拉不到可手填）": "No model list fetched yet · click “Fetch model list” above (or type a model manually)",
     "API Key（本地 vLLM/ollama/LM Studio 可留空）": "API Key (can be empty for local vLLM/ollama/LM Studio)",
@@ -1608,7 +1618,7 @@
     "（空内容）": "(empty)",
     "指令模块": "Instruction modules",
     "角色": "Characters",
-    "编辑每轮注入 system 的附加指令（解限底座之后的语调/任务约束层）。带仓库文件名的条目来自 src/prompts/presets/（库），你可以改名、改内容、停用或新建；点「从库重载」把库里新增的条目拉进来（同名会被库原文覆盖）。": "Edits extra instructions injected into system each round (the tone/task-constraint layer after the unlock base). Entries with a repo filename come from src/prompts/presets/ (the library) — rename, edit, disable or create new; \"Reload from library\" pulls in newly added ones (same-name entries get overwritten by the library text).",
+    "编辑每轮注入 system 的附加指令（基座提示词之后的语调/任务约束层）。带仓库文件名的条目来自 src/prompts/presets/（库），你可以改名、改内容、停用或新建；点「从库重载」把库里新增的条目拉进来（同名会被库原文覆盖）。": "Edits extra instructions injected into system each round (the tone/task-constraint layer after the base prompt). Entries with a repo filename come from src/prompts/presets/ (the library) — rename, edit, disable or create new; \"Reload from library\" pulls in newly added ones (same-name entries get overwritten by the library text).",
     "编辑角色卡的完整字段（身份/背景、场景、性格、说话方式、行为铁则、示例对话），支持导入 SillyTavern V2 卡与 PNG 卡。与左栏「角色卡」是同一份数据（都存本机 IndexedDB）：左栏负责快速切换，这里负责集中管理与导入导出。": "Edits the full fields of a character card (identity/background, scenario, personality, speaking style, hard rules, example dialog). Imports SillyTavern V2 and PNG cards. Same data as the left sidebar's \"Character cards\" (both in local IndexedDB): the sidebar switches quickly, this one is for central management and import/export.",
     "这里改的是本机数据（与左栏面板共用同一份），不会触发聊天。Esc 退出。": "Edits local data (shared with the left sidebar panel) and doesn't trigger a chat. Esc to exit.",
     "关闭(ESC)": "Close (ESC)",
@@ -2014,7 +2024,7 @@
     "先写点故事再排版": "Write a story first, then lay out",
     "没识别到段落": "No paragraphs recognized",
     "共": "Total ",
-    "段 · 给想配图的段落点「为这段配图」": " paragraphs · click \"Illustrate this paragraph\" on the ones you want illustrated",
+    "段 · 给想配图的段落点「为这段配图」，或点「全文配图」": " paragraphs · click \"Illustrate this paragraph\" on the ones you want, or \"Illustrate all\"",
     "已复制文字（图片请用「导出 HTML」保留）": "Text copied (keep images via \"Export HTML\")",
     "已复制文字": "Text copied",
     "复制失败，请手动选择": "Copy failed — select manually",
@@ -2032,15 +2042,13 @@
     "参与者": "Participants ",
     "发言": "Statements ",
     "场": " sessions",
-    "· 已看到彼此上一轮结论": "· each saw the others' last-round conclusions",
-    "· 各自独立作答": "· answering independently",
+    "看过彼此上一轮结论后补充": "builds on the last round's conclusions",
+    "各自独立作答": "each answers independently",
     "（这一位失败：": "(this one failed: ",
     "会商": "Council",
     "会议": "Meeting",
     "（未命名议题）": "(untitled topic)",
     "还没有议题。等一次召集。": "No topics yet. Waiting for a convening.",
-    "三方会商（ZCode / DSH / 主站）· 共用本机留言板": "Three-party council (ZCode / DSH / main app) · shared local message board",
-    "独立上下文 · 并行作答 · 结论回给主 agent": "Independent contexts · parallel answers · conclusions go back to the main agent",
     "没有进行中的讨论": "No discussion in progress",
     "本轮讨论结束 · 结论已回给主 agent": "This round ended · conclusions returned to the main agent",
     "未命名线程": "Untitled thread",

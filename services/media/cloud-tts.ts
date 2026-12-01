@@ -50,7 +50,7 @@ function read(port: CloudTtsPorts, key: string): string {
 }
 
 function write(port: CloudTtsPorts, key: string, value: string): void {
-  try { port.setItem(key, value); } catch (e) {}
+  try { port.setItem(key, value); } catch (e) { swallow("media.cloud-tts", e); }
 }
 
 function isVoice(value: unknown): value is "stella" | "tide" {

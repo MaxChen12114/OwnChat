@@ -68,7 +68,7 @@ const RETRYABLE: Record<string, number> = {
 export function tag(e: RetryInput, code: string): RetryInput {
   try {
     if (e && typeof e === "object" && !e.__retryCode) e.__retryCode = code;
-  } catch (_e) {}
+  } catch (e) { swallow("chat.retry", e); }
   return e;
 }
 

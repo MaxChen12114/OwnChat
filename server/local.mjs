@@ -160,7 +160,7 @@ function resolveAdminPassword(env, devVarsPassword, dataDir) {
 
 // ─────────────────────────── prompt registries ───────────────────────────
 
-// src/prompts/registry.js statically imports four generated files (gitignored). wrangler runs the
+// src/prompts/registry.ts statically imports four generated files (gitignored). wrangler runs the
 // generator through [build]; here it is generated on demand so a fresh clone can start with plain
 // `node server/local.mjs`.
 function ensurePromptRegistries() {
@@ -405,7 +405,7 @@ class D1Statement {
   }
 }
 
-/** D1 shim limited to prepare/bind/all/first/run/batch — the surface src/worker.js uses. */
+/** D1 shim limited to prepare/bind/all/first/run/batch — the surface src/worker.ts uses. */
 export function makeD1(db) {
   // 2026-11-28: one connection, many concurrent HTTP requests. Two overlapping batch() calls used
   // to interleave BEGIN/COMMIT on the same connection ("cannot start a transaction within a
@@ -567,8 +567,8 @@ async function main() {
     passThroughOnException() {},
   };
 
-  const worker = (await import("../src/worker.js")).default;
-  if (!worker || typeof worker.fetch !== "function") throw new Error("src/worker.js has no fetch handler");
+  const worker = (await import("../src/worker.ts")).default;
+  if (!worker || typeof worker.fetch !== "function") throw new Error("src/worker.ts has no fetch handler");
 
   const server = http.createServer(async (req, res) => {
     const started = Date.now();

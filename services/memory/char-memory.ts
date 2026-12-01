@@ -37,6 +37,9 @@
  */
 
 import type { DbPort, DbRow } from "../../core/db";
+import { resolveCharMemoryDeps } from "./char-memory/deps";
+import { createCharMemoryProduct } from "./char-memory/product";
+import type { CharMemoryFacade } from "./char-memory/product";
 
 // Separate emit products bridged on window: `dbSearchSql` (tooling/l0/wiring/db-search.js, boot #16) owns the
 // surface SQL and the limit clamp; `queryTerms` is published by services/memory/core.ts (boot #54).
@@ -273,7 +276,7 @@ export function createCharMemory(ports: CharMemoryPorts) {
       }
       return null;
     });
-    try { ports.uiRefresh(); } catch (e) {}
+    try { ports.uiRefresh(); } catch (e) { swallow("memory.char-memory", e); }
     return { ok: true, docId: docId, chunks: chunks.length, chars: clean.length, entities: linked };
   }
 
@@ -342,7 +345,7 @@ export function createCharMemory(ports: CharMemoryPorts) {
       tx.exec("DELETE FROM kb_docs WHERE id = ?", [id]);
       return null;
     });
-    try { ports.uiRefresh(); } catch (e) {}
+    try { ports.uiRefresh(); } catch (e) { swallow("memory.char-memory", e); }
     return { ok: true, removedChunks: ids.length };
   }
 
@@ -357,7 +360,7 @@ export function createCharMemory(ports: CharMemoryPorts) {
     try {
       limits = ports.settings();
     } catch (e) {
-      try { console.warn("[char-memory] 记忆配置端口不可用，本轮不注入知识库", e); } catch (_) {}
+      try { console.warn("[char-memory] 记忆配置端口不可用，本轮不注入知识库", e); } catch (e) { swallow("memory.char-memory", e); }
       return "";
     }
     let hits: KbHit[] = [];
@@ -478,7 +481,7 @@ export function createCharMemory(ports: CharMemoryPorts) {
       tx.exec("DELETE FROM char_kv WHERE cid = ?", [cid]);
       return null;
     });
-    try { ports.uiRefresh(); } catch (e) {}
+    try { ports.uiRefresh(); } catch (e) { swallow("memory.char-memory", e); }
     return { ok: true, docs: docs.length, kvKeys: kvKeys };
   }
 
@@ -515,4 +518,17 @@ export function createCharMemory(ports: CharMemoryPorts) {
     // stays on the facade so a diagnostics surface can tell where a pre-migration install came from.
     _db: LEGACY_DB,
   };
+}
+
+/**
+ * Assemble the browser product over the page globals (services/memory/char-memory/*.ts).
+ *
+ * The engine above stays storage-shaped but platform-free; the one-time IndexedDB move, the
+ * deferred SQL port and the v1 import picker are typed factories one directory down, and deps.ts is
+ * the one file that reads `dbSvc`, `hostApi`, `characterSvc`, `indexedDB`, `localStorage`, the DOM
+ * and `alert`. The adapter (tooling/l0/wiring/char-memory.js) only provides the facade.
+ * @returns The twelve-member facade the `charMemory` contract carries.
+ */
+function initCharMemory(): CharMemoryFacade {
+  return createCharMemoryProduct(resolveCharMemoryDeps()).facade;
 }

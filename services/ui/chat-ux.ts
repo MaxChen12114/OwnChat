@@ -1,6 +1,7 @@
 /**
  * The chat-area interaction rules that used to live inside DOM event handlers, extracted so the
- * arithmetic can be locked by tests and the wiring layer stays a pure DOM adapter.
+ * arithmetic can be locked by tests and the typed factories under services/ui/chat-ux/ stay pure
+ * page adapters.
  *
  * The turn-deletion plan is the part worth locking. Row order in the DOM is NOT the session index:
  * agent tool rounds fold into the assistant row that follows them, so a naive `allRows.indexOf`
@@ -18,6 +19,8 @@
  * the last gesture event) because a per-character smooth scroll fight reads as input lag.
  * @module services/ui/chat-ux
  */
+import { resolveChatUxDeps } from "./chat-ux/deps";
+import { startChatUx } from "./chat-ux/product";
 
 /** localStorage key the desktop welcome page writes on dismiss. Cleared on boot so dismissal lasts
  * one session only; the wiring layer also clears it one tick after a close click to override the
@@ -150,4 +153,16 @@ export function chatUxNextTouchUntil(currentUntil: number, now: number): number 
 /** True while a gesture is still holding the scroll position (now strictly before the deadline). */
 export function chatUxIsTouchActive(touchUntil: number, now: number): boolean {
   return now < touchUntil;
+}
+
+/**
+ * Assemble the chat-ux product over the browser globals (services/ui/chat-ux/*.ts).
+ *
+ * The engine above is DOM-free; the welcome-page patch, the row action buttons and the auto-follow
+ * listener are typed factories one directory down, and deps.ts is the one file that reads the
+ * document, the clipboard and the five frozen contracts through `hostApi.get` / `provide`. The
+ * adapter (tooling/l0/wiring/chat-ux.js) calls this once at boot.
+ */
+function initChatUx(): void {
+  startChatUx(resolveChatUxDeps());
 }

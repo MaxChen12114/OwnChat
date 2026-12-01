@@ -128,7 +128,7 @@ export function createAgentEvents(): AgentEventsFactory {
         } else if (MEETING[type]) {
           (r.events || (r.events = [])).push(ev);
         }
-      } catch (_) {}
+      } catch (e) { swallow("agent.events", e); }
     }
 
     // Note first — a background run still needs its trace — then decide whether to draw.
@@ -137,7 +137,7 @@ export function createAgentEvents(): AgentEventsFactory {
       const turn = getTurn();
       // A background conversation's events stay out of the current console and step block.
       if (!turn || getActiveConvId() !== turn.convId || !isCurrent(turn)) return;
-      try { onConsole(ev); } catch (e) {}
+      try { onConsole(ev); } catch (e) { swallow("agent.events", e); }
       try {
         const S = getSteps();
         if (!S) return;
@@ -150,7 +150,7 @@ export function createAgentEvents(): AgentEventsFactory {
         else if (ev.type === "meeting_speaker") S.meeting_speaker(ev);
         else if (ev.type === "peer_invite") S.peer_invite(ev);
         if (isNearBottom()) scrollToBottom();
-      } catch (_) {}
+      } catch (e) { swallow("agent.events", e); }
     }
 
     return { note: note, dispatch: dispatch };

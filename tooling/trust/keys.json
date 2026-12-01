@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "note": "bundle 签名公钥真源（Ed25519 SPKI PEM，只放公钥）：keyId → 公钥，未登记的 keyId 一律拒（fail-closed）。私钥绝不入库——签名在仓外用离线密钥完成，bundles.json 的 signed 条目只带 keyId / artifactSha256 / signature。artifactSha256 = sha256(LF 规范化后的产物 UTF-8 字节) 的 64 位小写十六进制；签名字节 = core/trust-gate.ts 里 canonicalBundlePayload() 定义的固定 key 顺序 JSON。运维可用环境变量 OWNCHAT_BUNDLE_TRUST_KEYS 指向同格式的外部文件（相对路径按仓根解析）。keys 为空表示尚未配置任何签名者，所有 signed 包都会被拒。",
+  "keys": []
+}

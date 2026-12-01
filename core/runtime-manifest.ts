@@ -24,10 +24,17 @@
  * Boundary: no DOM, no storage, no network, no environment probe. Limits are advisory to the
  * client and authoritative on the server; the client uses the server's numbers verbatim (it never
  * enlarges them) and falls back to {@link DEFAULT_RUNTIME_LIMITS} only when the response omits one.
+ *
+ * The browser host — the web provider set, the `/api/runtime` fetch, the boot subscription and the
+ * `runtimeManifest` facade — is the typed factory set under core/runtime-manifest/; deps.ts there is
+ * the one platform reader.
  * @module core/runtime-manifest
  */
 
 import type { Disposer, ExplainResult, RuntimeContext } from "./runtime";
+import { resolveManifestDeps } from "./runtime-manifest/deps";
+import { createRuntimeManifestProduct } from "./runtime-manifest/product";
+import type { RuntimeManifestProduct } from "./runtime-manifest/product";
 
 /** The four profiles the matrix in the plan commits to. */
 export type RuntimeProfile = "guest" | "account" | "desktop" | "selfhost";
@@ -677,4 +684,18 @@ export function planFirstConnect(currentRaw: unknown, previousRaw: unknown, back
     warning: isNewHost && !backup ? "backup_missing" : "",
     options: FIRST_CONNECT_OPTIONS,
   };
+}
+
+/**
+ * Assemble the manifest host over the browser globals (core/runtime-manifest/*.ts).
+ *
+ * The parser, the capability kernel and the first-connect plan above stay pure; the web provider set,
+ * the `/api/runtime` fetch, the apply/boot flow and the `runtimeManifest` facade live one directory
+ * down, and `runtime-manifest/deps.ts` is the one file that reads `dbSvc`, `tauriSvc`, `location`,
+ * `localStorage`, `fetch` and the document ready state. The adapter
+ * (tooling/l0/wiring/runtime-manifest.js) publishes the facade and starts the boot.
+ * @returns The facade and the boot trigger.
+ */
+function initRuntimeManifest(): RuntimeManifestProduct {
+  return createRuntimeManifestProduct(resolveManifestDeps());
 }

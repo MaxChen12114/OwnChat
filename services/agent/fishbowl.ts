@@ -11,8 +11,14 @@
  * Name matching goes exact → normalized (decorations, punctuation, whitespace, case) → bidirectional
  * containment, and both sides must be at least two normalized characters — a single character would
  * match half the cast.
+ *
+ * The run loop, the storage accessors, the tick event and the `hostApi` calls are the typed
+ * factories under services/agent/fishbowl/; deps.ts there is the one platform reader.
  * @module services/agent/fishbowl
  */
+import { resolveFishbowlDeps } from "./fishbowl/deps";
+import { createFishbowlProduct } from "./fishbowl/product";
+import type { FishbowlProduct } from "./fishbowl/product";
 
 export const FISHBOWL_LS_MODE = "cfw_fishbowl_mode_v1";
 export const FISHBOWL_LS_TOPIC = "cfw_fishbowl_topic_v1";
@@ -165,4 +171,17 @@ export function sideFor(sceneIds: unknown, id: unknown): string | null {
   const ids = Array.isArray(sceneIds) ? sceneIds : [];
   const idx = ids.indexOf(id);
   return idx >= 0 && idx % 2 === 1 ? "right" : null;
+}
+
+/**
+ * Assemble the fishbowl product over the browser globals (services/agent/fishbowl/*.ts).
+ *
+ * The engine above stays pure; the run loop, the storage accessors, the tick event and the four
+ * facade calls are typed factories one directory down, and `fishbowl/deps.ts` is the one file that
+ * reads `localStorage`, `multiSvc`, `characterSvc` and `hostApi.app`. The adapter
+ * (tooling/l0/wiring/fishbowl.js) publishes the result as `window.fishbowlSvc`, exactly as before.
+ * @returns The facade the adapter assigns to `window.fishbowlSvc`.
+ */
+function initFishbowl(): FishbowlProduct {
+  return createFishbowlProduct(resolveFishbowlDeps());
 }

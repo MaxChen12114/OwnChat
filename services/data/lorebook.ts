@@ -216,7 +216,7 @@ export function createLorebook(ports: LorebookPorts): LorebookApi {
     for (let i = 0; i < arr.length; i++) rows.push(normalize(arr[i]));
     try {
       storage.setItem(LS_KEY, JSON.stringify(rows));
-    } catch (e) {}
+    } catch (e) { swallow("data.lorebook", e); }
     ports.notify();
   }
 

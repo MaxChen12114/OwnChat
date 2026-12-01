@@ -1,13 +1,17 @@
 /**
  * Decision rules for the single-character narrative autopilot, with no DOM, timers or host calls.
- * The wiring owns localStorage, the send loop, TTS gating and the frozen global facade.
+ * The storage reads, the send loop, the TTS gate, the pause chips and the two page globals are the
+ * typed factories under services/agent/autopilot/; deps.ts there is the one platform reader.
  *
  * Driver exclusivity is decided from a snapshot of the other engines rather than live globals:
  * a streaming bubble is this engine's own output in flight, so it MUST NOT yield the wheel.
  * @module services/agent/autopilot
  */
+import { resolveAutopilotDeps } from "./autopilot/deps";
+import { createAutopilotProduct } from "./autopilot/product";
+import type { AutopilotProduct } from "./autopilot/product";
 
-/** Storage keys; the wiring is the only reader and writer. */
+/** Storage keys; the slice's settings module is the only reader and writer. */
 export const AUTOPILOT_LS = {
   mode: "cfw_autopilot_mode_v1",
   auto: "cfw_autopilot_auto_v1",
@@ -155,4 +159,17 @@ export function apEndTag(text: string): boolean {
 /** @returns the final end reason; an abort only fills in a missing reason. */
 export function apWrapReason(reason: string, aborted: boolean): string {
   return reason || (aborted ? "aborted" : "");
+}
+
+/**
+ * Assemble the autopilot product over the browser globals (services/agent/autopilot/*.ts).
+ *
+ * The rules above stay pure; the storage policy, the send loop, the TTS gate, the choice chips, the
+ * Shift+Escape hotkey and the two page globals live one directory down, and `autopilot/deps.ts` is
+ * the one file that reads `localStorage`, the chat DOM and the five sibling facades. The adapter
+ * (tooling/l0/wiring/autopilot.js) publishes `autopilotCfg` and `autopilotSvc` exactly as before.
+ * @returns The config bridge and the facade the adapter assigns to the two globals.
+ */
+function initAutopilot(): AutopilotProduct {
+  return createAutopilotProduct(resolveAutopilotDeps());
 }

@@ -1,0 +1,10 @@
+{
+  "name": "ownchat-build",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Build toolchain for the site: esbuild is the only external tool the build needs (npm ci --prefix tooling/build).",
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

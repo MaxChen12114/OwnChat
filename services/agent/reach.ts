@@ -13,6 +13,10 @@
  * 网络本身（fetch / Tauri invoke / 代理端点）全部走端口注入，所以这些判断可以在 Node 里测。
  */
 
+import type { ReachDeps } from "./reach/deps";
+import { AGENT_REACH_SKILL, createReachTools } from "./reach/tools";
+import { createReachTransport } from "./reach/transport";
+
 /** One slice of a long page, with enough bookkeeping for the model to resume. */
 export interface PageSlice {
   text: string;
@@ -558,4 +562,61 @@ function errName(e: unknown): string {
 function errMessage(e: unknown): string {
   const m = errProp(e, "message");
   return m ? String(m) : String(e);
+}
+
+/**
+ * Mount the slice: the service, the transport over it, and the six tools over both.
+ *
+ * `tooling/l0/wiring/agent-reach.js` calls this with `resolveReachDeps()` (declared in
+ * `./reach/deps.ts`) and publishes the three members on `window.AgentReach`. Nothing is exported
+ * here on purpose: the artifact's global export bridge stays exactly `createReach`, the seam the
+ * deep anchor test drives the parsers through.
+ *
+ * @param deps - The page ports; the only place this slice names a service global.
+ */
+function initReach(deps: ReachDeps) {
+  // PROXY and IS_DESKTOP must be resolved before the service is created: the constructor takes
+  // both facts and never re-reads them.
+  const proxy = deps.proxy();
+  const isDesktop = deps.isDesktop();
+  const svc = createReach({
+    isDesktop: isDesktop,
+    proxy: proxy,
+    // Ports are wrapped in function declarations, so hoisting makes them callable at construction
+    // time even though the bodies appear further down.
+    fetchText: async function (url: string, init: unknown, timeoutMs: number) {
+      return transport.fetchText(url, init, timeoutMs);
+    },
+    nativeFetch: function (url: string, maxChars: number, headers?: unknown, rawHtml?: boolean) {
+      return transport.tryNativeFetch(url, maxChars, headers, rawHtml);
+    },
+    now: deps.now,
+    origin: deps.origin,
+    onLine: deps.onLine,
+    hasInvoke: deps.hasInvoke,
+    storage: {
+      getItem: deps.storage.get,
+      setItem: deps.storage.set,
+    },
+  });
+  // Built after the service only because the transport reads the service's parsers; the port
+  // above is a closure, so the declaration order costs nothing at construction time.
+  const transport = createReachTransport(deps, svc, proxy);
+  const tools = createReachTools({
+    svc: svc,
+    transport: transport,
+    proxy: proxy,
+    isDesktop: isDesktop,
+    origin: deps.origin,
+  });
+  return {
+    svc: svc,
+    defineTools: tools.defineTools,
+    SKILL: AGENT_REACH_SKILL,
+    // Override the proxy endpoint (a web host with its own worker route can point it elsewhere).
+    // Manual self-check from the console: AgentReach.diagnose().then(console.log).
+    diagnose: function (url: unknown) {
+      return svc.diagnose(url);
+    },
+  };
 }

@@ -229,7 +229,7 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
     p.applyConvChar(id);
     try {
       p.appModeApplyConv(id);
-    } catch (e) {}
+    } catch (e) { swallow("conv.lifecycle", e); }
     if (live && live.running) {
       // Switching back to a conversation that runs in the background: paint what is already
       // persisted, then hang the partial row (attachTurnUI polls it).
@@ -268,7 +268,7 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
         p.agentStepsReplay(turn.stepsUI, turn.rounds);
         if (turn.uiRow.rowEl) turn.uiRow.rowEl.dataset["agentProcess"] = "1";
       }
-    } catch (_sr) {}
+    } catch (e) { swallow("conv.lifecycle", e); }
     const paint = () => {
       try {
         if (!turn.uiRow || !turn.uiRow.bubble) return;
@@ -287,13 +287,13 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
             turn.uiRow.reasoning.open = true;
           }
         }
-      } catch (e) {}
+      } catch (e) { swallow("conv.lifecycle", e); }
     };
     paint();
     if (turn.uiTimer) {
       try {
         p.clearTimer(turn.uiTimer);
-      } catch (e) {}
+      } catch (e) { swallow("conv.lifecycle", e); }
       turn.uiTimer = null;
     }
     turn.uiTimer = p.setTimer(() => {
@@ -301,7 +301,7 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
         // User switched away; stop polling and drop the row handle.
         try {
           p.clearTimer(turn.uiTimer);
-        } catch (e) {}
+        } catch (e) { swallow("conv.lifecycle", e); }
         turn.uiTimer = null;
         turn.uiRow = null;
         return;
@@ -309,7 +309,7 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
       if (!turn.running) {
         try {
           p.clearTimer(turn.uiTimer);
-        } catch (e) {}
+        } catch (e) { swallow("conv.lifecycle", e); }
         turn.uiTimer = null;
         try {
           p.setSession(turn.session);
@@ -317,7 +317,7 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
           p.setSession(turn.session); // back to the raw canonical array, like the host did
           p.updateSpacer();
           p.scrollToBottom();
-        } catch (e) {}
+        } catch (e) { swallow("conv.lifecycle", e); }
         turn.uiRow = null;
         return;
       }
@@ -336,13 +336,13 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
     let full: unknown = arr;
     try {
       full = p.ensureMessageIds(arr, key);
-    } catch (e) {}
+    } catch (e) { swallow("conv.lifecycle", e); }
     try {
       memSlots[key] = msgArrCopy(full);
-    } catch (e) {}
+    } catch (e) { swallow("conv.lifecycle", e); }
     try {
       renderSessionIntoUI(arr);
-    } catch (e) {}
+    } catch (e) { swallow("conv.lifecycle", e); }
   }
 
   // Page-lifetime memory-slot cache, fully decoupled from the persistence toggle: only effective
@@ -353,7 +353,7 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
     try {
       const full = p.ensureMessageIds(p.getSession(), key);
       memSlots[key] = msgArrCopy(full);
-    } catch (e) {}
+    } catch (e) { swallow("conv.lifecycle", e); }
   }
 
   function memRestoreSlot(key: string): boolean {
@@ -376,7 +376,7 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
       p.writeSessionBlob(JSON.stringify(all));
       p.bumpSlotMeta(key);
       p.touchConv(key, {}); // refresh last-activity so the list sorts by time
-    } catch (e) {}
+    } catch (e) { swallow("conv.lifecycle", e); }
   }
 
   // List every conversation (role-independent) with participant info for the sidebar. The
@@ -385,7 +385,7 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
     let cards: unknown = [];
     try {
       cards = p.listAllCards();
-    } catch (e) {}
+    } catch (e) { swallow("conv.lifecycle", e); }
     return arrOf(
       p.buildConversationList({
         all: p.loadAllSessions(),
@@ -417,7 +417,7 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
     p.touchConv(id, { name: trimmed, charId: p.activeCardId() });
     try {
       p.recordConv(id, p.loadConvMeta()[id] || { name: trimmed, createdAt: Date.now() }, "create");
-    } catch (e) {}
+    } catch (e) { swallow("conv.lifecycle", e); }
     p.setActiveConvId(id);
     loadConvIntoUI(id);
     return id;
@@ -440,13 +440,13 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
       delete all[convId];
       if (Object.keys(all).length === 0) p.removeSessionBlob();
       else p.writeSessionBlob(JSON.stringify(all));
-    } catch (e) {}
+    } catch (e) { swallow("conv.lifecycle", e); }
     p.writeChatTombstone(convId); // cross-device: without it the other device pulls it back
     p.recordConv(convId, null, "delete");
     p.removeSummary(convId); // the compressed history of a deleted conversation must not linger
     // Cold truth cascade (T3-D): events + messages + the summaries row. Best effort — a data
     // plane that is offline must not block the local delete.
-    try { if (p.removeColdSession) p.removeColdSession(convId); } catch (e) {}
+    try { if (p.removeColdSession) p.removeColdSession(convId); } catch (e) { swallow("conv.lifecycle", e); }
     // Also drop the conversation's agent workspace files, or they become unreadable orphans.
     p.agentWorkspaceRemove(convId);
     const meta = p.loadConvMeta();

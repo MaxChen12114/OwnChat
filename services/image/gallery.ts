@@ -10,8 +10,14 @@
  * The cloud gallery routes this used to call are gone; the "uploaded" branch is kept only so older
  * entries that still carry a key keep rendering. Everything new is `local`, cached under a
  * per-item key, and the module says so out loud rather than pretending there is a server.
+ *
+ * The list/blob store, the workshop tab and the product live one directory down behind the resolved
+ * dependency object; this file keeps the pure metadata rules and assembles the product.
  * @module services/image/gallery
  */
+import type { GalleryDeps } from "./gallery/deps";
+import type { GalleryRuntime } from "./gallery/facade";
+import { createGallery } from "./gallery/facade";
 
 export const LS_META = "cfw_image_gallery_v1";
 export const IDB_NAME = "cfw_image_gallery";
@@ -79,8 +85,9 @@ export function visible(items: GalleryItem[]): GalleryItem[] {
 export function makeItem(o: {
   id: string;
   src: string;
-  kind?: string;
-  prompt?: string;
+  /** Caller-supplied caption parts; anything that is not a string normalises to "". */
+  kind?: unknown;
+  prompt?: unknown;
   ts: number;
 }): GalleryItem {
   return {
@@ -133,4 +140,18 @@ export function fallbackUrlOf(item: GalleryItem): string {
 /** Download URL for the cache fill: a keyed entry is already ours, a source URL goes via the proxy. */
 export function downloadUrlOf(item: GalleryItem): string {
   return item.key ? item.url : "/img/dl?url=" + encodeURIComponent(item.src);
+}
+
+/* ── Product assembly ────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Build the gallery product and its mount pass.
+ *
+ * Private on purpose: the export bridge keeps naming only the metadata rules above. The adapter
+ * provides the product under the frozen `gallery` contract and runs watch/pull on DOM ready.
+ * @param deps - the dependency object resolved by tooling/l0/wiring/image-gallery.js.
+ * @returns The five-member product plus the tab hook.
+ */
+function initGallery(deps: GalleryDeps): GalleryRuntime {
+  return createGallery(deps);
 }

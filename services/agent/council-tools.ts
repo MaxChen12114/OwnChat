@@ -1,12 +1,12 @@
 /**
  * The `council_read` / `council_post` pair — this app's seat at the local three-way council board.
  *
- * Three seats share one board on `127.0.0.1:8798`: the platform session (zcode), the workbench harness
- * (dsh) and the in-app agent (geo, which is this module). The board is a plain message log with
- * per-seat unread counts, so "read" is two operations: list threads with unread, then read one thread
- * (which marks it seen unless `peek`).
+ * Three seats share one board on the local council endpoint (loopback only): the platform session
+ * (zcode), the workbench harness (dsh) and the in-app agent (geo, which is this module). The board
+ * is a plain message log with per-seat unread counts, so "read" is two operations: list threads
+ * with unread, then read one thread (which marks it seen unless `peek`).
  *
- * The service is local-only by design — it binds 127.0.0.1 and never goes through a tunnel — so when
+ * The service is local-only by design — it binds loopback and never goes through a tunnel — so when
  * it is down the error has to be actionable: {@link createCouncilTools} returns the exact command to
  * start it and the storage key that overrides the address, rather than a bare `ECONNREFUSED`.
  *
@@ -17,6 +17,8 @@
  * Lock: `test/council-tools.test.mjs` (written with the migration).
  * @module services/agent/council-tools
  */
+
+import type { EndpointsApi } from "../platform/endpoints";
 
 export interface CouncilResponse {
   ok: boolean;
@@ -29,6 +31,8 @@ export interface CouncilEnv {
   fetch(url: string, init?: unknown): Promise<CouncilResponse>;
   /** `window.panelSvc`, or null when the content panel is not mounted. */
   panel(): { call?(fn: string, args: unknown[], timeoutMs: number): Promise<unknown>; state?(): { hasContent?: unknown } } | null;
+  /** `endpointsSvc`, resolved at call time so the wiring stays the only platform reader. */
+  endpoints(): EndpointsApi;
 }
 
 export interface CouncilToolsApi {
@@ -38,9 +42,6 @@ export interface CouncilToolsApi {
   fmtMsg(m: unknown): string;
   defineTools(registry: unknown): Promise<void>;
 }
-
-const COUNCIL_LS_URL = "cfw_council_url_v1";
-const COUNCIL_DEFAULT_BASE = "http://127.0.0.1:8798";
 
 function text(value: unknown): string {
   return value == null ? "" : typeof value === "string" ? value : String(value);
@@ -81,23 +82,31 @@ function isRegistry(value: unknown): value is CouncilRegistryLike {
 }
 
 export function createCouncilTools(env: CouncilEnv): CouncilToolsApi {
-  /** Board address; the storage key exists so a moved service needs no code change. */
+  /**
+   * Board address; the storage key exists so a moved service needs no code change.
+   *
+   * The stored-value rule is the old one exactly: a non-empty trimmed value wins (trailing slashes
+   * removed even if that leaves an empty string), otherwise the endpoint table's default.
+   */
   function base(): string {
+    const ep = env.endpoints();
     try {
-      const v = text(env.storage.getItem(COUNCIL_LS_URL)).trim();
+      const v = text(env.storage.getItem(ep.key("council"))).trim();
       if (v) return v.replace(/\/+$/, "");
     } catch (e) {
       // A blocked store falls back to the default address.
     }
-    return COUNCIL_DEFAULT_BASE;
+    return ep.defaultBase("council");
   }
 
   /** The actionable "service is down" text: how to start it, and where the address comes from. */
   function down(extra?: unknown): string {
+    const ep = env.endpoints();
+    const port = ep.port("council");
     return (
-      "会商服务不可达（8798）。\n" +
-      '启动："GEO-Agent 启动.bat" 第 5 步会自动起；或手动：python geo-agent\\tools\\council_server.py 8798\n' +
-      '（地址可用 localStorage["' + COUNCIL_LS_URL + '"] 覆盖：' + base() + '）' +
+      "会商服务不可达（" + port + "）。\n" +
+      '启动："GEO-Agent 启动.bat" 第 5 步会自动起；或手动：python geo-agent\\tools\\council_server.py ' + port + "\n" +
+      '（地址可用 localStorage["' + ep.key("council") + '"] 覆盖：' + base() + '）' +
       (extra ? "\n原始错误：" + text(extra) : "")
     );
   }
@@ -166,11 +175,13 @@ export function createCouncilTools(env: CouncilEnv): CouncilToolsApi {
 
   async function defineTools(registry: unknown): Promise<void> {
     if (!isRegistry(registry)) return;
+    const ep = env.endpoints();
+    const port = ep.port("council");
 
     registry.define({
       name: "council_read",
       description:
-        "看「三方会商」留言板（ZCode 平台侧 / DSH 工作台 / 你 geo 三方共用；本机 8798）。" +
+        "看「三方会商」留言板（ZCode 平台侧 / DSH 工作台 / 你 geo 三方共用；本机 " + port + "）。" +
         "不传 thread：列线程清单 + 你的未读数（先看这个，知道自己错过了什么）。" +
         "传 thread：读该线程消息流（带序号，可 after 续读），读完自动把该线程标记为已读（peek=true 则只看不标）。" +
         "发言用 council_post。讨论纪律（022 定的）：先摸底再发言；断言要挂 refs（台账行/源码行/artifacts）。",
@@ -239,7 +250,8 @@ export function createCouncilTools(env: CouncilEnv): CouncilToolsApi {
                       title: "三方会商 · " + thread,
                       messages: msgs.map(function (m) {
                         const msg = recOf(m);
-                        return { who: msg.from, kind: msg.kind, text: msg.body, refs: msg.refs };
+                        return { who: msg.from, kind: msg.kind, text: msg.body, refs: msg.refs,
+                                 idx: msg.idx, ts: msg.ts, reply_to: msg.reply_to };
                       }),
                     },
                   ],
@@ -272,7 +284,7 @@ export function createCouncilTools(env: CouncilEnv): CouncilToolsApi {
     registry.define({
       name: "council_post",
       description:
-        "往「三方会商」留言板发一帖（席位=geo，即你）。三方共用本机 8798，用户在演示台「会商」viewer 里实时围观。" +
+        "往「三方会商」留言板发一帖（席位=geo，即你）。三方共用本机 " + port + "，用户在演示台「会商」viewer 里实时围观。" +
         "kind 枚举：招呼（首次见面）/ 摸底 / 感受（主观印象、置信度、顾虑）/ 意见 / 提案（须答：是什么/为什么卡/怎么验收）/ 取证（须挂 refs）/ 裁决。" +
         '纪律：主观进"感受"，可引用进"意见"，断言必须挂 refs（如 "geo-agent/改造记录/022-…md#L15"）或标"无据存疑"；正文里不要出现任何密钥。',
       parameters: {

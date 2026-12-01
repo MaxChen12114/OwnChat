@@ -20,9 +20,31 @@
  * @module services/agent-host/turn-runtime
  */
 
+import type { ChatMessage } from "../chat/context";
+
+export interface TurnStepsUi {
+  element?: HTMLElement;
+  roundThinking?(text: string): void;
+  finish?(reason: string): void;
+  preamble?(text: string): void;
+}
+
+export interface TurnUiRow {
+  rowEl: HTMLElement;
+  bubble: HTMLElement;
+}
+
+export interface TurnPartialStream {
+  full: string;
+  fullReasoning: string;
+  speakerId: string;
+  speakerName: string;
+  speakerIcon: string;
+}
+
 export interface TurnRuntimePorts {
   getActiveConvId?: () => string;
-  getSession?: () => unknown[];
+  getSession?: () => ChatMessage[];
   persistSession?: (convId: string, session: unknown[]) => void;
   onChange?: () => void;
   afterEnd?: () => void;
@@ -36,24 +58,25 @@ export interface Turn {
   convId: string;
   kind: string;
   /** The canonical session array for this conversation. Never wiped in place. */
-  session: unknown[];
+  session: ChatMessage[];
   controller: AbortController;
   gen: number;
   alive: boolean;
   running: boolean;
   discard: boolean;
   stopped: boolean;
+  stopping: boolean;
   deleted: boolean;
   partialText: string;
   partialReasoning: string;
   steerQueue: unknown[];
   imageQueue: unknown[];
-  partialStream: unknown;
-  uiRow: unknown;
+  partialStream: TurnPartialStream | null;
+  uiRow: TurnUiRow | null;
   uiTimer: ReturnType<typeof setInterval> | null;
   /** Tool-call and reasoning records for replay after the user switches away and back. */
-  rounds: unknown[];
-  stepsUI: unknown;
+  rounds: Array<Record<string, unknown>>;
+  stepsUI: TurnStepsUi | null;
   startedAt: number;
   /** Persist with a tombstone check: a deleted conversation must not be resurrected by a late write. */
   persist: () => void;
@@ -134,6 +157,7 @@ export function createTurnRuntime(host: TurnRuntimePorts | undefined): TurnRunti
       running: true,
       discard: false,
       stopped: false,
+      stopping: false,
       deleted: false,
       partialText: "",
       partialReasoning: "",
@@ -149,7 +173,7 @@ export function createTurnRuntime(host: TurnRuntimePorts | undefined): TurnRunti
         if (turn.deleted) return;
         try {
           persistSession(turn.convId, turn.session);
-        } catch (e) {}
+        } catch (e) { swallow("agent.turn-runtime", e); }
       },
     };
     turns.set(convId, turn);
@@ -169,14 +193,14 @@ export function createTurnRuntime(host: TurnRuntimePorts | undefined): TurnRunti
       if (!keepTimer) {
         try {
           clearInterval(turn.uiTimer);
-        } catch (e) {}
+        } catch (e) { swallow("agent.turn-runtime", e); }
         turn.uiTimer = null;
       }
     }
     if (turns.get(turn.convId) === turn) turns.delete(turn.convId);
     try {
       turn.persist();
-    } catch (e) {}
+    } catch (e) { swallow("agent.turn-runtime", e); }
     onChange();
     // Realtime events are held while a turn is active; applying them after it ends keeps the stream
     // from being interrupted mid-flight.
@@ -184,7 +208,7 @@ export function createTurnRuntime(host: TurnRuntimePorts | undefined): TurnRunti
       defer(() => {
         afterEnd();
       });
-    } catch (e) {}
+    } catch (e) { swallow("agent.turn-runtime", e); }
   }
 
   function hasActive(convId: string): boolean {

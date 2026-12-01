@@ -22,9 +22,10 @@ nothing else will ever share may stay a flat `tools/<name>.ts` until it earns a 
 Here: the orchestration a tool performs — recursion ceilings, the child's permission profile,
 retry policy, how a failure is normalised — and the schema-shaped decisions that come with it.
 
-Not here: the tool list. The `define({...})` calls stay in the bundle that assembles the registry
-(`public/shared/agent/tools.js` today), because that file is the one place that decides which tools
-a profile exposes. Splitting the list across directories would make “what does `core` see” a grep.
+Not here: the tool definitions. The `define({...})` calls live in the bundle that assembles the
+registry — `services/tools/agent/tools.ts` (policy + assembly) plus its per-domain factories under
+`services/tools/agent/tools/`, because that is the one place that decides what a profile exposes.
+Splitting the list across directories would make “what does `core` see” a grep.
 
 ## Vocabulary
 

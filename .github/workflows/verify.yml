@@ -20,12 +20,17 @@ jobs:
         with:
           node-version: 24
 
-      # 生成提示词注册表（src/prompts/*/index.js 是生成物，不入库），再跑真语法门。
-      # 别用 node --check：本仓库没有 package.json，Node 的语法探测路径会漏报结构错误
-      # （tooling/scripts/check-syntax.mjs 的注释里有实测记录）。
-      - name: Generate registries and run syntax gate
+      # bundle 步骤是唯一用到外部工具的地方（esbuild）；公开镜像自带最小构建清单
+      # tooling/build（只依赖 esbuild）。产物不入库，prepare 会从源重建全部页面脚本。
+      - name: Install build toolchain
+        run: npm ci --prefix tooling/build
+
+      # public/ 是生成目录，仓库里只有 TS 真源：先把产物物化出来，后续门禁才有东西可查。
+      # gen-prompts 已包含在 prepare 里；再跑真语法门。别用 node --check：本仓库没有根
+      # package.json，Node 的语法探测路径会漏报结构错误（tooling/scripts/check-syntax.mjs 的注释里有实测记录）。
+      - name: Prepare public artifacts and run syntax gate
         run: |
-          node tooling/scripts/gen-prompts.mjs
+          node tooling/l0/prepare.mjs
           node tooling/scripts/check-syntax.mjs
 
       # 代码里不许出现过程文档（方案 / 计划 / 施工单 / 轮次账本）的文件名或章节号。
@@ -54,8 +59,16 @@ jobs:
       - name: Emitted products match their TS sources
         run: node tooling/l0/emit.mjs --check
 
+      - name: Bundle artifacts match their sources
+        run: node tooling/l0/bundle.mjs --check
+
       - name: Boot manifest matches scripts.json
         run: node tooling/l0/build.mjs --check
 
       - name: Tool manifest matches the runtime capture
         run: node tooling/l0/tools-manifest.mjs --check
+
+      # 产物出处门禁：public/ 下每一份 .js 都要说得出生产者（TS 发射 / bundle / 显式边界），
+      # 页面 <script src> 必须指向已登记且存在的产物。产物不入库后，这条门禁是「谁生成了它」的唯一裁判。
+      - name: Public artifacts have a registered producer
+        run: node tooling/scripts/check-public-artifacts.mjs

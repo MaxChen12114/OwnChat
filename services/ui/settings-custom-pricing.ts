@@ -107,8 +107,7 @@ export function createSettingsCustomPricing(ports: PricingPorts): PricingApi {
       all[key] = { cache_hit: cacheHit, input, output };
       try {
         ports.setItem(CUSTOM_PRICING_KEY, JSON.stringify(all));
-      } catch (e) {
-      }
+      } catch (e) { swallow("ui.settings-custom-pricing", e); }
       return true;
     },
     remove: (id) => {
@@ -124,8 +123,7 @@ export function createSettingsCustomPricing(ports: PricingPorts): PricingApi {
       delete all[key];
       try {
         ports.setItem(CUSTOM_PRICING_KEY, JSON.stringify(all));
-      } catch (e) {
-      }
+      } catch (e) { swallow("ui.settings-custom-pricing", e); }
     },
     parsePrice,
   };

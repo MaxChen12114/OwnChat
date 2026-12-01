@@ -65,7 +65,7 @@ Windows 上可以双击 `start-local.cmd`，它执行同一条命令。
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MaxChen12114/OwnChat)
 
-按钮会把仓库克隆到你的 GitHub、创建 KV 与 D1，并询问密钥。部署脚本会执行数据库迁移，第一次打开即使用统一 schema。
+按钮会把仓库克隆到你的 GitHub、创建 KV 与 D1，并询问密钥。部署脚本会执行数据库迁移，第一次打开即使用统一 schema。页面脚本不随仓库提交：构建步骤会自动执行 `npm ci --prefix tooling/build` 安装打包器，再从源码重建全部产物。
 
 <details>
 <summary>命令行部署</summary>
@@ -88,7 +88,7 @@ wrangler d1 migrations apply TAVERN_EVENTS --remote
 wrangler secret put DEEPSEEK_API_KEY     # 或 NVIDIA_API_KEY，用哪个配哪个
 wrangler secret put CHAT_PASSWORD        # 不设即访客模式
 
-# 部署；构建步骤会重新生成提示词注册表并跑语法门
+# 部署；构建会先装 esbuild（npm ci --prefix tooling/build），再重建页面产物并跑语法门
 wrangler deploy
 ```
 

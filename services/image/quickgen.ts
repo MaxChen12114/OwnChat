@@ -12,8 +12,17 @@
  *
  * The SSE parsing is here too: streaming a chat completion is text bookkeeping, and keeping it out
  * of the wiring is what makes it testable without a server.
+ *
+ * The panels, the streamed request, the alerts and the mount live one directory down behind the
+ * resolved dependency object; this file keeps the rules and assembles them into one product.
  * @module services/image/quickgen
  */
+import type { QuickgenDeps } from "./quickgen/deps";
+import type { QuickgenPanel } from "./quickgen/panel";
+import { createQuickgenState } from "./quickgen/state";
+import { createQuickgenEngine } from "./quickgen/engine";
+import { createQuickgenActions } from "./quickgen/actions";
+import { createQuickgenPanel } from "./quickgen/panel";
 
 export type QuickKind = "character" | "scene";
 
@@ -207,7 +216,7 @@ export function createQuickgen(ports: QuickgenPorts): Quickgen {
   function setMode(m: string): void {
     try {
       ports.storage.setItem(LS_MODE, m);
-    } catch (e) {}
+    } catch (e) { swallow("image.quickgen", e); }
   }
 
   function lastImage(kind: QuickKind): string {
@@ -221,13 +230,13 @@ export function createQuickgen(ports: QuickgenPorts): Quickgen {
   function setLastImage(kind: QuickKind, url: string): void {
     try {
       ports.storage.setItem(LS_IMG[kind], url);
-    } catch (e) {}
+    } catch (e) { swallow("image.quickgen", e); }
   }
 
   function clearLastImage(kind: QuickKind): void {
     try {
       ports.storage.removeItem(LS_IMG[kind]);
-    } catch (e) {}
+    } catch (e) { swallow("image.quickgen", e); }
   }
 
   function styled(prompt: string): string {
@@ -259,4 +268,24 @@ export function createQuickgen(ports: QuickgenPorts): Quickgen {
   }
 
   return { mode, setMode, lastImage, setLastImage, clearLastImage, buildPrompt, editInstruction, styled };
+}
+
+/* ── Product assembly ────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Build and mount the quick panels.
+ *
+ * Private on purpose: the export bridge keeps naming only the pure helpers above. The port order is
+ * the old closure's order — engine (storage + ask) → state → actions → mount — and the boot hook is
+ * the old script's tail (`DOMContentLoaded`, or immediately when already parsed).
+ * @param deps - the dependency object resolved by tooling/l0/wiring/image-quickgen.js.
+ * @returns The mount handle (the adapter only needs the boot side effect).
+ */
+function initQuickgen(deps: QuickgenDeps): QuickgenPanel {
+  const engine = createQuickgenEngine(deps, appendSse);
+  const state = createQuickgenState();
+  const actions = createQuickgenActions(deps, state, engine);
+  const panel = createQuickgenPanel(deps, engine, actions);
+  deps.dom.whenReady(panel.init);
+  return panel;
 }

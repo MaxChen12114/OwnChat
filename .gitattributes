@@ -28,7 +28,9 @@ public/services/**/*.js text eol=lf
 # 接线文件被 tooling/l0/emit.mjs 逐字节拼在产物尾部,同样必须 LF(否则产物尾部是 CRLF、头部是 LF 的混合体)
 # 通配用 ** 覆盖 tooling/l0/wiring/app/ 与 tooling/l0/wiring/settings/ 的拆件片段:它们同样是产物尾部,
 # 此前只锁一层,导致 app.js / settings.js / tools.js 在 Windows 上被 emit --write 反复重写。
+# 2026-11-30 接线 TS 化：*.ts 是当前真源（emit 剥类型后拼进产物），旧 *.js 规则保留给历史检出。
 tooling/l0/wiring/**/*.js text eol=lf
+tooling/l0/wiring/**/*.ts text eol=lf
 
 # 2026-11-28: core/ 与 lib/ 的 TS 源、以及 public/shared/{core,lib}/ 的产物同样按字节比对
 # （tooling/l0/emit.mjs 的 LIB_WIRINGS 让 lib/ 走同一条发射路径），不锁 LF 就是上面 services 那条
@@ -37,3 +39,17 @@ core/**/*.ts text eol=lf
 lib/**/*.ts text eol=lf
 public/shared/core/**/*.js text eol=lf
 public/shared/lib/**/*.js text eol=lf
+
+# 2026-11-30: L3 bundle 源与产物同样按字节比对（tooling/l0/bundle.mjs --check），且 sourcemap 的
+# sourcesContent 内嵌源文本：源/产物不锁 LF 时，Windows 检出 CRLF 会让 4 个 bundle 的 map 永久漂移。
+# mobile-shell 的入口源仍住 public/shell/，也被 sourcesContent 内嵌，一并锁死。
+tooling/bundles/** text eol=lf
+public/bundles/** text eol=lf
+public/shell/mobile-entry.js text eol=lf
+
+# 2026-11-30 wave3: shell/runtime TS 源与固定 URL 产物由 emit 的 PLAIN_SOURCES 按字节比对，
+# 同样必须 LF；否则 Windows 检出 CRLF 会让产物永久漂移。
+tooling/shell/** text eol=lf
+public/service-worker.js text eol=lf
+public/js/text/boot/sw-register.js text eol=lf
+public/shared/panel/stage-call-client.js text eol=lf

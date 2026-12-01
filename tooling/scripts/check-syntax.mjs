@@ -4,16 +4,18 @@
 // file holding `export default {...}` plus one extra `}` exits 0 under `node --check xxx.js` while
 // executing or bundling it reports `Unexpected "}"`. With no package.json, Node guesses ESM vs CJS
 // and that probe path swallows the error — a check that goes green for the wrong reason is worse
-// than none. That is how a stray `}` reached src/worker.js on 2026-10-05 and was caught only by
+// than none. That is how a stray `}` reached src/worker.js (now .ts) on 2026-10-05 and was caught only by
 // wrangler's esbuild. Renaming the same file to .mjs does make `--check` fail, so ESM sources are
 // copied into a temp dir as .mjs and parsed there (parse only, never execute).
 //
-// wrangler parses just the import chain of src/worker.js; public/** is invisible to it, so a broken
+// wrangler parses just the import chain of src/worker.ts; public/** is invisible to it, so a broken
 // frontend script uploads and ships silently. This gate covers public/ and tooling/l0/ as well.
 //
 // Parser choice:
 //   classic scripts (public/js/**, inline <script>) -> `new vm.Script(...)`, real parse with line/col
 //   ES modules (src/**, tooling/scripts/*.mjs, tooling/l0/**)       -> temp .mjs copy + `node --check`, no side effects
+//   .ts sources (src/** hand-written)  -> stripTypeScriptTypes first, then the same temp .mjs parse. src/prompts/**/
+//     index.js are generated data products and go through the plain ESM branch like any other module.
 //   inline HTML blocks blank out `<!-- -->` first, because that text contains the literal `<script`
 //   and without stripping, span extraction lands in the wrong place.
 //

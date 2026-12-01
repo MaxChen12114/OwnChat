@@ -12,9 +12,14 @@
  * objects a lifecycle once their code is loaded.
  *
  * P0 is kernel-only: nothing wires it into the app yet. That is what makes the semantics testable
- * without touching the frozen `window.__*` surface.
+ * without touching the frozen `window.__*` surface. The browser host — the plugin registry, the
+ * private root, the two default ports — is the typed factory set under core/runtime/; deps.ts there
+ * is the one platform reader.
  * @module core/runtime
  */
+import { resolveRuntimeHostDeps } from "./runtime/deps.ts";
+import { createRuntimeCoreProduct } from "./runtime/product.ts";
+import type { RuntimeCoreProduct } from "./runtime/product.ts";
 
 /** Undo one side effect. Returning it from `effect`/`apply` is mandatory for managed effects. */
 export type Disposer = () => void;
@@ -415,4 +420,18 @@ export class RuntimeContext {
 /** Create a root context. `parent` is only for internal forks; exposed for tests. */
 export function createContext(parent: RuntimeContext | null = null): RuntimeContext {
   return new RuntimeContext(parent);
+}
+
+/**
+ * Assemble the page host over the browser globals (core/runtime/*.ts).
+ *
+ * The kernel above stays a pure context factory; the plugin registry, the private root, the loud `db`
+ * stub and the two default ports live one directory down, and `runtime/deps.ts` is the one file that
+ * reads `dbSvc`, `authSvc`, `byoProviderSvc` and the page's `fetch`. The adapter
+ * (tooling/l0/wiring/runtime.js) assigns the result to `window.runtimeCore`; the export bridge
+ * (`createContext`, `RuntimeContext`) is unchanged.
+ * @returns The object the adapter assigns to `window.runtimeCore`.
+ */
+function initRuntimeCore(): RuntimeCoreProduct {
+  return createRuntimeCoreProduct(resolveRuntimeHostDeps());
 }

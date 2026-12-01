@@ -20,10 +20,16 @@
  *
  * Boundary: no DOM types, no storage reads, no shell globals. The wiring supplies the shell probe,
  * the base, the fetch and the token reader, so every decision here runs in a Node test unchanged.
+ * The browser half — shell probe, pre-router fetch capture, token read, the URL router, the boot gate
+ * and the saved-base handshake — is the typed factory set under services/platform/host/; deps.ts
+ * there is the one platform reader.
  * @module services/platform/host
  */
 
 import type { SecretPort, TransportPort, TransportRequest, TransportResponse } from "../../core/ports";
+import { resolveHostDeps } from "./host/deps";
+import { createHostProduct } from "./host/product";
+import type { HostProduct } from "./host/product";
 
 /** The subset of `fetch` this module needs; a real `fetch` is structurally assignable. */
 export interface HostFetchResponse {
@@ -524,4 +530,18 @@ export function createHostRegistry(options: HostRegistryOptions): HostRegistry {
     key: () => secretPort,
     decision: () => decision,
   };
+}
+
+/**
+ * Assemble the host product over the browser globals (services/platform/host/*.ts).
+ *
+ * The registry and its pure decisions stay above; the shell probe, the pre-router fetch capture, the
+ * URL router, the `/config.js` boot gate and the saved-base handshake live one directory down, and
+ * `host/deps.ts` is the one file that reads `dbSvc`, `tauriSvc`, `authSvc`, `location` and `fetch`.
+ * The adapter (tooling/l0/wiring/host.js) publishes the result as `window.hostSvc`; without the DbPort
+ * facade this answers null and nothing is published, exactly like the old early return.
+ * @returns The facade, or null when `dbSvc` has not mounted.
+ */
+function initHostProvider(): HostProduct | null {
+  return createHostProduct(resolveHostDeps());
 }

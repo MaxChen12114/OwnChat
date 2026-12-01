@@ -9,10 +9,14 @@
  *    falling back to it for a user's own endpoint would send one provider's credential to another.
  *  - A guest may not use a `site` transport channel at all — it would spend the site owner's quota.
  *
- * Everything effectful (fetch, FormData, FileReader, canvas, localStorage) stays in the wiring; this
- * module is pure so the request shapes can be asserted without a network or a DOM.
+ * Everything effectful (fetch, FormData, FileReader, canvas, localStorage) lives one directory down,
+ * behind the resolved dependency object that `tooling/l0/wiring/image-common.js` builds. This file
+ * is the pure half, so the request shapes can be asserted without a network or a DOM.
  * @module services/image/common
  */
+import type { ImageCommonDeps } from "./common/deps";
+import type { ImageCommonProduct } from "./common/facade";
+import { createImageCommon } from "./common/facade";
 
 export interface ImageEndpoints {
   generations: string;
@@ -327,4 +331,19 @@ export function isInline(url: unknown): boolean {
 /** Keep the compressed candidate only when it actually got smaller. */
 export function preferSmaller(candidate: string, original: string): string {
   return candidate && candidate.length < original.length ? candidate : original;
+}
+
+/* ── Product assembly ────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Build the pipeline from resolved dependencies.
+ *
+ * Private on purpose: the adapter publishes the returned object under the frozen
+ * `window.imageCommonSvc` name, and the export bridge must keep naming only the pure functions
+ * above. The credential → transport → generator → base-image order is the old closure's order.
+ * @param deps - the dependency object resolved by tooling/l0/wiring/image-common.js.
+ * @returns The twelve-member product.
+ */
+function initImageCommon(deps: ImageCommonDeps): ImageCommonProduct {
+  return createImageCommon(deps);
 }
