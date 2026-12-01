@@ -53,3 +53,12 @@ tooling/shell/** text eol=lf
 public/service-worker.js text eol=lf
 public/js/text/boot/sw-register.js text eol=lf
 public/shared/panel/stage-call-client.js text eol=lf
+
+# 2026-12-01: GitHub language stats — build machinery, the local Node host and data dictionaries
+# are not product source. They stay in the repo; only their weight in the language bar is removed.
+tooling/**/*.mjs linguist-detectable=false
+tooling/**/*.js linguist-detectable=false
+server/**/*.mjs linguist-detectable=false
+public/shared/core/i18n-dict.js linguist-detectable=false
+public/shared/sim-kernel/** linguist-detectable=false
+public/tools/sandbox/kernel-bridge.js linguist-detectable=false
