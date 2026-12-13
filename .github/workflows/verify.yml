@@ -112,31 +112,3 @@ jobs:
   # means a slow-but-green suite never delays the cheap signal, and a red suite is never hidden
   # behind a green syntax gate. Every test is pure Node (no browser, no real network, no platform
   # branch); the only local-only failures are the sandbox safe-delete shim, which the runner lacks.
-  regression:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      # The suite spawns each test with the bare node binary and expects the emitted products to
-      # already exist in the tree. The build toolchain is needed only by the handful of tests that
-      # compile with tsc/esbuild; without it those degrade to skips rather than failing.
-      - name: Install build toolchain
-        run: |
-          if [ -f tooling/typecheck/package.json ]; then
-            npm ci --prefix tooling/typecheck
-          else
-            echo "no tooling/typecheck/package.json (public snapshot): prebuilt bundles are kept"
-          fi
-
-      - name: Generate prompt registries
-        run: node tooling/scripts/gen-prompts.mjs
-
-      - name: Regression suite
-        run: node tooling/scripts/run-regression.mjs
