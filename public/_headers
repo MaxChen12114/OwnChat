@@ -1,0 +1,22 @@
+# Cloudflare Workers static assets headers.
+# 2026-12-13: the shell Service Worker precaches "/" and the CSS. Without no-cache on the HTML and
+# the SW script itself, a normal tab / app WebView keeps receiving the previous index from the old
+# SW/HTTP cache after a deploy (incognito has no old SW, hence the difference). no-cache means
+# revalidate — offline fallback still works, but every navigation checks the network first.
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/service-worker.js
+  Cache-Control: no-cache
+
+# 2026-12-13: 桌面端 UI 包的清单与签名。manifest 决定“要下载哪些字节”，缓存住一份旧清单
+# 会让更新被静默跳过；签名同理必须每次重新取。清单由 wrangler [build] 在 dist 之后生成；
+# 签名只可能是 GHA 用私钥签好、随 ui-release/ 提交后被构建原样复制进来的（Worker 永不签名）。
+/ui-manifest.json
+  Cache-Control: no-cache
+
+/ui-manifest.json.sig
+  Cache-Control: no-cache

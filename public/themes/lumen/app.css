@@ -15,9 +15,9 @@
    .theme-swatch 统一供给；这里只提供流光的内部色板，避免它比另外三张卡亮一档。 */
 .theme-swatch-lumen {
   background:
-    radial-gradient(circle at 74% 88%, #ffe6cf 0 22%, transparent 58%),
-    radial-gradient(circle at 24% 26%, rgba(255, 255, 255, .9), transparent 62%),
-    linear-gradient(135deg, #ffe6e0 0%, #d6e8ff 100%);
+    radial-gradient(circle at 74% 88%, #ffe6cf 0 22%, transparent 58%), /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
+    radial-gradient(circle at 24% 26%, var(--fill-strong), transparent 62%),
+    linear-gradient(135deg, #ffe6e0 0%, #d6e8ff 100%); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
 }
 
 /* ── Window field: the gradient the glass samples ──────────────────────────── */
@@ -133,12 +133,10 @@ html[data-theme="lumen"] .pill:focus:not(:focus-visible) {
 html[data-theme="lumen"] .bubble { box-shadow: var(--dg-card-shadow); }
 html[data-theme="lumen"] .bubble.ai {
   background: var(--bubble-ai);
-  border-color: var(--dg-card-border);
   color: var(--dg-text-primary);
 }
 html[data-theme="lumen"] .bubble.user {
   background: var(--bubble-user);
-  border-color: var(--dg-accent-border);
   color: var(--dg-text-primary);
 }
 html[data-theme="lumen"] .avatar.bot {
@@ -183,28 +181,19 @@ html[data-theme="lumen"] .sidebar-title {
   border-color: var(--dg-accent-border);
   color: var(--dg-accent-text);
 }
-html[data-theme="lumen"] .sidebar-divider { background: var(--dg-timeline-grid); }
-html[data-theme="lumen"] .sidebar-btn {
-  background: transparent;
-  border-color: transparent;
-  color: var(--dg-text-secondary);
-  border-radius: 8px;
-}
-html[data-theme="lumen"] .sidebar-btn:hover:not([disabled]) {
+/* 2026-12-11：抽屉行统一为 .sb-row；lumen 的导航选中态改用 Daygo 的 nav-active 材质。 */
+html[data-theme="lumen"] .sb-row:hover:not([disabled]):not(.active) {
   background: var(--dg-hover-fill);
-  border-color: transparent;
   color: var(--dg-text-primary);
 }
-html[data-theme="lumen"] .sidebar-btn.active {
+html[data-theme="lumen"] .sb-row.active,
+html[data-theme="lumen"] .sb-row[aria-pressed="true"] {
   background: var(--dg-nav-active-fill);
-  border-color: var(--dg-card-border);
   color: var(--dg-text-primary);
   box-shadow: var(--dg-nav-active-shadow);
 }
-html[data-theme="lumen"] .sidebar-btn-disabled,
-html[data-theme="lumen"] .sidebar-btn[disabled] {
-  background: transparent;
-  border-color: transparent;
+html[data-theme="lumen"] .sb-row-disabled,
+html[data-theme="lumen"] .sb-row[disabled] {
   color: var(--dg-text-muted);
   opacity: .5;
 }
@@ -246,7 +235,7 @@ html[data-theme="lumen"] .input-inner {
   border: 1px solid var(--dg-input-border);
   border-radius: 12px;
   background: var(--dg-input-fill);
-  box-shadow: 0 2px 10px rgba(48, 34, 24, .06);
+  box-shadow: 0 2px 10px rgba(48, 34, 24, .06); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
   transition: border-color var(--dg-motion-base) ease, box-shadow var(--dg-motion-base) ease;
 }
 html[data-theme="lumen"] .input-inner:focus-within {
@@ -274,7 +263,7 @@ html[data-theme="lumen"] button#sendBtn:hover {
 html[data-theme="lumen"] .composer-toolbar { max-width: 780px; }
 
 /* ── Settings: dense glass, cards at the card tier ─────────────────────────── */
-html[data-theme="lumen"] #settingsMask { background: rgba(44, 42, 46, .28); }
+html[data-theme="lumen"] #settingsMask { background: rgba(44, 42, 46, .28); } /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
 html[data-theme="lumen"] #settings {
   border: 1px solid var(--dg-panel-border);
   border-radius: 14px;
@@ -340,19 +329,19 @@ html[data-theme="lumen"] #settings .toggle input[type="checkbox"] {
      secondary text colour darkens the off state without leaving the Daygo palette. */
   background: color-mix(in srgb, var(--dg-switch-track) 70%, var(--dg-text-secondary));
   border: 1px solid var(--ctl-border-strong);
-  box-shadow: inset 0 1px 2px rgba(48, 34, 24, .16);
+  box-shadow: inset 0 1px 2px rgba(48, 34, 24, .16); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
 }
 html[data-theme="lumen"] #settings .toggle input[type="checkbox"]::after {
   background: var(--dg-switch-knob);
-  box-shadow: 0 1px 3px rgba(48, 34, 24, .42), 0 0 0 1px rgba(48, 34, 24, .05);
+  box-shadow: 0 1px 3px rgba(48, 34, 24, .42), 0 0 0 1px rgba(48, 34, 24, .05); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
 }
 html[data-theme="lumen"] #settings .toggle input[type="checkbox"]:checked {
   background: var(--dg-accent);
   border-color: var(--dg-accent-strong);
 }
 html[data-theme="lumen"] #settings .toggle input[type="checkbox"]:checked::after {
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(96, 46, 16, .28);
+  background: var(--ac-contrast);
+  box-shadow: 0 1px 3px rgba(96, 46, 16, .28); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
 }
 html[data-theme="lumen"] .settings-cat-nav .scn-item { color: var(--dg-text-secondary); }
 html[data-theme="lumen"] .settings-cat-nav .scn-item.active {
@@ -387,7 +376,7 @@ html[data-theme="lumen"] .theme-sub { color: var(--dg-text-muted); }
    继承 html/body 的 #eaeaea，在亮底上直接隐形。下面按设置弹层的同一套材质补齐：
    遮罩、面板、标题、分区标题、当前角色、角色网格、关系/情绪胶囊、输入框、关闭键。 */
 html[data-theme="lumen"] .char-panel-mask {
-  background: rgba(44, 42, 46, .28);
+  background: rgba(44, 42, 46, .28); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
   -webkit-backdrop-filter: blur(6px) saturate(140%);
   backdrop-filter: blur(6px) saturate(140%);
 }
@@ -496,7 +485,6 @@ html[data-theme="lumen"] .pmenu-sec { color: var(--dg-text-muted); }
 html[data-theme="lumen"] .pmenu-time { color: var(--dg-text-muted); }
 
 /* Keep the small components that still hard-code the old blue glass in the palette. */
-html[data-theme="lumen"] .meta,
 html[data-theme="lumen"] .stats,
 html[data-theme="lumen"] .hint { color: var(--dg-text-muted); }
 html[data-theme="lumen"] .empty,
@@ -511,14 +499,26 @@ html[data-theme="lumen"] .muted { color: var(--dg-text-muted); }
     border-radius: 0;
     box-shadow: none;
   }
-  html[data-theme="lumen"] #app::before { display: none; }
+  /* 2026-12-11：窄屏不再关掉模糊层。关掉后手机上的流光只剩一块半透明白板，
+     和"没有效果"是同一件事；保留 16px 的轻量磨砂，性能交给低特效档。 */
+  html[data-theme="lumen"] #app::before {
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+  }
   html[data-theme="lumen"] #chat { padding: 0 12px; }
   html[data-theme="lumen"] .topbar-shell { padding: 8px 12px; }
   html[data-theme="lumen"] .input-floating { position: fixed; }
 }
 
 /* ── Low-effects tier (Android shell): no per-surface blur, opaque fallback ─── */
-html[data-theme="lumen"].android-app:not(.fx-rich) #app { background: var(--dg-glass-fallback); }
+/* 2026-12-11：低特效不再纯不透明 —— 那会把 CSS 色斑回退层完全盖住。保留 84%（暗色
+   90%）的磨砂面，既能透出静止色斑，也保证正文对比度。 */
+html[data-theme="lumen"].android-app:not(.fx-rich) #app {
+  background: color-mix(in srgb, var(--dg-glass-fallback) 84%, transparent);
+}
+html[data-theme="lumen"][data-scheme="dark"].android-app:not(.fx-rich) #app {
+  background: color-mix(in srgb, var(--dg-glass-fallback) 90%, transparent);
+}
 html[data-theme="lumen"].android-app:not(.fx-rich) #app::before { display: none; }
 html[data-theme="lumen"].android-app:not(.fx-rich) #settings,
 html[data-theme="lumen"].android-app:not(.fx-rich) .input-inner,

@@ -70,7 +70,7 @@ export interface SkillsCardDecl {
 export interface SkillsCardSpec {
   readonly id: string;
   readonly title: string;
-  readonly desc: string;
+  readonly desc?: string;
   readonly extra: string;
 }
 
@@ -97,6 +97,10 @@ export interface SkillsDeps {
   hasSkillsImport(): boolean;
   /** hostApi.get("skillsImport"), narrowed. */
   skillsImport(): SkillsImportPort | null;
+  /** Catalog lookup (`i18n.t`); a missing engine or key falls back to the key itself. */
+  t(key: string, params?: Record<string, unknown>): string;
+  /** Run once the active catalog is ready; runs immediately when there is no engine. */
+  copyReady(fn: () => void): void;
 }
 
 /** A record value; used to narrow the importer and the feedback facade without an assertion. */
@@ -129,6 +133,9 @@ export function resolveSkillsDeps(): SkillsDeps {
     lazyScripts[src] = new Promise<void>(function (resolve, reject) {
       const el = document.createElement("script");
       el.src = src;
+      // 2026-12-07：同 backup 的加载器——按需产物已改 ESM，经典 <script> 遇到 export 会 SyntaxError。
+      // 统一按 module 加载（经典 IIFE 作为 module 执行同样合法）。
+      el.type = "module";
       el.onload = function () {
         resolve();
       };
@@ -174,6 +181,41 @@ export function resolveSkillsDeps(): SkillsDeps {
   function feedback(): SkillsFeedbackPort | null {
     const raw: unknown = window.hostApi.service("feedbackSvc");
     return isFeedbackPort(raw) ? raw : null;
+  }
+
+  /** The bilingual engine facade (`hostApi.get("i18n")`), or null before/without it. */
+  function i18nOf(): Record<string, unknown> | null {
+    try {
+      const raw: unknown = window.hostApi.get("i18n");
+      return isRecord(raw) ? raw : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function t(key: string, params?: Record<string, unknown>): string {
+    const api = i18nOf();
+    const fn = api ? api["t"] : null;
+    if (typeof fn !== "function") return key;
+    try {
+      return String(Reflect.apply(fn, api, [key, params]));
+    } catch (e) {
+      return key;
+    }
+  }
+
+  function copyReady(fn: () => void): void {
+    const api = i18nOf();
+    const whenReady = api ? api["whenReady"] : null;
+    if (typeof whenReady === "function") {
+      try {
+        Reflect.apply(whenReady, api, [fn]);
+        return;
+      } catch (e) {
+        /* paint with whatever the engine has */
+      }
+    }
+    fn();
   }
 
   return {
@@ -226,5 +268,7 @@ export function resolveSkillsDeps(): SkillsDeps {
       const raw: unknown = window.hostApi.get("skillsImport");
       return isImportPort(raw) ? raw : null;
     },
+    t: t,
+    copyReady: copyReady,
   };
 }

@@ -4,9 +4,9 @@
 // and the voice session). This file owns the frozen global contract only.
 //
 // Public API (host-provided ports in parentheses):
-//   __composer.create(host) → { updateSendBtnState, wireInput, setupResizeObserver,
-//     setupViewportListener, setupWindowResize, syncKbVar, updateAtMenu, closeAtMenu,
-//     mentionKeydown, insertMention, wireMention, setupVoiceInput, _mentionDebug, _debugKb }
+//   __composer.create(host) → { updateSendBtnState, noteSendCommitted, wireInput,
+//     setupResizeObserver, setupViewportListener, setupWindowResize, syncKbVar, updateAtMenu,
+//     closeAtMenu, mentionKeydown, insertMention, wireMention, setupVoiceInput, _mentionDebug, _debugKb }
 //   host: getInput / getComposer / getSendBtn / sendIconHtml / stopIconHtml / isAgentRunning /
 //         onLayoutChange / isGroupChatActive / getSceneCards
 //

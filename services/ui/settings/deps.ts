@@ -24,8 +24,9 @@
  * @module services/ui/settings/deps
  */
 import type { CompactConfig } from "../../chat/context";
+import type { HostApiNameReader } from "../../../core/host-api";
 import type { ModelEntry } from "../../model-router/providers";
-import type { EndpointsApi } from "../../platform/endpoints";
+import type { EndpointName, EndpointsApi } from "../../platform/endpoints";
 import type { SlotRegistryRuntime } from "../../../core/slot-registry";
 import type { BindApi } from "../bind";
 import type { ChatAppearanceApi } from "../chat-appearance";
@@ -47,6 +48,7 @@ import type { PersonaApi } from "../settings-persona";
 import type { ReplyStyleApi } from "../settings-reply-style";
 import type { SettingsTogglesApi } from "../settings-toggles";
 import type { SettingsWebSearchApi } from "../settings-web-search";
+import type { PanelServiceLike, ToolCatalogLike } from "../settings-panel-tools";
 import type { ToolModeCardApi } from "../tool-mode-card";
 import type { EscapeApi } from "../../../lib/escape";
 import type { I18nApi } from "../../../lib/i18n";
@@ -116,11 +118,12 @@ export interface DomPort {
   whenReady(run: () => void): void;
 }
 
-/** Window-level platform calls: the event bus, cross-module dispatch and the hard reload. */
-export interface WinPort {
+/** Window-level platform calls: the event bus, cross-module dispatch and the hard reload. */export interface WinPort {
   on(type: string, listener: (event: DomEvent) => void): void;
   dispatch(event: Event): void;
   reload(): void;
+  /** `window.open(url, "_blank", "noopener")`; false when the browser refused the popup. */
+  open(url: string): boolean;
 }
 
 /* ── UI port ──────────────────────────────────────────────────────────────────────────────── */
@@ -505,6 +508,11 @@ export interface SettingsServices {
   readonly settingsMultiAgent: MultiAgentApi;
   readonly settingsDevTools: SettingsDevToolsApi;
   readonly settingsAgentTools: AgentToolsApi;
+  // The three per-session reads that used to sit here — `modelPool`, `appFacade`, `claimList` —
+  // moved to services/ui/agent-control/deps.ts with the console (2026-12-10). `appFacade` was the
+  // debt: the settings service map declared it but no wiring ever published that name, so the two
+  // studio cards always showed an empty conversation list. The console reads the real `appSvc`
+  // through the same registry; nothing in Settings needs a chat-engine port any more.
   readonly settingsPersonalize: PersonalizeApi;
   readonly settingsDeploy: SettingsDeployFacade;
   readonly settingsCustomPricing: PricingApi;
@@ -521,8 +529,50 @@ export interface SettingsServices {
   readonly imageQuota: ImageQuotaFacade;
   readonly imageCache: ImageCacheFacade;
   readonly sandboxViews: SandboxViewsFacade;
+  /** The single tool-directory parse (`window.toolCatalog`) the content-panel card lists from. */
+  readonly toolCatalog: ToolCatalogLike;
+  /** The right-column panel service; absent until its kernel plugin mounts. */
+  readonly panelSvc: PanelServiceLike;
   /** Getter: the local endpoint table (card placeholders and guide copy read its defaults). */
   readonly endpoints: EndpointsApi;
+}
+
+/**
+ * The three endpoint strings a settings card prints or binds: an input placeholder, the origin
+ * inside a guide tip, and the storage key a per-device field writes to. A card never needs the
+ * rest of {@link EndpointsApi}.
+ */
+export interface EndpointText {
+  defaultBase(name: EndpointName): string;
+  origin(name: EndpointName): string;
+  key(name: EndpointName): string;
+}
+
+/**
+ * Resolve the endpoint table to the two printed forms, degrading to empty strings when the
+ * `endpointsSvc` wiring has not published it.
+ *
+ * Why one helper instead of a try/catch per card: the table is one optional boot row
+ * (`/services/platform/endpoints.js`), and every card only uses it for cosmetics (placeholder /
+ * tip). An absent table must leave those blank and keep the card's real controls working — it must
+ * never fail the card build the way `services.endpoints.defaultBase(...)` did in panelToolsCard.
+ * @param services - the settings service map.
+ * @returns Both forms, or an all-empty facade while the service is missing.
+ */
+export function endpointText(services: SettingsServices): EndpointText {
+  const api: EndpointsApi | null = services.endpoints;
+  if (!api) {
+    return {
+      defaultBase: function () { return ""; },
+      origin: function () { return ""; },
+      key: function () { return ""; },
+    };
+  }
+  return {
+    defaultBase: function (name: EndpointName) { return api.defaultBase(name); },
+    origin: function (name: EndpointName) { return api.origin(name); },
+    key: function (name: EndpointName) { return api.key(name); },
+  };
 }
 
 /** Read-only globals that are not services but are shared facts (config lists and switches). */
@@ -545,6 +595,10 @@ export interface SettingsDeps {
   readonly ui: UiPort;
   readonly services: SettingsServices;
   readonly constants: SettingsConstants;
+  /** Catalog lookup (`__i18n.t`); a missing engine or key falls back to the key itself. */
+  readonly t: (key: string, params?: Record<string, unknown>) => string;
+  /** Run once the active catalog is ready; runs immediately when there is no engine. */
+  readonly copyReady: (fn: () => void) => void;
 }
 
 /* ── The one window read ─────────────────────────────────────────────────────────────────── */
@@ -686,6 +740,13 @@ export function resolveSettingsDeps(): SettingsDeps {
     reload() {
       location.reload();
     },
+    open(url: string) {
+      try {
+        return !!window.open(url, "_blank", "noopener");
+      } catch (e) {
+        return false;
+      }
+    },
   };
 
   const ui: UiPort = {
@@ -719,57 +780,43 @@ export function resolveSettingsDeps(): SettingsDeps {
     },
   };
 
-  const services: SettingsServices = {
-    get slotRegistry() { return window.hostApi.service("slotRegistry"); },
-    get cardShell() { return window.hostApi.service("cardShell"); },
-    get bindEl() { return window.hostApi.service("bindEl"); },
-    get escapeSvc() { return window.hostApi.service("escapeSvc"); },
-    get feedbackSvc() { return window.hostApi.service("feedbackSvc"); },
-    get syncSvc() { return window.hostApi.service("syncSvc"); },
-    get authSvc() { return window.hostApi.service("authSvc"); },
-    get chatRealtimeSvc() { return window.hostApi.service("chatRealtimeSvc"); },
-    get characterSvc() { return window.hostApi.service("characterSvc"); },
-    get chatImageSvc() { return window.hostApi.service("chatImageSvc"); },
-    get imageAlbumSvc() { return window.hostApi.service("imageAlbumSvc"); },
-    get portraitSvc() { return window.hostApi.service("portraitSvc"); },
-    get providersSvc() { return window.hostApi.service("providersSvc"); },
-    get byoProviderSvc() { return window.hostApi.service("byoProviderSvc"); },
-    get themeSvc() { return window.hostApi.service("themeSvc"); },
-    get tauriSvc() { return window.hostApi.service("tauriSvc"); },
-    get omniTtsSvc() { return window.hostApi.service("omniTtsSvc"); },
-    get cloudTtsSvc() { return window.hostApi.service("cloudTtsSvc"); },
-    get autopilotCfg() { return window.hostApi.service("autopilotCfg"); },
-    get autopilotSvc() { return window.hostApi.service("autopilotSvc"); },
-    get backupCard() { return window.hostApi.service("backupCard"); },
-    get settingsCatNav() { return window.hostApi.service("settingsCatNav"); },
-    get settingsToggles() { return window.hostApi.service("settingsToggles"); },
-    get settingsGenParams() { return window.hostApi.service("settingsGenParams"); },
-    get settingsBaseId() { return window.hostApi.service("settingsBaseId"); },
-    get settingsAutoname() { return window.hostApi.service("settingsAutoname"); },
-    get settingsBackground() { return window.hostApi.service("settingsBackground"); },
-    get settingsAppearance() { return window.hostApi.service("settingsAppearance"); },
-    get settingsWebSearch() { return window.hostApi.service("settingsWebSearch"); },
-    get settingsPersona() { return window.hostApi.service("settingsPersona"); },
-    get settingsMultiAgent() { return window.hostApi.service("settingsMultiAgent"); },
-    get settingsDevTools() { return window.hostApi.service("settingsDevTools"); },
-    get settingsAgentTools() { return window.hostApi.service("settingsAgentTools"); },
-    get settingsPersonalize() { return window.hostApi.service("settingsPersonalize"); },
-    get settingsDeploy() { return window.hostApi.service("settingsDeploy"); },
-    get settingsCustomPricing() { return window.hostApi.service("settingsCustomPricing"); },
-    get settingsDeepSeekKit() { return window.hostApi.service("settingsDeepSeekKit"); },
-    get settingsReplyStyle() { return window.hostApi.service("settingsReplyStyle"); },
-    get settingsToolMode() { return window.hostApi.service("settingsToolMode"); },
-    get chatAppearance() { return window.hostApi.get("chatAppearance"); },
-    get i18n() { return window.hostApi.get("i18n"); },
-    get reasoning() { return window.hostApi.get("reasoning"); },
-    get context() { return window.hostApi.get("context"); },
-    get memCore() { return window.hostApi.get("memCore"); },
-    get hostApi() { return window.hostApi; },
-    get imageQuota() { return window.hostApi.get("imageQuota"); },
-    get imageCache() { return window.hostApi.get("imageCache"); },
-    get sandboxViews() { return window.hostApi.service("sandboxViews"); },
-    get endpoints() { return window.hostApi.service("endpointsSvc"); },
+  // 2026-12-08：两个 trap 拿到的是转发来的属性名（string），而 HostApi 的注册表方法按字面量
+  // 联合键声明。HostApiNameReader 是同一对象的字符串查表面：运行期本来就是两张字符串表
+  // （compat 内部用 isHostServiceName / isHostContractName 守卫，未知名字答 false / undefined）。
+  // 这一行是唯一的名字收窄点，下面只调用字符串签名，不再散落断言。
+  const registry: HostApiNameReader = window.hostApi;
+  // The settings slice's one dependency-name exception: cards read `services.endpoints`, the
+  // registry publishes the table as `endpointsSvc` (tooling/l0/wiring/endpoints.ts). Map it in the
+  // traps so the generic lookup below can stay a pure same-name table; without this the proxy
+  // answers undefined and panelToolsCard dies on `.defaultBase` while building (2026-12-09).
+  const serviceKeyOf = function (name: string): string {
+    return name === "endpoints" ? "endpointsSvc" : name;
   };
+  // 目标对象是空的 null 原型壳：每次读写都由 trap 回答。它没有类型断言，同时保证
+  // Object.prototype 的成员不会从 target 漏出来。
+  const services: SettingsServices = new Proxy<SettingsServices>(Object.create(null), {
+  // 2026-12-07：54 个手写 getter（get slotRegistry() { return window.hostApi.service("slotRegistry") }）
+  // 换成按需查表的代理。getter 名与注册 key 一字不差（全仓仅 endpoints 一处例外，
+  // 由注册表里的 endpointsSvc 承载，见上面的 serviceKeyOf），所以那张表是纯样板。
+  //
+  // 产物已于 2026-12-07 起分批迁到 ESM（见 emit.mjs 的 MODULE_ARTIFACTS），值 import 已合法；
+  // 但本表仍用 Proxy 查注册表：一是 66 个带 SOURCE_PARTS 的产物仍是 classic，二是 Proxy 让
+  // 「加服务零维护」（新服务自动可用，不必改这张表）。
+  //
+  // 安全：只对两张注册表里真实存在的名字返回值；then / toJSON / Symbol 这类框架访问一律
+  // undefined，否则 await services 或 JSON.stringify(services) 会炸。
+  get(_target, name: string | symbol): unknown {
+    if (typeof name !== "string") return undefined;
+    const serviceName = serviceKeyOf(name);
+    if (registry.hasService(serviceName)) return registry.service(serviceName);
+    if (registry.has(name)) return registry.get(name);
+    return undefined;
+  },
+  has(_target, name: string | symbol): boolean {
+    if (typeof name !== "string") return false;
+    return registry.hasService(serviceKeyOf(name)) || registry.has(name);
+  },
+});
 
   const constants: SettingsConstants = {
     get baseSwitchMode() { return !!window.hostApi.get("baseSwitchMode"); },
@@ -785,5 +832,25 @@ export function resolveSettingsDeps(): SettingsDeps {
     },
   };
 
-  return { dom: dom, win: win, ui: ui, services: services, constants: constants };
+  const t = function (key: string, params?: Record<string, unknown>): string {
+    try {
+      return services.i18n.t(key, params);
+    } catch (e) {
+      return key;
+    }
+  };
+
+  const copyReady = function (fn: () => void): void {
+    try {
+      if (services.i18n && typeof services.i18n.whenReady === "function") {
+        services.i18n.whenReady(fn);
+        return;
+      }
+    } catch (e) {
+      /* engine absent: paint with whatever exists */
+    }
+    fn();
+  };
+
+  return { dom: dom, win: win, ui: ui, services: services, constants: constants, t: t, copyReady: copyReady };
 }

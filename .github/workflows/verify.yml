@@ -3,6 +3,10 @@ name: Verify
 on:
   push:
     branches: [main]
+    # The UI release job commits ui-release/ (a signed manifest pair) after signing. That push has no
+    # source changes; running the whole suite for it is noise. The Cloudflare build still sees it.
+    paths-ignore:
+      - "ui-release/**"
   pull_request:
 
 permissions:
@@ -38,6 +42,11 @@ jobs:
       - name: Reject process-doc pointers in code
         run: node tooling/scripts/check-doc-pointers.mjs
 
+      # 反向：文档里反引号包裹的文件路径必须真实存在。两边互补——这条查「文档→文件」，
+      # 上面那条查「代码→过程档」。此前有 6 处死引用，所以一直没接；2026-12-02 修净后通电。
+      - name: Reject dead file references in docs
+        run: node tooling/scripts/check-doc-refs.mjs
+
       # boot 清单里的脚本共用全局词法环境：两个脚本顶层 const 同名，后加载的整个脚本
       # 实例化失败（不是某个函数坏，是那份产物的服务与接线全都不执行）。逐文件语法门查不出。
       - name: Reject top-level lexical collisions across classic scripts
@@ -53,9 +62,10 @@ jobs:
       - name: Reject i18n coverage regressions
         run: node tooling/scripts/check-i18n.mjs --strict --top 0
 
-      # 2026-11-28 公开版：v3 的产物链依赖 Node 24（stripTypeScriptTypes）。公开仓库不含私有
-      # 开发工具（tooling/、check-types、check-contracts），所以这里只跑导出树里真实存在的
-      # 一致性门：产物与 TS 源、boot 行与 scripts.json、工具清单与运行时捕获。
+      # 2026-11-28 公开版：v3 的产物链依赖 Node 24（stripTypeScriptTypes）。tooling/ 随导出树一起
+      # 发布，本工作流自己就在调用它（上面 prepare / check-syntax，下面 emit / bundle / build）；
+      # check-types 与 check-contracts 不在本工作流内，它们是本地回归（run-regression.mjs）的两步。
+      # 所以这里只跑导出树里真实存在的一致性门：产物与 TS 源、boot 行与 scripts.json、工具清单与运行时捕获。
       - name: Emitted products match their TS sources
         run: node tooling/l0/emit.mjs --check
 
@@ -72,3 +82,61 @@ jobs:
       # 页面 <script src> 必须指向已登记且存在的产物。产物不入库后，这条门禁是「谁生成了它」的唯一裁判。
       - name: Public artifacts have a registered producer
         run: node tooling/scripts/check-public-artifacts.mjs
+
+      # 2026-12-02 样式收敛：四条阻断 + 一条基线报告。五个脚本都在 tooling/scripts/ 下，
+      # 并且已登记进 run-regression.mjs —— 本地跑回归与这里跑的是同一批门禁。
+      # tokens 只跑 --report：基线 1631 处硬编码色值，一上来就阻断只会让人把门禁关掉。
+      - name: Inline style budget (index.html keeps at most one critical block)
+        run: node tooling/scripts/check-css-inline.mjs
+
+      # 只查"有没有 ?v=" 是没用的：收敛前 22 条样式外链里有 21 条是人工递增的整数
+      # （styles.css?v=9 / styles-panel?v=31），改样式忘了改数字就永远发旧 CSS。这条门禁
+      # 校验 ?v= 是否等于文件内容哈希（CRLF 归一化，与 tooling/l0/boot-line.mjs 同口径）。
+      - name: Stylesheet version query is the content hash
+        run: node tooling/scripts/check-css-versions.mjs
+
+      - name: No orphan stylesheets and no dead links
+        run: node tooling/scripts/check-css-orphans.mjs
+
+      # 断点不做收敛、只锁不坏：阈值属于 TIERS 闭集，max N 必须配 min N+1（min N = 1px 重叠，
+      # min N+2 = 1px 缝隙）。前缀条件里不能用 var()，所以这条只能靠脚本守，没有 token 方案。
+      # 契约见 tooling/scripts/CSS-GATES.md 第 5 节。
+      - name: Breakpoint tiers stay complementary
+        run: node tooling/scripts/check-css-breakpoints.mjs
+
+      - name: Hardcoded colour baseline (report only)
+        run: node tooling/scripts/check-css-tokens.mjs --report
+
+  # Behavioural regression. Separate job on purpose: the syntax/manifest gates above are fast and
+  # static; the suite below actually executes 300 test files and takes minutes. Keeping them apart
+  # means a slow-but-green suite never delays the cheap signal, and a red suite is never hidden
+  # behind a green syntax gate. Every test is pure Node (no browser, no real network, no platform
+  # branch); the only local-only failures are the sandbox safe-delete shim, which the runner lacks.
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The suite spawns each test with the bare node binary and expects the emitted products to
+      # already exist in the tree. The build toolchain is needed only by the handful of tests that
+      # compile with tsc/esbuild; without it those degrade to skips rather than failing.
+      - name: Install build toolchain
+        run: |
+          if [ -f tooling/typecheck/package.json ]; then
+            npm ci --prefix tooling/typecheck
+          else
+            echo "no tooling/typecheck/package.json (public snapshot): prebuilt bundles are kept"
+          fi
+
+      - name: Generate prompt registries
+        run: node tooling/scripts/gen-prompts.mjs
+
+      - name: Regression suite
+        run: node tooling/scripts/run-regression.mjs

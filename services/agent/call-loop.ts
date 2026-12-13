@@ -61,6 +61,14 @@ export interface CallCtx {
   armIdle(ms?: number): void;
   idleMs: number;
   attempt: number;
+  /** Per-call model override; absent = the host's own model chain. */
+  model?: string;
+}
+
+/** One-call knobs. Currently only the model: a tool that orchestrates sub-prompts may need a
+ *  specific agent's model, while the turn's own rounds keep the conversation default. */
+export interface CallOverrides {
+  model?: string;
 }
 
 export interface CallLoopHost {
@@ -75,7 +83,7 @@ export interface CallLoopHost {
 }
 
 export interface CallLoopApi {
-  call(messages: unknown, schemas: unknown): Promise<unknown>;
+  call(messages: unknown, schemas: unknown, overrides?: CallOverrides): Promise<unknown>;
 }
 
 export interface CallLoopFactory {
@@ -101,7 +109,10 @@ export function createCallLoop(env: CallLoopEnv): CallLoopFactory {
       : function (ms: number) { return new Promise<void>(function (r) { setTimeout(r, ms); }); };
     const NewCtrl: AbortControllerCtor = h.AbortController || env.abortController();
 
-    async function call(messages: unknown, schemas: unknown): Promise<unknown> {
+    async function call(messages: unknown, schemas: unknown, overrides?: CallOverrides): Promise<unknown> {
+      // A per-call override is folded into every attempt's ctx; the retry policy does not care
+      // which model failed, so the override must survive a retry unchanged.
+      const overrideModel = overrides && typeof overrides.model === "string" ? overrides.model.trim() : "";
       for (let attempt = 0; ; attempt++) {
         const ctrl = new NewCtrl();
         let idleTimedOut = false;
@@ -135,9 +146,9 @@ export function createCallLoop(env: CallLoopEnv): CallLoopFactory {
         }, capMs);
 
         try {
-          return await callOnce(messages, schemas, {
-            signal: ctrl.signal, armIdle: armIdle, idleMs: idleMs, attempt: attempt,
-          });
+          const callCtx: CallCtx = { signal: ctrl.signal, armIdle: armIdle, idleMs: idleMs, attempt: attempt };
+          if (overrideModel) callCtx.model = overrideModel;
+          return await callOnce(messages, schemas, callCtx);
         } catch (e) {
           disarmIdle();
           disarmTotal();

@@ -188,6 +188,17 @@ export function mountUi(deps: AppDeps, state: AppState, core: CoreApi, turn: Tur
   function initModels() {
     const MODELS = getRuntimeModels(state.currentMode);
     const DEFAULT = runtimeDefaultModel(state.currentMode, MODELS);
+    // Publish the pool the top bar just built. Settings → Agent's two model pickers (the studio
+    // card and the character-card editor) read this instead of re-deriving the chain: one
+    // authority means a picker can never offer a model the send path would refuse.
+    try {
+      const ids: string[] = [];
+      for (const m of MODELS) {
+        const id = isRec(m) ? String(m.id || "") : "";
+        if (id && ids.indexOf(id) < 0) ids.push(id);
+      }
+      deps.contracts.publishModelPool(state.currentMode, ids);
+    } catch (e) { /* a picker without a pool falls back to its inherit row */ }
 
     domSvc.clear(deps.dom.modelSel);
     if (!MODELS.length) {

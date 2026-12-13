@@ -81,10 +81,10 @@ function zipResultText(result: ZipImportResult | null): string {
 /** The card body markup, verbatim from the old wiring (field classes come from the shared CSS). */
 const CARD_EXTRA =
   '<div class="rowline"><div class="toggle"><input type="checkbox" id="skillGlobalToggle"><label for="skillGlobalToggle">启用技能目录（总开关）</label></div></div>'
-  + '<div id="skillList" style="display:flex;flex-direction:column;gap:6px;margin-top:8px;"></div>'
+  + '<div id="skillList" class="row-stack" style="margin-top:8px;"></div>'
   + '<div style="margin-top:14px;"><div style="font-size:12px;color:var(--muted);margin-bottom:6px;">导入技能</div>'
   + '<textarea id="skillPasteText" rows="4" placeholder="粘贴 SKILL.md 内容…" class="field-input field-input--fluid field-input--pad-lg" style="resize:vertical;"></textarea>'
-  + '<div class="rowline" style="margin-top:8px;"><div></div><div class="btns">'
+  + '<div class="rowline" style="margin-top:8px;"><div class="btn-row--end">'
   + '<button class="smallbtn" id="skillPasteBtn">从文本导入</button>'
   + '<button class="smallbtn" id="skillFileBtn">从文件导入</button>'
   + '<input type="file" id="skillFileInput" accept=".md,.markdown,.txt" style="display:none">'
@@ -92,7 +92,7 @@ const CARD_EXTRA =
   + '<input type="file" id="skillZipInput" accept=".zip,application/zip" style="display:none">'
   + '<button class="smallbtn" id="skillSampleBtn">导入起始技能库</button>'
   + '</div></div>'
-  + '<div class="rowline" style="margin-top:6px;align-items:center;gap:8px;"><input type="text" id="skillUrlInput" placeholder="GitHub raw 链接（raw.githubusercontent.com/…/SKILL.md）" class="field-input field-input--fluid field-input--pad-lg" style="flex:1;"><button class="smallbtn" id="skillUrlBtn">拉取</button></div>'
+  + '<div class="rowline row-inline" style="margin-top:6px;"><input type="text" id="skillUrlInput" placeholder="GitHub raw 链接（raw.githubusercontent.com/…/SKILL.md）" class="field-input field-input--fluid field-input--pad-lg" style="flex:1;"><button class="smallbtn" id="skillUrlBtn">拉取</button></div>'
   + '<div id="skillImportStatus" style="font-size:11px;color:var(--muted);margin-top:8px;"></div></div>'
   + '<div class="settings-warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><span>第三方 / 社区技能可能含提示词注入，<b>导入后默认不进目录</b>；请先阅读正文再手动列入。正文超过 6000 字会在加载时被工具结果裁剪；含 reference 的技能当前不加载附件（P1：等 agent 工作区成熟再做按需读）。</span></div>';
 
@@ -144,7 +144,9 @@ export function createSkillsCard(deps: SkillsDeps, api: SkillsApi): SkillsCard {
         ),
       );
       row.appendChild(bodyBox);
-      row.appendChild(domSvc.el("button", { class: "smallbtn", attrs: { "data-act": "del", "data-id": id }, style: "flex:0 0 auto;" }, "删除"));
+      // 「删除」是破坏性操作（删掉这条技能的整段正文，确认框在 deps.confirmDelete），
+      // 用 .danger 与同排的普通按钮区分开 —— 与其它设置卡的口径一致。
+      row.appendChild(domSvc.el("button", { class: "smallbtn danger", attrs: { "data-act": "del", "data-id": id }, style: "flex:0 0 auto;" }, "删除"));
       frag.appendChild(row);
     }
     domSvc.setHtml(box, frag);
@@ -270,11 +272,17 @@ export function createSkillsCard(deps: SkillsDeps, api: SkillsApi): SkillsCard {
   }
 
   function mountCard(): void {
+    deps.copyReady(mountCardNow);
+  }
+
+  function mountCardNow(): void {
     // 2026-11-28 card-shell batch 2: shell + declareCard; the guard id already sat on the card
     // element. The trailing settings-warn block is not a settings-tip, so it rides in extra
     // verbatim — no tip field. wireCard/renderList keep working on the same ids.
     deps.declareCard({
       id: "skillSystemCard",
+      // 2026-12-07 设置瘦身：原属独立的「技能」分类。同样只有一张卡，却占一个 tab 位。
+      // 技能本就是 Agent 的能力面（只在 agent 模式挂载），合并进 Agent 分类。
       slotId: "setSkillSlot",
       build: function (slot) {
         // Field material lives in the shared .field-input classes (styles-controls.css); the inline
@@ -282,7 +290,6 @@ export function createSkillsCard(deps: SkillsDeps, api: SkillsApi): SkillsCard {
         const card = deps.createCardShell({
           id: "skillSystemCard",
           title: "Skill 系统",
-          desc: '导入 <b>SKILL.md</b>（纯 Markdown + YAML frontmatter）。技能走<b>三级渐进披露</b>：只有「名称 + 描述」这一行目录挂在 <b>agent 模式</b>的系统提示里，正文由 agent 需要时自己调 <code>load_skill</code> 取 —— 这是 Anthropic Agent Skills / DeepSeek Harness / ZCode 的通行做法（摘要常驻、正文按需）。<b>普通对话不挂技能。</b>随云同步、跨设备可用。',
           extra: CARD_EXTRA,
         });
         deps.dom.append(slot, card);

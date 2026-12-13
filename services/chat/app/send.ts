@@ -22,6 +22,13 @@ import type { DomApi } from "../../../lib/dom";
 /** The emit bridge for lib/dom.ts (`globalThis.domSvc`, published by /shared/lib/dom.js). */
 declare const domSvc: DomApi;
 
+/**
+ * The studio model resolver, a sibling fragment in the same IIFE (services/chat/app/model-pick.ts).
+ * Declared here because fragments do not import each other at runtime — so the wiring strips only
+ * the type import and the value name must resolve inside the shared scope.
+ */
+declare const pickTurnModel: typeof import("./model-pick").pickTurnModel;
+
 
 export interface SendRelaySlot {
   isGroupChatActive(): boolean;
@@ -128,6 +135,9 @@ export function mountSend(deps: AppDeps, state: AppState, core: CoreApi, turnApi
     if (plan.clearInput) {
       deps.dom.inputEl.value = "";
       deps.dom.inputEl.style.height = "auto";
+      // One completion signal for every send entry point: the turn is accepted and the box is
+      // actually empty, so the phone composer may collapse. A rejected plan never reaches here.
+      try { core.composer.noteSendCommitted(); } catch (e) { swallow("chat.app.send", e); }
     }
     updateSpacer();
     scrollToBottom();
@@ -184,7 +194,15 @@ export function mountSend(deps: AppDeps, state: AppState, core: CoreApi, turnApi
     const snapshotMode = state.currentMode;
     const byo = deps.services.byoProvider;
     const customProviderSnapshot = (byo && byo.get && byo.get()) || undefined;
-    const snapshotModel = customProviderSnapshot ? String(customProviderSnapshot.model) : deps.dom.modelSel.value;
+    // Studio binding: an explicit conversation→agent model beats the page dropdown, but a custom
+    // provider beats both (it is an endpoint+model pair, not a swappable id). See model-pick.ts.
+    const snapshotModel = pickTurnModel({
+      convId: turn.convId,
+      agentKey: "",
+      pageModel: deps.dom.modelSel.value,
+      customProvider: customProviderSnapshot,
+      agentTools: deps.services.agentTools,
+    });
     if (!ui.ensureUsableModelBeforeSend(snapshotMode, snapshotModel, customProviderSnapshot)) {
       turnApi.endTurn(turn);
       deps.dom.sendBtn.disabled = false;
@@ -196,6 +214,16 @@ export function mountSend(deps: AppDeps, state: AppState, core: CoreApi, turnApi
     const replyMeta = { model: snapshotModel, baseId: ui.promptProfile.baseIdPayload(characterCard).baseId || "" };
 
     let reqMessages: ChatMessage[] | null = null;
+    // 提到 try 外面：catch/finally 之后的空回复诊断要读它。
+    // 0 表示上游一个 data 帧都没给（body 不是 Chat SSE）；>0 表示流是好的，只是没内容。
+    let streamFrames = 0;
+    // 同一条链的另一半：finish_reason 由 SSE 帧解析写进来，try 之后的空回复诊断要读它。
+    // 声明也必须留在 try 外面——在 try 内声明的 let 出了块就不可见，合并时丢的正是这一行
+    // （空回复分支会直接 ReferenceError，不只是类型错误）。
+    // 空回复诊断用：思考模型的输出预算若被 reasoning 全吃光，正文一个字符都写不出来，
+    // 上游以 finish_reason:"length" 收尾，气泡会是空白。没有这个捕获，用户只看到空气泡，
+    // 无从判断是"模型坏了"还是"预算不够"。2026-12-06 由 Tokenrouter/DeepSeek 实测促成。
+    let streamFinishReason = "";
     try {
       const speakerCard = opts0.asCard || (ch && ch.getActiveCard ? ch.getActiveCard() : null);
       reqMessages = core.sanitizeToolProtocol(
@@ -262,10 +290,15 @@ export function mountSend(deps: AppDeps, state: AppState, core: CoreApi, turnApi
       }
 
       const streamReplyStyle = localStorage.getItem("cfw_reply_style_v1") || "default";
-      await deps.services.chatStream.readSse(res, (jsonStr: string) => {
+      // readSse 回报真正投递的 data 帧数：0 帧意味着 upstream 虽然给了 200，但 body 根本不是
+      // Chat SSE（错误 JSON、HTML 页、别的协议的 SSE），所有行都被前缀规则丢掉。
+      // 这种形态以前会静默落一条空消息，刷新后连空气泡都看不到。
+      streamFrames = await deps.services.chatStream.readSse(res, (jsonStr: string) => {
         try {
           const parsed = JSON.parse(jsonStr);
           if (parsed.usage) exactUsage = parsed.usage;
+          const fr = parsed.choices?.[0]?.finish_reason;
+          if (typeof fr === "string" && fr !== "") streamFinishReason = fr;
           const delta = parsed.choices?.[0]?.delta;
           const dReason = core.reasoningDelta(delta);
           if (dReason && aiRow.reasoning) {
@@ -356,6 +389,89 @@ export function mountSend(deps: AppDeps, state: AppState, core: CoreApi, turnApi
     let photoSig: unknown = null;
     let photoKind: unknown = null;
     let replyForEngine = full;
+
+    // 空回复诊断（2026-12-06 实测促成）：思考模型先写 reasoning 再写正文，两者共用输出预算。
+    // 预算不够时 reasoning 把额度吃干，finish_reason 收成 "length"，正文为空——旧代码直接把
+    // 空白交给 finalizeReply，气泡一片空白，用户以为模型坏了。这里把三种成因分别说清楚，
+    // 并把模型已经想出来的思考内容指给用户（它在上方折叠块里，没有丢）。
+    if (full.trim() === "") {
+      const thoughtChars = fullReasoning.trim().length;
+      // 最优先：一个 data 帧都没收到。这不是「模型没答」，而是「上游说的不是 Chat SSE」——
+      // 常见于把 Anthropic / Responses 端点、或只回 JSON 错误体的中转填进自定义渠道。
+      // 旧代码在这里会继续落一条空消息，刷新后被空壳判定隐藏，用户全程零提示。
+      if (streamFrames === 0) {
+        domSvc.setHtml(aiRow.bubble, domSvc.htmlTrusted(
+          core.renderMarkdownSafe(
+            "> **上游返回了 200，但没有一个 SSE 数据帧。**\n\n" +
+            "这通常意味着该端点不是 OpenAI Chat Completions 协议（可能是 Anthropic / Responses 端点，" +
+            "或中转返回的是 JSON 错误体 / HTML 页面）。\n\n" +
+            "请检查渠道的 Endpoint：应填 `…/v1/chat/completions` 或 `…/v1` 这类 OpenAI 兼容地址。"
+          ),
+          "sanitizer:renderMarkdownSafe"
+        ));
+        endChatTrace("empty-reply", "zero-sse-frames");
+        return;
+      }
+      if (thoughtChars > 0) {
+        domSvc.setHtml(aiRow.bubble, domSvc.htmlTrusted(
+          core.renderMarkdownSafe(
+            "> **模型把输出预算全部用在了思考上，没能写出正文。**\n\n" +
+            "这次它想了 " + thoughtChars + " 字，但输出长度上限先到了（`finish_reason: " + (streamFinishReason || "length") + "`）。" +
+            "思考内容没有丢，在上方「思考过程」里可以展开查看。\n\n" +
+            "可以这样处理：**调高最大输出长度**，或**把思考档位调低**，或**直接重新发送**（换个问法常常想得更短）。"
+          ),
+          "sanitizer:renderMarkdownSafe"
+        ));
+        // 思考内容要留下来：这条 assistant 消息 content 为空、只带 reasoning_content，
+        // 刷新后折叠块里仍能回看这次它到底想了什么。不存的话，这次思考就白烧了。
+        const emptyMsg: Record<string, unknown> = { role: "assistant", content: "" };
+        emptyMsg.reasoning_content = fullReasoning;
+        if (characterCard) {
+          emptyMsg.speakerId = characterCard.id;
+          emptyMsg.speakerName = characterCard.name;
+          emptyMsg.speakerIcon = characterCard.icon || "🙂";
+        }
+        emptyMsg._meta = replyMeta;
+        session.push(core.scopeTag(emptyMsg));
+        try { aiRow.rowEl.dataset.sidx = String(session.length - 1); } catch (e) { swallow("chat.app.send", e); }
+        persistSessionIfEnabled();
+        // 上游确实产出了（只是全在 reasoning 里），token 账不能漏记。
+        if (exactUsage && typeof exactUsage.completion_tokens === "number") {
+          state.totalPromptTokens += Number(exactUsage.prompt_tokens) || 0;
+          state.totalCompletionTokens += Number(exactUsage.completion_tokens) || 0;
+        }
+        endChatTrace("empty-reply", "thinking-exhausted-budget");
+        return;
+      }
+      if (streamFinishReason === "length") {
+        domSvc.setHtml(aiRow.bubble, domSvc.htmlTrusted(
+          core.renderMarkdownSafe(
+            "> **上游在产出任何内容前就到达了长度上限。**\n\n" +
+            "没有收到正文也没有收到思考（`finish_reason: length`）。通常是最大输出长度设得过小，调高后重试即可。"
+          ),
+          "sanitizer:renderMarkdownSafe"
+        ));
+        endChatTrace("empty-reply", "length-before-content");
+        return;
+      }
+      // 兜底：收到了帧，但既没有正文也没有思考，且 finish_reason 不是 length。
+      // 不管上游出于什么原因（内容过滤、策略拦截、上游自身故障），都不能让用户看到一条空气泡——
+      // 那会被空壳判定隐藏，等于什么都没发生。宁可给一句含糊但真实的话。
+      {
+        const stopWord = streamFinishReason === "" ? "（上游未提供 finish_reason）" : "`finish_reason: " + streamFinishReason + "`";
+        domSvc.setHtml(aiRow.bubble, domSvc.htmlTrusted(
+          core.renderMarkdownSafe(
+            "> **上游正常结束了这一轮，但没有返回任何内容。**\n\n" +
+            "收到了 " + streamFrames + " 个数据帧，正文与思考都是空的（" + stopWord + "）。\n\n" +
+            "可能是上游内容过滤、策略拦截，或该模型此刻异常。可以直接重试；如果反复出现，换个模型或渠道排查。"
+          ),
+          "sanitizer:renderMarkdownSafe"
+        ));
+        endChatTrace("empty-reply", "unknown-empty");
+        return;
+      }
+    }
+
     const isAutoFishbowl = opts0.fishbowlMode && opts0.fishbowlMode !== "orchestrate";
     {
       const fin = await deps.services.textFormat.finalizeReply(full, {

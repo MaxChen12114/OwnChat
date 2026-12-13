@@ -72,7 +72,7 @@ export function createBuilderPort(deps: WechatGroupDeps, group: GroupPort): Buil
 
   function openBuilder(): void {
     if (!group.allCards().length) {
-      deps.alert("还没有角色卡。先到 🎭 角色卡 里创建/导入几张,再来建群。");
+      deps.alert(deps.t("wechatGroup.noCards"));
       return;
     }
     ensureBuilder();
@@ -109,7 +109,7 @@ export function createBuilderPort(deps: WechatGroupDeps, group: GroupPort): Buil
       create.addEventListener("click", () => {
         const ids = Array.from(selection);
         if (!wgCanCreate(ids.length)) {
-          deps.alert("至少选择 2 个成员才能建群。");
+          deps.alert(deps.t("wechatGroup.needTwoMembers"));
           return;
         }
         const nameInput = wgElOf(panel.querySelector("#wgName"));

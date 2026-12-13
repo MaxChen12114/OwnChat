@@ -15,6 +15,7 @@
 
 import type {
   BattleResult,
+  Copy,
   CasusBelliCondition,
   CasusBelliContext,
   CasusBelliRule,
@@ -146,21 +147,21 @@ export function createWar(): WarApi {
     requestedId?: string,
   ): CasusBelliValidation {
     if (ctx.actor.id === ctx.target.id) {
-      return { ok: false, rule: null, reason: "不能对自己宣战" };
+      return { ok: false, rule: null, reason: { key: "civ.war.selfTarget" } };
     }
-    if (ctx.status === "war") return { ok: false, rule: null, reason: "双方已经在战争中" };
+    if (ctx.status === "war") return { ok: false, rule: null, reason: { key: "civ.war.alreadyAtWar" } };
     if (ctx.status === "ceasefire") {
-      return { ok: false, rule: null, reason: "停火期内不能重新宣战（等停火到期或先签和约）" };
+      return { ok: false, rule: null, reason: { key: "civ.war.ceasefireDeclare" } };
     }
     for (const rule of rules.casusBelli) {
       if (requestedId !== undefined && requestedId !== "" && rule.id !== requestedId) continue;
       if (!conditionMatches(rule.condition, ctx)) continue;
-      return { ok: true, rule, reason: "" };
+      return { ok: true, rule, reason: null };
     }
     if (requestedId !== undefined && requestedId !== "") {
-      return { ok: false, rule: null, reason: "casus belli " + requestedId + " 不成立" };
+      return { ok: false, rule: null, reason: { key: "civ.war.casusBelliNotMet", params: { id: requestedId } } };
     }
-    return { ok: false, rule: null, reason: "没有任何成立的开战理由（casus belli）" };
+    return { ok: false, rule: null, reason: { key: "civ.war.noCasusBelli" } };
   }
 
   function resolveBattle(
@@ -172,15 +173,15 @@ export function createWar(): WarApi {
   ): BattleResult {
     const war = byId(state, warId);
     if (war === null) {
-      return emptyBattle(warId, "找不到战争");
+      return emptyBattle(warId, { key: "civ.war.missing" });
     }
-    if (war.status !== "active") return emptyBattle(warId, "战争不在交战状态");
-    if (war.lastBattleTick === world.clock.tick) return emptyBattle(warId, "本回合已经打过一场");
+    if (war.status !== "active") return emptyBattle(warId, { key: "civ.war.notActive" });
+    if (war.lastBattleTick === world.clock.tick) return emptyBattle(warId, { key: "civ.war.battleThisTurn" });
     const attacker = factionOf(world, war.attacker);
     const defender = factionOf(world, war.defender);
-    if (attacker === null || defender === null) return emptyBattle(warId, "战争一方不存在");
+    if (attacker === null || defender === null) return emptyBattle(warId, { key: "civ.war.partyMissing" });
     if (attacker.army < rules.combat.minArmyToAttack) {
-      return emptyBattle(warId, "进攻方兵力不足（至少 " + rules.combat.minArmyToAttack + "）");
+      return emptyBattle(warId, { key: "civ.war.armyTooSmall", params: { min: rules.combat.minArmyToAttack } });
     }
     const attackerMorale = 1 + rules.combat.moraleFactor * (attacker.morale / 100);
     const defenderMorale = 1 + rules.combat.moraleFactor * (defender.morale / 100);
@@ -208,7 +209,7 @@ export function createWar(): WarApi {
     war.lastBattleTick = world.clock.tick;
     return {
       ok: true,
-      reason: "",
+      reason: null,
       warId: war.id,
       winner: attackerWins ? "attacker" : "defender",
       ratio: round4(ratio),
@@ -249,13 +250,13 @@ export function createWar(): WarApi {
     proposer: FactionId,
   ): PeaceValidation {
     const war = byId(state, warId);
-    if (war === null) return { ok: false, reason: "找不到战争" };
-    if (war.status === "ended") return { ok: false, reason: "战争已经结束" };
+    if (war === null) return { ok: false, reason: { key: "civ.war.missing" } };
+    if (war.status === "ended") return { ok: false, reason: { key: "civ.war.ended" } };
     if (war.attacker !== proposer && war.defender !== proposer) {
-      return { ok: false, reason: "提案方不是战争参与方" };
+      return { ok: false, reason: { key: "civ.war.proposerNotParty" } };
     }
     if (!Array.isArray(terms) || terms.length === 0) {
-      return { ok: false, reason: "和平提案至少需要一条条款" };
+      return { ok: false, reason: { key: "civ.war.noTerms" } };
     }
     const score = warScoreFor(state, war, proposer);
     const winner = score >= 0 ? war.attacker : war.defender;
@@ -269,19 +270,19 @@ export function createWar(): WarApi {
           break;
         }
       }
-      if (rule === null) return { ok: false, reason: "未知和平条款: " + term.id };
+      if (rule === null) return { ok: false, reason: { key: "civ.war.unknownTerm", params: { id: term.id } } };
       if (score < rule.minWarScore) {
-        return { ok: false, reason: "战争分数不足，不能要求 " + rule.label };
+        return { ok: false, reason: { key: "civ.war.scoreTooLow", params: { term: rule.label } } };
       }
       if (rule.maxWarScore !== null && score > rule.maxWarScore) {
-        return { ok: false, reason: "战争分数过高，不能提出 " + rule.label };
+        return { ok: false, reason: { key: "civ.war.scoreTooHigh", params: { term: rule.label } } };
       }
       for (const effectRule of rule.effects) {
         const applied = buildEffect(effectRule, world, winner, loser, proposer, responder);
         if (!applied.ok) return { ok: false, reason: applied.error };
       }
     }
-    return { ok: true, reason: "" };
+    return { ok: true, reason: null };
   }
 
   function resolveRole(
@@ -314,16 +315,16 @@ export function createWar(): WarApi {
   ): PeaceSettlement {
     const war = byId(state, warId);
     if (war === null) {
-      return emptySettlement(warId, proposer, "找不到战争");
+      return emptySettlement(warId, proposer, { key: "civ.war.missing" });
     }
     if (war.status === "ended") {
-      return emptySettlement(warId, proposer, "战争已经结束");
+      return emptySettlement(warId, proposer, { key: "civ.war.ended" });
     }
     if (war.attacker !== proposer && war.defender !== proposer) {
-      return emptySettlement(warId, proposer, "提案方不是战争参与方");
+      return emptySettlement(warId, proposer, { key: "civ.war.proposerNotParty" });
     }
     if (!Array.isArray(terms) || terms.length === 0) {
-      return emptySettlement(warId, proposer, "和平提案至少需要一条条款");
+      return emptySettlement(warId, proposer, { key: "civ.war.noTerms" });
     }
     const check = validatePeace(state, warId, terms, rules, world, proposer);
     if (!check.ok) return emptySettlement(warId, proposer, check.reason);
@@ -342,13 +343,13 @@ export function createWar(): WarApi {
         }
       }
       if (rule === null) {
-        return emptySettlement(warId, proposer, "未知和平条款: " + term.id);
+        return emptySettlement(warId, proposer, { key: "civ.war.unknownTerm", params: { id: term.id } });
       }
       if (score < rule.minWarScore) {
-        return emptySettlement(warId, proposer, "战争分数不足，不能要求 " + rule.label);
+        return emptySettlement(warId, proposer, { key: "civ.war.scoreTooLow", params: { term: rule.label } });
       }
       if (rule.maxWarScore !== null && score > rule.maxWarScore) {
-        return emptySettlement(warId, proposer, "战争分数过高，不能提出 " + rule.label);
+        return emptySettlement(warId, proposer, { key: "civ.war.scoreTooHigh", params: { term: rule.label } });
       }
       accepted.push(rule.id);
       for (const effectRule of rule.effects) {
@@ -360,7 +361,7 @@ export function createWar(): WarApi {
     war.status = "ended";
     return {
       ok: true,
-      reason: "",
+      reason: null,
       warId: war.id,
       proposer,
       winner,
@@ -378,21 +379,21 @@ export function createWar(): WarApi {
     loser: FactionId,
     proposer: FactionId,
     responder: FactionId,
-  ): { ok: boolean; error: string; effect: SettlementEffect | null } {
+  ): { ok: boolean; error: Copy | null; effect: SettlementEffect | null } {
     if (rule.type === "reparations") {
       const payer = resolveRole(rule.payer, "loser", winner, loser, proposer, responder);
       const beneficiary = resolveRole(rule.beneficiary, "winner", winner, loser, proposer, responder);
       const resource = rule.resource === undefined ? "" : rule.resource;
-      if (!resource) return { ok: false, error: "赔款条款缺少 resource", effect: null };
+      if (!resource) return { ok: false, error: { key: "civ.war.reparationsResource" }, effect: null };
       const payerFaction = factionOf(world, payer);
-      if (payerFaction === null) return { ok: false, error: "赔款方不存在: " + payer, effect: null };
+      if (payerFaction === null) return { ok: false, error: { key: "civ.war.payerMissing", params: { id: payer } }, effect: null };
       const current = payerFaction.resources[resource] === undefined ? 0 : payerFaction.resources[resource];
       const raw = rule.fraction === undefined ? (rule.amount === undefined ? 0 : rule.amount) : current * rule.fraction;
       const amount = round4(clamp(raw, 0, current));
-      if (amount <= 0) return { ok: true, error: "", effect: null };
+      if (amount <= 0) return { ok: true, error: null, effect: null };
       return {
         ok: true,
-        error: "",
+        error: null,
         effect: { type: "resources", from: payer, to: beneficiary, resource, amount },
       };
     }
@@ -400,21 +401,21 @@ export function createWar(): WarApi {
       const from = resolveRole(rule.from, "loser", winner, loser, proposer, responder);
       const to = resolveRole(rule.to, "winner", winner, loser, proposer, responder);
       const fromFaction = factionOf(world, from);
-      if (fromFaction === null) return { ok: false, error: "割地方不存在: " + from, effect: null };
+      if (fromFaction === null) return { ok: false, error: { key: "civ.war.cederMissing", params: { id: from } }, effect: null };
       const amount = round4(clamp(rule.amount === undefined ? 1 : rule.amount, 0, fromFaction.territory));
-      if (amount <= 0) return { ok: true, error: "", effect: null };
-      return { ok: true, error: "", effect: { type: "territory", from, to, amount } };
+      if (amount <= 0) return { ok: true, error: null, effect: null };
+      return { ok: true, error: null, effect: { type: "territory", from, to, amount } };
     }
     if (rule.type === "demilitarize") {
       const faction = resolveRole(rule.faction, "loser", winner, loser, proposer, responder);
       const fraction = clamp(rule.fraction === undefined ? 0 : rule.fraction, 0, 1);
-      return { ok: true, error: "", effect: { type: "demilitarize", faction, fraction } };
+      return { ok: true, error: null, effect: { type: "demilitarize", faction, fraction } };
     }
     if (rule.type === "release_alliance") {
       const faction = resolveRole(rule.faction, "loser", winner, loser, proposer, responder);
-      return { ok: true, error: "", effect: { type: "release_alliance", faction } };
+      return { ok: true, error: null, effect: { type: "release_alliance", faction } };
     }
-    return { ok: false, error: "未知和平条款效果: " + rule.type, effect: null };
+    return { ok: false, error: { key: "civ.war.unknownEffect", params: { type: rule.type } }, effect: null };
   }
 
   function setStatus(state: WarState, warId: string, status: WarStatus): War | null {
@@ -424,7 +425,7 @@ export function createWar(): WarApi {
     return war;
   }
 
-  function emptyBattle(warId: string, reason: string): BattleResult {
+  function emptyBattle(warId: string, reason: Copy | null): BattleResult {
     return {
       ok: false,
       reason,
@@ -442,7 +443,7 @@ export function createWar(): WarApi {
     };
   }
 
-  function emptySettlement(warId: string, proposer: FactionId, reason: string): PeaceSettlement {
+  function emptySettlement(warId: string, proposer: FactionId, reason: Copy | null): PeaceSettlement {
     return {
       ok: false,
       reason,

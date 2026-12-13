@@ -8,7 +8,7 @@
  * exactly as before; an invalid mode/strategy writes nothing and does not notify.
  * @module services/agent/fishbowl/settings
  */
-import { FISHBOWL_LS_MAX, FISHBOWL_LS_MODE, FISHBOWL_LS_STRATEGY, FISHBOWL_LS_TOPIC, clampMaxRounds, storedMaxRounds, validMode, validStrategy } from "../fishbowl";
+import { FISHBOWL_LS_MAX, FISHBOWL_LS_MODE, FISHBOWL_LS_STRATEGY, FISHBOWL_LS_TOPIC, clampMaxRounds, normalizeMode, storedMaxRounds, validMode, validStrategy } from "../fishbowl";
 import type { FishbowlDeps } from "./deps";
 
 /** Keys the pacing/jitter inputs live under (shared with the reply-pacing card, not fishbowl-owned). */
@@ -45,12 +45,13 @@ export function createFishbowlSettings(deps: FishbowlDeps, emit: () => void): Fi
 
   // Default is relay: a group chat should talk by itself; orchestrate waits to be named.
   function getMode(): string {
-    return storage.get(FISHBOWL_LS_MODE) || "relay";
+    return normalizeMode(storage.get(FISHBOWL_LS_MODE)) || "relay";
   }
 
   function setMode(mode: unknown): void {
-    if (!validMode(mode)) return;
-    storage.set(FISHBOWL_LS_MODE, String(mode));
+    const m = normalizeMode(mode);
+    if (!validMode(m)) return;
+    storage.set(FISHBOWL_LS_MODE, m);
     emit();
   }
 

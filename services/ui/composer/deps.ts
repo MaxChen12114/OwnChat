@@ -100,6 +100,8 @@ export interface ComposerDeps {
   storedThemeIsLight(): boolean;
   /** `cfw_ui_lang_v1 === "en"` selects the en-US recognizer. */
   langIsEnglish(): boolean;
+  /** Whether the composer should use the phone layout (mic leftmost, voice-panel mode). */
+  isPhone(): boolean;
   requestFrame(callback: () => void): number;
   makeResizeObserver(callback: () => void): ResizeObserverLike | null;
   visualViewport(): VisualViewportLike | null;
@@ -108,7 +110,6 @@ export interface ComposerDeps {
   scrollX(): number;
   onWindowResize(listener: () => void): void;
   speechCtor(): (new () => SpeechRec) | null;
-  matchesDesktop(): boolean;
   /** Whether the host has timers at all (the stop-watchdog is skipped otherwise). */
   hasTimers(): boolean;
   setTimeout(handler: () => void, ms: number): unknown;
@@ -120,13 +121,13 @@ export interface ComposerDeps {
 /* ── The one global read ─────────────────────────────────────────────────────────────────── */
 
 /** A handle is an element when it can take listeners; the vm harnesses build plain objects. */
-function isEl(value: unknown): value is El {
+export function isEl(value: unknown): value is El {
   if (!value || typeof value !== "object") return false;
   return "addEventListener" in value;
 }
 
 /** The narrowing as a value: `isEl` answers yes, this hands back the handle. */
-function elOf(value: unknown): El | null {
+export function elOf(value: unknown): El | null {
   return isEl(value) ? value : null;
 }
 
@@ -150,6 +151,15 @@ export function resolveComposerDeps(global: ComposerGlobal): ComposerDeps {
     langIsEnglish() {
       try {
         return !!global.localStorage && global.localStorage.getItem("cfw_ui_lang_v1") === "en";
+      } catch (e) {
+        return false;
+      }
+    },
+    isPhone() {
+      try {
+        if (typeof global.matchMedia === "function" && global.matchMedia("(max-width: 768px)").matches) return true;
+        const doc = global.document;
+        return !!(doc && doc.documentElement && doc.documentElement.classList.contains("shell-mobile"));
       } catch (e) {
         return false;
       }
@@ -179,13 +189,6 @@ export function resolveComposerDeps(global: ComposerGlobal): ComposerDeps {
     },
     speechCtor() {
       return global.SpeechRecognition || global.webkitSpeechRecognition || null;
-    },
-    matchesDesktop() {
-      try {
-        return !!(global.matchMedia && global.matchMedia("(min-width:1024px)").matches);
-      } catch (e) {
-        return false;
-      }
     },
     hasTimers() {
       return typeof global.setTimeout === "function";

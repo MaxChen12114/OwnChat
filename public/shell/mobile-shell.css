@@ -36,8 +36,24 @@ html.shell-mobile {
   --sh-hi-line: var(--accent-border);
   --sh-card: var(--bubble-ai, rgba(127, 127, 127, .06));
   --sh-r: var(--ctl-r, 9px);
-  --shell-dock-h: 56px;
-  --shell-chat-space: 96px;
+  /* 手机壳的移动端计量（2026-12-13）：聊天区这两天的视觉基线是「16px 卡片 / 14px 页边 /
+     10px 间距 / 16px 标题 / 13.5px 正文 / 11.5px meta / 44px 触控」。壳不另写数字，
+     卡片、分段条、抽屉、控制台都从这里取值；只在 html.shell-mobile 下生效，桌面不读。 */
+  --sh-card-r: 16px;
+  --sh-page-pad: 14px;
+  --sh-gap: 10px;
+  --sh-fs-title: 16px;
+  --sh-fs-body: 13.5px;
+  --sh-fs-meta: 11.5px;
+  --sh-touch: 44px;
+  /* 页头 / 舞台栏共用同一高度；顶栏是 52，胶囊弹层的 top 兜底也读这一份。 */
+  --sh-head-h: 52px;
+  /* 底栏占位 = .sh-item 44（min-height）+ 4/4（.sh-dock 上下内边距）+ 1（上边线）。
+     写成算式而不是 53px：三个数都住在本文件下面，改其中一个时这里会跟着走。 */
+  --shell-dock-h: calc(44px + 4px + 4px + 1px);
+  /* 聊天正文要让出「底栏 + 输入框」两层。原值 96px 是按无安全区调的，够了；
+     但 iPhone 的安全区会把底栏顶高 34px，这里必须一起加上，否则最后一条消息被吃掉。 */
+  --shell-chat-space: calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
 /* 流光：桌面用透明侧栏坐玻璃板，手机必须自己带材质。Daygo 的 popover / card
@@ -65,14 +81,14 @@ html.shell-mobile[data-theme="lumen"] .left-sidebar {
   -webkit-backdrop-filter: blur(22px) saturate(165%);
   backdrop-filter: blur(22px) saturate(165%);
   border-right-color: var(--sh-line);
-  box-shadow: 0 18px 48px rgba(48, 34, 24, .20);
+  box-shadow: 0 18px 48px rgba(48, 34, 24, .20); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
 }
 html.shell-mobile[data-theme="lumen"] #mobileShell .sh-dock {
   background: var(--sh-bar);
   -webkit-backdrop-filter: blur(16px) saturate(165%);
   backdrop-filter: blur(16px) saturate(165%);
   border-top-color: var(--sh-line);
-  box-shadow: 0 -10px 28px rgba(48, 34, 24, .08);
+  box-shadow: 0 -10px 28px rgba(48, 34, 24, .08); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
 }
 html.shell-mobile[data-theme="lumen"] #mobileShell .sh-console,
 html.shell-mobile[data-theme="lumen"] #mobileShell .sh-cap-pop {
@@ -82,7 +98,7 @@ html.shell-mobile[data-theme="lumen"] #mobileShell .sh-cap-pop {
   border-color: var(--sh-line);
 }
 html.shell-mobile[data-theme="lumen"] #mobileShell .sh-console {
-  box-shadow: 0 -14px 40px rgba(48, 34, 24, .14);
+  box-shadow: 0 -14px 40px rgba(48, 34, 24, .14); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
 }
 html.shell-mobile[data-theme="lumen"] #mobileShell .sh-console .sh-head,
 html.shell-mobile[data-theme="lumen"] #mobileShell .sh-cap-pop .sh-head {
@@ -97,12 +113,22 @@ html.shell-mobile #mobileShell { display: flex; }
   inset: 0;
   z-index: 40;
   flex-direction: column;
-  background: var(--bg, #0b0b0b);
+  background: var(--bg, #0b0b0b); /* token-allow: var() fallback 位，兜底不是设计色 */
   color: inherit;                 /* 不写 --text：跟随 body 当前主题的文字色 */
   padding-top: env(safe-area-inset-top);
 }
 
-html.shell-mobile .input-floating { bottom: calc(var(--shell-dock-h) + 10px) !important; }
+/* 输入框钉在底栏之上。三层都要算，缺一层就出几何事故：
+ *   ① --shell-dock-h      底栏实高（下面带安全区，见变量定义）
+ *   ② safe-area-inset-bottom  底栏自己已经吃掉了安全区，输入框底部与底栏顶之间也还要再让一次 ——
+ *                             这条是与底栏 padding 同源的安全区余量，双侧一致才不会互相压。
+ *   ③ var(--kb)           旧 WebView 上软键盘不缩布局视口，composer/keyboard.ts 只写这个变量；
+ *                             旧规则把它丢了，键盘一弹输入框就被推到屏幕外，表现就是「点不了」。
+ * 这条规则带 !important，会盖掉 styles-legacy-inline.css 里那条无壳兜底
+ * （bottom: calc(8px + safe-area + var(--kb))），所以三层必须自己补齐。 */
+html.shell-mobile .input-floating {
+  bottom: calc(var(--shell-dock-h) + 10px + env(safe-area-inset-bottom, 0px) + var(--kb, 0px)) !important;
+}
 html.shell-mobile #chat { padding-bottom: var(--shell-chat-space); }
 
 /* ── 页面容器 ── */
@@ -110,7 +136,7 @@ html.shell-mobile #chat { padding-bottom: var(--shell-chat-space); }
 #mobileShell .sh-page {
   position: absolute; inset: 0;
   display: none; flex-direction: column; min-height: 0;
-  background: var(--bg, #0b0b0b);
+  background: var(--bg, #0b0b0b); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 #mobileShell .sh-page.on { display: flex; }
 /* 对话页：原界面本体透出来，不搬节点，只留出 dock 的空间 */
@@ -119,7 +145,8 @@ html.shell-mobile #chat { padding-bottom: var(--shell-chat-space); }
 /* ── 页头：与 #topbar 同款（直角 / 1px 边 / 面板底 + blur / 34×34·9px 控件） ── */
 #mobileShell .sh-head {
   display: flex; align-items: center; gap: 8px;
-  min-height: 52px; padding: 8px 12px;
+  height: var(--sh-head-h); min-height: var(--sh-head-h); box-sizing: border-box;
+  padding: 7px 12px;
   flex: 0 0 auto;
   background: var(--sh-bar);
   backdrop-filter: blur(8px);
@@ -128,7 +155,7 @@ html.shell-mobile #chat { padding-bottom: var(--shell-chat-space); }
   border-radius: 0;
 }
 #mobileShell .sh-head h2 {
-  margin: 0; font-size: 14px; font-weight: 600;
+  margin: 0; font-size: var(--sh-fs-title); font-weight: 600;
   flex: 1 1 auto; min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
@@ -143,7 +170,7 @@ html.shell-mobile #chat { padding-bottom: var(--shell-chat-space); }
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
 }
 #mobileShell .sh-close:hover { background: var(--sh-hi-soft); }
-#mobileShell .sh-close:active { background: rgba(127, 127, 127, .14); }
+#mobileShell .sh-close:active { background: var(--fill-hover-subtle); }
 #mobileShell .sh-body-in {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -157,99 +184,172 @@ html.shell-mobile #mobileShell #rightSidebar {
   width: 100% !important;
   max-width: none !important;
   height: auto !important;
-  min-height: 100%;
-  flex: 1 1 auto;
+  min-height: 0 !important;
+  flex: 0 0 auto;
+  gap: 0;
+  padding: 0 !important;
   border: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
   position: static !important;
 }
-/* 滚动交给外层 .sh-body-in，右栏自身别再开一个滚动容器 */
+/* 单一滚动（2026-12-13）：只让抽屉的 .sh-body-in 滚动；右栏 / rs-body / rs-panel /
+   ac-timeline 全部回到内容流，不再各自开滚动条。 */
 html.shell-mobile #mobileShell #rightSidebar .rs-body {
-  flex: 1 1 auto; min-height: 0; overflow: visible !important;
+  flex: 0 0 auto; min-height: 0; display: block; overflow: visible !important;
 }
-html.shell-mobile #mobileShell #rightSidebar .rs-header { padding: 8px 10px 6px; }
+html.shell-mobile #mobileShell #rightSidebar .rs-header {
+  padding: 0 var(--sh-page-pad) 10px;
+  background: transparent;
+  border-bottom: 0;
+  letter-spacing: 0;
+  text-transform: none;
+}
+html.shell-mobile #mobileShell #rightSidebar .rs-tabs {
+  display: flex;
+  height: var(--sh-touch);
+  padding: 4px;
+  border-radius: 12px;
+}
+html.shell-mobile #mobileShell #rightSidebar .rs-tab {
+  position: relative;
+  height: 36px;
+  border-radius: var(--sh-r);
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+}
+/* 视觉高度 36px，命中高度 44px：伪元素属于按钮自身，点 tabs 轨道上下各 4px 也算点 tab。
+   与沙盘分段条同一套「轨道 44 / 滑块头 36」几何。 */
+html.shell-mobile #mobileShell #rightSidebar .rs-tab::before {
+  content: ""; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px;
+}
+html.shell-mobile #mobileShell #rightSidebar .rs-tab svg {
+  width: 18px; height: 18px;
+}
+html.shell-mobile #mobileShell #rightSidebar .rs-panel {
+  flex: 0 0 auto;
+  height: auto !important;
+  overflow: visible !important;
+  padding: 0 var(--sh-page-pad) 16px;
+}
 
-/* ── 沙盘页（v0.4.0：产物 → 沙盘，内容不再只有图片） ── */
+/* ── 沙盘页（v0.4.0：产物 → 沙盘，内容不再只有图片） ──
+ * 2026-12-13：分段条对齐聊天区的模式滑轨（44px 轨道 / 12px 圆角 / 36px 滑块头 / 9px 圆角），
+ * 卡片对齐聊天区卡片（16px 圆角 / 14px 标题 / 11.5px 副标题 / 10px 间距 / 14px 页边）。
+ * 触控：轨道本身 44px 高，滑块头的 ::before 上下各探 4px，保证 44px 命中。 */
 #mobileShell .sh-seg {
-  display: flex; gap: 6px; padding: 10px 12px 0; flex: 0 0 auto;
+  display: flex; gap: 4px; flex: 0 0 auto;
+  height: var(--sh-touch); box-sizing: border-box;
+  margin: 10px var(--sh-page-pad) 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--seg-track);
+  box-shadow: var(--seg-track-shadow);
   overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
 }
 #mobileShell .sh-seg::-webkit-scrollbar { display: none; }
 #mobileShell .sh-seg button {
-  flex: 0 0 auto; height: 30px; padding: 0 13px; font-size: 12px; cursor: pointer;
-  border: 1px solid var(--sh-line); border-radius: var(--sh-r);
+  position: relative;
+  flex: 1 1 0; min-width: 0;
+  height: 36px; padding: 0 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+  border: 0; border-radius: var(--sh-r);
   background: none; color: var(--sh-ink-dim); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+/* 视觉高度 36px，命中高度 44px：伪元素属于按钮自身，点轨道 padding 也算点分段。 */
+#mobileShell .sh-seg button::before {
+  content: ""; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px;
 }
 #mobileShell .sh-seg button.on {
-  background: var(--sh-hi-soft); border-color: var(--sh-hi-line); color: var(--sh-hi);
+  background: var(--sh-hi-soft); color: var(--sh-hi);
 }
 #mobileShell .sh-panes { flex: 1 1 auto; min-height: 0; }
 #mobileShell .sh-grid {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
-  padding: 10px 12px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--sh-gap);
+  padding: var(--sh-gap) var(--sh-page-pad) var(--sh-page-pad);
 }
 #mobileShell .sh-card {
-  display: block; width: 100%; padding: 0; text-align: left;
+  display: block; width: 100%; min-height: 64px; padding: 0; text-align: left;
   font: inherit; color: inherit; cursor: pointer;
   border: 1px solid var(--sh-line);
-  border-radius: 12px; overflow: hidden;
+  border-radius: var(--sh-card-r); overflow: hidden;
   background: var(--sh-card);
 }
 #mobileShell .sh-card:active { background: var(--sh-hi-soft); }
 #mobileShell .sh-card .th {
-  display: flex; height: 62px; align-items: center; justify-content: center;
-  color: var(--sh-ink-dim); background: rgba(127, 127, 127, .06);
+  display: flex; height: 72px; align-items: center; justify-content: center;
+  color: var(--sh-ink-dim); background: var(--c-ink-a06);
 }
-#mobileShell .sh-card .tt2 { display: block; font-size: 12px; padding: 6px 8px 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#mobileShell .sh-card .ss { display: block; font-size: 10.5px; padding: 0 8px 8px; color: var(--sh-ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mobileShell .sh-card .tt2 {
+  display: block; padding: 8px 10px 2px;
+  font-size: 14px; font-weight: 600; line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#mobileShell .sh-card .ss {
+  display: block; padding: 0 10px 10px;
+  font-size: var(--sh-fs-meta); line-height: 1.4; color: var(--sh-ink-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#mobileShell .sh-card .tt2:last-child { padding-bottom: 10px; }
+/* 空态卡：只在当前分段没有卡片时出现（有卡片时不常驻）。表面色跟主题，不再硬编码深色。 */
 #mobileShell .sh-hint {
-  margin: 12px 12px 20px; padding: 12px 14px; border-radius: 12px;
+  margin: var(--sh-gap) var(--sh-page-pad) 20px; padding: 16px;
+  border: 1px solid var(--sh-line); border-radius: var(--sh-card-r);
   background: var(--sh-card); color: var(--sh-ink-dim);
-  font-size: 11.5px; line-height: 1.7;
+  font-size: var(--sh-fs-body); line-height: 1.7;
 }
-#mobileShell .sh-hint b { display: block; color: inherit; font-weight: 600; font-size: 12.5px; margin-bottom: 3px; }
-#mobileShell .sh-empty {
-  margin: 24px 12px; padding: 22px 16px; text-align: center;
-  border: 1px dashed var(--sh-line); border-radius: 12px;
-  color: var(--sh-ink-dim); font-size: 12px; line-height: 1.7;
-}
-#mobileShell .sh-empty b { display: block; color: inherit; font-weight: 600; margin-bottom: 4px; font-size: 13px; }
+#mobileShell .sh-hint b { display: block; color: inherit; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
 
-/* ── 内容舞台：覆盖沙盘页整页，iframe 留着复用（返回再进不重载） ── */
+/* ── 内容舞台：覆盖沙盘页整页，iframe 留着复用（返回再进不重载） ──
+ * 层级（2026-12-13 修倒挂）：stage 3 < scrim 4 < console 5 < dock 6。
+ * 旧值 scrim 1 / console 2 在舞台（3）下面，沙盘里点控制台会被不透明 iframe 盖住。 */
 #mobileShell .sh-stage {
   position: absolute; inset: 0; z-index: 3;
   display: flex; flex-direction: column; min-height: 0;
-  background: var(--bg, #0b0b0b);
+  background: var(--bg, #0b0b0b); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 #mobileShell .sh-stage[hidden] { display: none; }
 #mobileShell .sh-stage-bar {
-  display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
-  min-height: 48px; padding: 6px 10px;
+  display: flex; align-items: center; gap: 10px; flex: 0 0 auto;
+  height: var(--sh-head-h); min-height: var(--sh-head-h); box-sizing: border-box;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--sh-line); background: var(--sh-bar);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 #mobileShell .sh-stage-bar b {
-  flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 600;
+  flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 600;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #mobileShell .sh-stage-btn {
-  flex: 0 0 auto; height: 32px; padding: 0 11px; font-size: 12px;
+  flex: 0 0 auto; height: 38px; padding: 0 14px; font-size: 13px; font-weight: 600;
   color: inherit; cursor: pointer;
-  border: 1px solid var(--sh-line); border-radius: var(--sh-r); background: none;
+  border: 1px solid var(--sh-line); border-radius: 10px; background: none;
 }
 #mobileShell .sh-stage-btn:active { background: var(--sh-hi-soft); }
 #mobileShell .sh-stage-box { flex: 1 1 auto; min-height: 0; position: relative; }
-#mobileShell .sh-stage-box iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg, #0b0b0b); }
+#mobileShell .sh-stage-box iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg, #0b0b0b); } /* token-allow: var() fallback 位，兜底不是设计色 */
 #mobileShell .sh-stage-text {
-  margin: 0; padding: 14px; height: 100%; box-sizing: border-box; overflow: auto;
+  margin: 0; padding: 16px var(--sh-page-pad); height: 100%; box-sizing: border-box; overflow: auto;
   white-space: pre-wrap; word-break: break-word; color: inherit;
-  font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace;
+  font: 12.5px/1.7 ui-monospace, Menlo, Consolas, monospace;
 }
+/* 未配置沙盘的壳内空态：主题表面卡，替代旧的深色 host-html 启动引导 iframe。 */
+#mobileShell .sh-stage-note {
+  margin: 20px var(--sh-page-pad); padding: 18px 16px;
+  border: 1px solid var(--sh-line); border-radius: var(--sh-card-r);
+  background: var(--sh-card); color: var(--sh-ink-dim);
+  font-size: var(--sh-fs-body); line-height: 1.7;
+}
+#mobileShell .sh-stage-note b { display: block; color: inherit; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+#mobileShell .sh-stage-note p { margin: 0; }
 
 /* ── 底栏 dock：直角贴边，与顶栏的 border-bottom 对称 ── */
 #mobileShell .sh-dock {
   flex: 0 0 auto;
+  position: relative; z-index: 6; /* 舞台/遮罩/抽屉之上，开着覆盖层也点得到底栏 */
   display: flex; align-items: stretch;
   padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--sh-line);
@@ -263,17 +363,16 @@ html.shell-mobile #mobileShell #rightSidebar .rs-header { padding: 8px 10px 6px;
   flex: 1 1 0;
   position: relative;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  min-height: 46px; padding: 4px 0;
+  min-height: 44px; padding: 4px 0;
   border: 0; border-radius: var(--sh-r); background: transparent;
   color: var(--sh-ink-dim); font-size: 10.5px; cursor: pointer;
 }
-/* 注意带上 #mobileShell：基础项 #mobileShell .sh-item 是 id 级选择器，
-   旧写法 html.shell-mobile .sh-item.on 特异性更低，选中色/底色其实一直被压掉。 */
-html.shell-mobile #mobileShell .sh-item.on { color: var(--sh-hi); background: var(--sh-hi-soft); }
-/* 流光下选中的小字改用正文色，橙色只留给图标：10.5px 的 #c85822 压在
-   accent-soft 上只有约 3.6:1，加深文字比加深图标更直接。 */
-html.shell-mobile[data-theme="lumen"] #mobileShell .sh-item.on { color: var(--dg-text-primary, #2c2a2e); }
-html.shell-mobile[data-theme="lumen"] #mobileShell .sh-item.on svg { color: var(--dg-accent-text, #c85822); }
+/* 选中态与抽屉 .sb-row 共用同一组 accent token：accent-soft 底 + 可读的 accent 文字。
+   注意带上 #mobileShell：基础项 #mobileShell .sh-item 是 id 级选择器。 */
+html.shell-mobile #mobileShell .sh-item.on {
+  color: var(--dg-accent-text, var(--sh-hi));
+  background: var(--sh-hi-soft);
+}
 html.shell-mobile .sh-item svg { display: block; }
 
 /* v0.4.0：三个按钮等宽同形。控制台仍是覆盖式抽屉（不切走当前页），
@@ -300,16 +399,20 @@ html.shell-mobile #shCapsule {
   font-size: 12.5px; line-height: 1; cursor: pointer;
 }
 html.shell-mobile #shCapsule:active { background: var(--sh-hi-soft); }
-html.shell-mobile #shCapsule .sh-cap-text {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+/* 2026-12-11：摘要是「档位 │ 模型」两段，中间 1px hairline。
+   档位不截断（免费/快速 是固定短词），模型名占剩余空间并省略号；仍是单一点击目标。 */
+html.shell-mobile #shCapsule .sh-cap-tier {
+  flex: 0 0 auto; white-space: nowrap;
+  color: inherit;
 }
-html.shell-mobile #shCapsule .sh-cap-dot {
-  flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%;
-  background: var(--sh-ink-dim);
+html.shell-mobile #shCapsule.is-fast .sh-cap-tier { color: var(--sh-hi); }
+html.shell-mobile #shCapsule .sh-cap-sep {
+  flex: 0 0 1px; width: 1px; height: 14px;
+  background: var(--sh-line);
 }
-html.shell-mobile #shCapsule.is-fast .sh-cap-dot {
-  background: var(--sh-hi);
-  box-shadow: 0 0 0 3px var(--sh-hi-soft);
+html.shell-mobile #shCapsule .sh-cap-model {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 html.shell-mobile #shCapsule .sh-cap-caret { flex: 0 0 auto; opacity: .55; }
 
@@ -325,19 +428,21 @@ html.shell-mobile #shCapsule .sh-cap-caret { flex: 0 0 auto; opacity: .55; }
   html.shell-mobile #shCapsule { max-width: none; }
 }
 
-/* 弹层：贴顶栏下沿（top 由 JS 按实际高度写内联样式，字号变大也不会错位） */
+/* 弹层：贴顶栏下沿（top 由 JS 按实际高度写内联样式，字号变大也不会错位）。
+   层级跟着 2026-12-13 的覆盖层一起抬：胶囊菜单要盖过控制台抽屉（5）与底栏（6），
+   否则「开着控制台再点顶栏胶囊」会把菜单开在抽屉后面。 */
 #mobileShell .sh-cap-scrim {
-  position: absolute; inset: 0; z-index: 3;
-  background: rgba(0, 0, 0, .28);
+  position: absolute; inset: 0; z-index: 5;
+  background: var(--c-ink-a28);
   opacity: 0; pointer-events: none;
   transition: opacity .18s ease;
 }
 html.shell-cap-open #mobileShell .sh-cap-scrim { opacity: 1; pointer-events: auto; }
 #mobileShell .sh-cap-pop {
-  position: absolute; left: 8px; right: 8px; top: 52px; z-index: 4;
-  background: var(--bg, #0b0b0b);
+  position: absolute; left: 8px; right: 8px; top: var(--sh-head-h, 52px); z-index: 7;
+  background: var(--bg, #0b0b0b); /* token-allow: var() fallback 位，兜底不是设计色 */
   border: 1px solid var(--sh-line); border-radius: 12px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .24);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .24); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
   transform: translateY(-6px); opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity .16s ease, transform .16s ease, visibility 0s linear .16s;
 }
@@ -374,22 +479,25 @@ html.shell-mobile.shell-chat #mobileShell .sh-page { pointer-events: none; }
 html.shell-mobile.shell-chat #mobileShell .sh-dock { pointer-events: auto; }
 html.shell-mobile:not(.shell-chat) #mobileShell .sh-dock { background: var(--sh-bar); }
 
-/* ── 控制台覆盖面板（从底部升起，不切走当前页） ── */
+/* ── 控制台覆盖面板（从底部升起，不切走当前页） ──
+ * 2026-12-13：抽屉比舞台高（scrim 4 / console 5），沙盘里点控制台不会被 iframe 盖住；
+ * 高度从 72%/560 抬到 78%/600，内容左右 14px，顶部 16px 圆角与聊天区卡片同族。 */
 #mobileShell .sh-scrim {
-  position: absolute; inset: 0; z-index: 1;
-  background: rgba(0, 0, 0, .34);
+  position: absolute; inset: 0; z-index: 4;
+  background: rgba(0, 0, 0, .34); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
   opacity: 0; pointer-events: none;
   transition: opacity .22s ease;
 }
 html.shell-mobile.shell-console-open #mobileShell .sh-scrim { opacity: 1; pointer-events: auto; }
 #mobileShell .sh-console {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
-  height: min(72%, 560px);
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
+  height: min(78%, 600px);
   display: flex; flex-direction: column; min-height: 0;
-  background: var(--bg, #0b0b0b);
+  background: var(--bg, #0b0b0b); /* token-allow: var() fallback 位，兜底不是设计色 */
   border-top: 1px solid var(--sh-line);
-  border-radius: 0;
-  box-shadow: 0 -8px 24px rgba(0, 0, 0, .18);
+  border-radius: var(--sh-card-r) var(--sh-card-r) 0 0;
+  box-shadow: 0 -8px 24px var(--c-ink-a18);
+  overflow: hidden;
   transform: translateY(102%);
   visibility: hidden;
   transition: transform .24s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .24s;
@@ -400,8 +508,149 @@ html.shell-mobile.shell-console-open #mobileShell .sh-console {
   visibility: visible;
   transition: transform .24s cubic-bezier(.2, .8, .2, 1), visibility 0s;
 }
+/* 双层头部合并：页头只留标题 + 关闭，tabs 条紧贴其下；不再有第二条标题与重复下边框。
+   页头背景跟抽屉同一块（lumen 的 --sh-drawer 规则仍按自己的材质覆盖），不再出现
+   「surface-2 页头 + bg 内容」两层色带。 */
+html.shell-mobile #mobileShell .sh-console > .sh-head {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 0;
+  border-radius: var(--sh-card-r) var(--sh-card-r) 0 0;
+}
+/* lumen 的通用抽屉头材质规则（--sh-drawer）特异性更高；抽屉头要和抽屉同底，
+   这里用同等特异性 + 后置覆盖成透明，让抽屉自己的 --sh-bar 玻璃透上来。 */
+html.shell-mobile[data-theme="lumen"] #mobileShell .sh-console > .sh-head {
+  background: transparent;
+}
+html.shell-mobile #mobileShell .sh-console .sh-body-in {
+  padding-bottom: 0;
+  overflow-y: auto;
+}
 @media (prefers-reduced-motion: reduce) {
   #mobileShell .sh-console, #mobileShell .sh-scrim { transition: none; }
+}
+
+/* ── 控制台内容（2026-12-13）：抽屉里的 Agent 控制台 / 状态面板 / 群聊入口 ──
+ * 全部带 html.shell-mobile 作用域：桌面右栏的基值（styles-legacy-inline.css、services/ui/
+ * agent-console/styles.ts、services/ui/status-panel/styles.ts）一个字不动。选择器特异性
+ * 高于服务注入的样式，后注入也不会盖回来。
+ *
+ * 正文 13.5px/1.6、步骤卡 14px 圆角、标题 15/600、代码块 12px/8px 圆角、停止键 36px；
+ * 放行卡从高饱和黄块改成 --sh-hi-soft 表面 + 3px 金色左边线，按钮 44px/12px 圆角。 */
+html.shell-mobile #mobileShell .agent-console {
+  font-size: 13.5px; line-height: 1.6; gap: 10px;
+  padding: 0; max-height: none;
+}
+html.shell-mobile #mobileShell .ac-header {
+  position: static;
+  padding: 10px 12px; gap: 10px;
+  border-radius: 12px;
+}
+html.shell-mobile #mobileShell .ac-status-label { font-size: 15px; font-weight: 600; }
+html.shell-mobile #mobileShell .ac-time { font-size: 11.5px; }
+html.shell-mobile #mobileShell .ac-stop {
+  min-height: 36px; padding: 0 14px;
+  border-radius: 10px; font-size: 12.5px;
+}
+/* 状态色保留语义（思考/工具/许可/完成/错误），手机端只降饱和，不改判定。 */
+html.shell-mobile #mobileShell .ac-dot,
+html.shell-mobile #mobileShell .ac-step__icon { filter: saturate(.72); }
+html.shell-mobile #mobileShell .ac-timeline {
+  overflow: visible; min-height: 0; max-height: none; gap: 6px;
+}
+html.shell-mobile #mobileShell .ac-round { font-size: 11.5px; }
+html.shell-mobile #mobileShell .ac-step {
+  border-color: var(--sh-line);
+  border-radius: 14px;
+}
+html.shell-mobile #mobileShell .ac-step__head { padding: 9px 12px; }
+html.shell-mobile #mobileShell .ac-step__name { font-size: 13.5px; }
+html.shell-mobile #mobileShell .ac-step__body { padding: 0 12px 12px; }
+html.shell-mobile #mobileShell .ac-step__body pre,
+html.shell-mobile #mobileShell .ac-perm__args {
+  font-size: 12px; line-height: 1.55;
+  border-radius: 8px; padding: 8px 10px;
+}
+html.shell-mobile #mobileShell .ac-sub { font-size: 12.5px; }
+html.shell-mobile #mobileShell .ac-perm {
+  border: 1px solid var(--sh-hi-line);
+  border-left: 3px solid var(--sh-hi);
+  border-radius: 14px;
+  background: var(--sh-hi-soft);
+  padding: 12px;
+}
+html.shell-mobile #mobileShell .ac-perm__title { font-size: 13.5px; }
+html.shell-mobile #mobileShell .ac-perm__btns { gap: 10px; margin-top: 12px; }
+html.shell-mobile #mobileShell .ac-perm__btns button {
+  min-height: var(--sh-touch); padding: 0 14px;
+  border-radius: 12px; font-size: 13.5px;
+}
+html.shell-mobile #mobileShell .ac-perm__yes { background: var(--sh-hi); color: var(--bg); }
+html.shell-mobile #mobileShell .ac-perm__no { background: var(--fill-hover-subtle); }
+html.shell-mobile #mobileShell .ac-perm__note,
+html.shell-mobile #mobileShell .ac-note { font-size: 12px; }
+html.shell-mobile #mobileShell .ac-final__label { font-size: 11.5px; }
+html.shell-mobile #mobileShell .ac-final__text { font-size: 13.5px; line-height: 1.6; }
+
+/* 状态面板：卡片 16px 圆角、标题 12/600 不再大写、标签 11px、热力格 6px。
+   抽屉不在屏幕底边，safe-area 的额外下内边距只留给真正贴底的面板。 */
+html.shell-mobile #mobileShell .sh-console .sp-host { padding: 0; }
+html.shell-mobile #mobileShell .sh-console .sp-card {
+  border-radius: var(--sh-card-r);
+  padding: 14px;
+}
+html.shell-mobile #mobileShell .sh-console .sp-title {
+  font-size: 12px; font-weight: 600;
+  letter-spacing: 0; text-transform: none;
+}
+html.shell-mobile #mobileShell .sh-console .sp-pct,
+html.shell-mobile #mobileShell .sh-console .sp-ctx-lb,
+html.shell-mobile #mobileShell .sh-console .sp-note,
+html.shell-mobile #mobileShell .sh-console .sp-empty,
+html.shell-mobile #mobileShell .sh-console .sp-range-btn,
+html.shell-mobile #mobileShell .sh-console .sp-stat span,
+html.shell-mobile #mobileShell .sh-console .sp-heat-legend,
+html.shell-mobile #mobileShell .sh-console .sp-legend,
+html.shell-mobile #mobileShell .sh-console .sp-sys summary,
+html.shell-mobile #mobileShell .sh-console .sp-sys .sp-kv { font-size: 11px; }
+html.shell-mobile #mobileShell .sh-console .sp-cat,
+html.shell-mobile #mobileShell .sh-console .sp-kv { font-size: 12.5px; }
+html.shell-mobile #mobileShell .sh-console .sp-heat {
+  grid-template-rows: repeat(7, 6px);
+  grid-auto-columns: 6px;
+  gap: 2px;
+}
+html.shell-mobile #mobileShell .sh-console .sp-heat-i,
+html.shell-mobile #mobileShell .sh-console .sp-heat-legend i {
+  width: 6px; height: 6px; border-radius: 2px;
+}
+
+/* 群聊入口卡：16px 圆角 / 14px 600 标题 / 12px 副标题；空态文案 13px/1.7。 */
+html.shell-mobile #mobileShell #rightSidebar .rs-build-group {
+  border-radius: var(--sh-card-r);
+  padding: 12px 14px;
+  gap: 12px;
+}
+html.shell-mobile #mobileShell #rightSidebar .rs-build-group .rs-build-group-ico {
+  width: 34px; height: 34px;
+  border-radius: 10px;
+}
+html.shell-mobile #mobileShell #rightSidebar .rs-build-group .rs-build-group-tx b { font-size: 14px; }
+html.shell-mobile #mobileShell #rightSidebar .rs-build-group .rs-build-group-tx small { font-size: 12px; }
+html.shell-mobile #mobileShell #rightSidebar .rs-empty {
+  font-size: 13px; line-height: 1.7;
+}
+
+/* 减动效：新增的卡片/分段/抽屉/步骤卡都不靠动画表达状态，弱机与低特效下保持静止。 */
+@media (prefers-reduced-motion: reduce) {
+  #mobileShell .sh-card,
+  #mobileShell .sh-seg button,
+  #mobileShell .sh-stage-btn,
+  #mobileShell .sh-close,
+  #mobileShell .ac-step__caret,
+  #mobileShell .ac-dot,
+  #mobileShell .sp-bar-fill { transition: none; animation: none; }
 }
 
 /* ── Android 低特效档（.android-app:not(.fx-rich)）────────────────────────
@@ -417,12 +666,195 @@ html.shell-mobile.android-app:not(.fx-rich)[data-theme="lumen"] .left-sidebar,
 html.shell-mobile.android-app:not(.fx-rich)[data-theme="lumen"] #mobileShell .sh-dock,
 html.shell-mobile.android-app:not(.fx-rich)[data-theme="lumen"] #mobileShell .sh-console,
 html.shell-mobile.android-app:not(.fx-rich)[data-theme="lumen"] #mobileShell .sh-cap-pop,
+html.shell-mobile.android-app:not(.fx-rich)[data-theme="lumen"] #mobileShell .sh-stage-bar,
 html.shell-mobile.android-app:not(.fx-rich)[data-theme="lumen"] #mobileShell .sh-head {
-  background: var(--dg-surface, #fbf6f4) !important;
+  background: var(--dg-surface, #fbf6f4) !important; /* token-allow: var() fallback 位，兜底不是设计色 */
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
 html.shell-mobile.android-app:not(.fx-rich)[data-theme="lumen"] #mobileShell .sh-console .sh-head,
 html.shell-mobile.android-app:not(.fx-rich)[data-theme="lumen"] #mobileShell .sh-cap-pop .sh-head {
-  background: var(--dg-surface, #fbf6f4);
+  background: var(--dg-surface, #fbf6f4); /* token-allow: var() fallback 位，兜底不是设计色 */
+}
+/* 其它主题的 --sh-bar 可能是半透明玻璃（glass .74 / candle .55）；低特效档没有模糊可采样，
+   直接退回不透明的 --bg，保证文字后面不会透出 iframe/聊天内容。 */
+html.shell-mobile.android-app:not(.fx-rich) #mobileShell .sh-head,
+html.shell-mobile.android-app:not(.fx-rich) #mobileShell .sh-stage-bar,
+html.shell-mobile.android-app:not(.fx-rich) #mobileShell .sh-dock {
+  background: var(--bg) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* ── 设置卡按钮行（手机专用，2026-12-09）────────────────────────────────
+ * 手机壳是独立层：下面每条都带 html.shell-mobile，且只在 ≤720 生效；
+ * 桌面（无壳 / ≥721）继续走 styles.css 的 .btn-row / .btn-row--end 原规则。
+ *
+ * 盘点（392×850，设置面板内容宽约 288px）：
+ *   · 模型 API 卡：模型列表头（1 颗「拉取模型列表」）；
+ *                 全选/恢复推荐/清空（3 颗 + 1 条说明 span）；
+ *                 使用此渠道/保存此渠道/删除（1 或 3 颗）。
+ *   · 图像模型卡：预设详情 使用/保存/测试（3 颗），自定义详情 4 颗。
+ *   · 图像 API Key / 缓存 / 画廊 / 立绘 / 额度：1–3 颗。
+ *   · 云同步卡：立即上传/强制刷新/导出/导入/覆盖云端（5 颗）。
+ *   · 部署卡 + 首连确认：预览/执行/回滚（各 3 颗）。
+ *   · 数据备份卡：导出/导入（2 颗）。
+ *   · 生成参数卡「快速预设」：4 颗按钮直接放在 .rowline 里，没有 .btn-row 包裹。
+ * 过去这些行都是 flex-wrap：按钮宽度随文字长度走，换行后每行宽窄不一（英文更长时更明显）。
+ * 现在改成等宽 grid：392 下多按钮行固定两列；input/select/说明独占一行；单按钮行
+ * 保持内容宽（不拉成整条），.btn-row--end 的单按钮靠右；3/5 颗的奇数行最后一颗
+ * 跨满整行，避免留下半截空位。
+ */
+@media (max-width: 720px) {
+  html.shell-mobile #settings .btn-row,
+  html.shell-mobile #settings .btn-row--end,
+  html.shell-mobile #settings .btn-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+  }
+  /* .btn-row--end 的靠右由单按钮的 justify-self 接管；网格本身占满整行。 */
+  html.shell-mobile #settings .btn-row--end { margin-left: 0; }
+
+  html.shell-mobile #settings .btn-row > .smallbtn,
+  html.shell-mobile #settings .btn-row--end > .smallbtn,
+  html.shell-mobile #settings .btn-grid > .smallbtn {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    text-align: center;
+    white-space: normal; /* 英文标签在等宽格子里折成两行，而不是撑破网格 */
+    line-height: 1.3;
+  }
+  /* 行里的输入框 / 下拉 / 说明不是按钮，别和按钮抢同一格：先占满一行，按钮排到下面。 */
+  html.shell-mobile #settings .btn-row > input,
+  html.shell-mobile #settings .btn-row > select,
+  html.shell-mobile #settings .btn-row > textarea,
+  html.shell-mobile #settings .btn-row > span,
+  html.shell-mobile #settings .btn-row--end > input,
+  html.shell-mobile #settings .btn-row--end > select,
+  html.shell-mobile #settings .btn-row--end > span,
+  html.shell-mobile #settings .btn-grid > input,
+  html.shell-mobile #settings .btn-grid > select,
+  html.shell-mobile #settings .btn-grid > span {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  /* 奇数颗按钮（3 / 5）最后一行只剩一颗时让它跨满整行，避免左侧半颗、右侧留洞。 */
+  html.shell-mobile #settings .btn-row > .smallbtn:nth-of-type(3):last-of-type,
+  html.shell-mobile #settings .btn-row > .smallbtn:nth-of-type(5):last-of-type,
+  html.shell-mobile #settings .btn-row--end > .smallbtn:nth-of-type(3):last-of-type,
+  html.shell-mobile #settings .btn-row--end > .smallbtn:nth-of-type(5):last-of-type,
+  html.shell-mobile #settings .btn-grid > .smallbtn:nth-of-type(3):last-of-type,
+  html.shell-mobile #settings .btn-grid > .smallbtn:nth-of-type(5):last-of-type {
+    grid-column: 1 / -1;
+  }
+  /* 表单动作的单按钮行也撑满一行（与两列网格同宽），不再只占一小块；
+     收尾导航（关闭设置 / 清空缓存，用 .btn-row--end）仍靠右、内容宽。 */
+  html.shell-mobile #settings .btn-row > .smallbtn:only-child,
+  html.shell-mobile #settings .btn-grid > .smallbtn:only-child {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-self: stretch;
+  }
+  html.shell-mobile #settings .btn-row--end > .smallbtn:only-child {
+    grid-column: 1 / -1;
+    width: auto;
+    justify-self: end;
+  }
+
+  /* 模型 API 卡 ·「模型列表」头部：标题 + 已启用计数一行，拉取按钮单独一行靠右。
+     旧 flex 行里标题/计数/按钮互相挤，按钮被压窄；这里用网格给按钮固定一列宽度。 */
+  html.shell-mobile #settings #byoProviderCard .prov-sec-hd {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 6px;
+  }
+  html.shell-mobile #settings #byoProviderCard .prov-sec-hd > .prov-sec-title {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  html.shell-mobile #settings #byoProviderCard .prov-sec-hd > .prov-chip {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  /* 头部里那枚 <span style="flex:1"> 只是桌面把按钮顶到右边的占位，手机改网格后不再需要。 */
+  html.shell-mobile #settings #byoProviderCard .prov-sec-hd > span:not(.prov-sec-title):not(.prov-chip) { display: none; }
+  html.shell-mobile #settings #byoProviderCard .prov-sec-hd > #provFetch {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: stretch;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  /* 生成参数卡「快速预设」：这 4 颗直接从 .rowline 里排，没有 .btn-row 包裹。
+     标签独占一行，按钮按两列等宽排（2×2），不再让长标签把第一颗挤到半行。 */
+  html.shell-mobile #settings .rowline[style*="flex-wrap"] > span:first-child:not([id]):not([class]) {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+  html.shell-mobile #settings .rowline > [data-genpreset] {
+    flex: 1 1 calc(50% - 5px);
+    min-width: 0;
+    align-self: stretch;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+    line-height: 1.3;
+  }
+}
+
+
+/* 2026-12-10：图像模型 · 渠道管理卡与模型 API 卡同口径 —— 手机端列表/详情
+   各吃满一行。两块的布局是 markup 内联样式（flex:0 0 190px / flex:1 min-width:230px），
+   这里用 id 级选择器 + !important 覆盖，桌面仍走内联原值。 */
+@media (max-width: 720px) {
+  html.shell-mobile #settings #imgChList {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  html.shell-mobile #settings #imgChDetail {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    border-left: 0 !important;
+    padding-left: 0 !important;
+    margin-top: 12px;
+  }
+}
+
+
+/* 2026-12-10：外观卡的两组 scheme-seg（明暗 / 聊天呈现）在英文 UI 下标签更长，
+   原先 inline-flex + overflow:hidden 会把「Document」裁掉。手机端让标签独占一行、
+   分段条占满整行，三颗按钮等分并允许换行；桌面保持原 inline-flex。 */
+@media (max-width: 720px) {
+  html.shell-mobile #settings .scheme-toggle-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  html.shell-mobile #settings .scheme-toggle-row .stg-label {
+    flex: 1 0 100%;
+  }
+  html.shell-mobile #settings .scheme-toggle-row .scheme-seg {
+    display: flex;
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  html.shell-mobile #settings .scheme-seg button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 7px 6px;
+    font-size: 11.5px;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+  }
 }

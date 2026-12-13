@@ -69,10 +69,6 @@ export function createFishbowlProduct(deps: FishbowlDeps): FishbowlProduct {
       deps.alert("场上至少需要 2 个角色才能开始群聊。\n请先在 🎭 角色面板里把多张卡加到场景。");
       return;
     }
-    if (mode === "discuss" && !getTopic()) {
-      deps.alert("讨论模式需要先设定议题。");
-      return;
-    }
     if (state.state === "running") return;
     // Restarting from ended: drop the old end card.
     if (state.state === "ended") {

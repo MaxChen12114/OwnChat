@@ -28,6 +28,8 @@ export interface CoreLate {
     getDeviceId(): string;
     getTurn(convId: string): unknown;
     discardTurn(convId: string): void;
+    /** Stop one conversation's running turn by id, keeping whatever already arrived. */
+    interruptConv(convId: string): { ok: boolean; interrupted: boolean; convId: string };
     hasActiveTurn(convId: string): boolean;
     isConvSending(convId: string): boolean;
     syncActiveTurnGlobals(): void;
@@ -80,6 +82,10 @@ export interface CoreApi {
   handleRemoteConvDeleted(convId: string): unknown;
   restoreSessionIfEnabled(): void;
   listConversations(): unknown[];
+  /** Whether one conversation currently has a live turn; exposed for cross-conversation tools. */
+  isConvSending(convId: string): boolean;
+  /** Stop one conversation's turn by id, keeping the partial reply (the tool-facing stop button). */
+  interruptConv(convId: string): { ok: boolean; interrupted: boolean; convId: string };
   switchConversation(convId: string): void;
   createConversation(name: string): string;
   renameConversation(convId: string, name: string): void;
@@ -240,6 +246,7 @@ export function mountCore(deps: AppDeps, state: AppState, late: CoreLate): CoreA
     discardTurn: (convId: string) => late.turn.discardTurn(convId),
     hasActiveTurn: (id: string) => late.turn.hasActiveTurn(id),
     isConvSending: (id: string) => late.turn.isConvSending(id),
+    interruptConv: (id: string) => late.turn.interruptConv(id),
     syncActiveTurnGlobals: () => late.turn.syncActiveTurnGlobals(),
     toRenderableMessages: (arr: ChatMessage[]) => context.toRenderableMessages(arr),
     renderSession: (arr: unknown[]) => messageList.renderSession(arr),
@@ -263,6 +270,7 @@ export function mountCore(deps: AppDeps, state: AppState, late: CoreLate): CoreA
     agentStepsMountLive: (bubble: HTMLElement) => deps.services.agentSteps.mountLive(bubble),
     agentStepsReplay: (ui: unknown, rounds: unknown) => deps.services.agentSteps.replay(ui, rounds),
     cleanPartialText: (txt: string) => stripResidualMarkup(stripJailbreakPrefix(stripThinkBlocks(txt))),
+    t: (key: string, params?: Record<string, unknown>) => deps.services.t(key, params),
     getThinkDisplay: () => getThinkDisplay(),
     setTimer: (fn: () => void, ms: number) => setInterval(fn, ms),
     clearTimer: (id: number) => clearInterval(id),
@@ -349,7 +357,7 @@ export function mountCore(deps: AppDeps, state: AppState, late: CoreLate): CoreA
     setActiveCardId: (id: string) => {
       try { if (deps.services.character && deps.services.character.setActiveId) deps.services.character.setActiveId(id); } catch (e) { swallow("chat.app.core", e); }
     },
-    toast: (message: string, ms: number) => { try { toastMsg(message, ms); } catch (e) { swallow("chat.app.core", e); } },
+    toast: (message: unknown, ms: number) => { try { toastMsg(message, ms); } catch (e) { swallow("chat.app.core", e); } },
     recordMeta: (convId: string, patch: Record<string, unknown>, kind: string) => {
       try {
         const svc = deps.services.chatRealtime;
@@ -376,11 +384,20 @@ export function mountCore(deps: AppDeps, state: AppState, late: CoreLate): CoreA
   const setupScrollHide = () => mobileShell.setupScrollHide();
   const setupTopbarOverflow = () => mobileShell.setupTopbarOverflow();
 
+  // The pacing queue clears the box itself; the composer instance is built a few lines later, so
+  // the callback is bound after creation instead of closing over a TDZ variable.
+  let noteComposerSend = () => {};
   const pacing = deps.services.pacing.create({
     getInput: () => deps.dom.inputEl,
     attCount: () => attCount(),
     pushUser: (text: string) => late.relay.pushUserMessageOnly(text),
-    afterQueue: () => { deps.dom.inputEl.value = ""; deps.dom.inputEl.style.height = "auto"; updateSpacer(); scrollToBottom(); },
+    afterQueue: () => {
+      deps.dom.inputEl.value = "";
+      deps.dom.inputEl.style.height = "auto";
+      updateSpacer();
+      scrollToBottom();
+      noteComposerSend();
+    },
     isGroupChatActive: () => late.relay.isGroupChatActive(),
     parseAtMentions: (text: string) => late.relay.parseAtMentions(text),
     getActiveCard: () => (deps.services.character ? deps.services.character.getActiveCard() : null),
@@ -420,6 +437,9 @@ export function mountCore(deps: AppDeps, state: AppState, late: CoreLate): CoreA
     getSceneCards: () => { try { return deps.services.multi ? deps.services.multi.getSceneCards() : []; } catch (e) { return []; } },
   });
   const updateSendBtnState = () => composer.updateSendBtnState();
+  noteComposerSend = () => {
+    try { composer.noteSendCommitted(); } catch (e) { swallow("chat.app.core", e); }
+  };
 
   const messageList = deps.services.messageList.create({
     getComposer: () => deps.dom.composerEl,
@@ -476,7 +496,7 @@ export function mountCore(deps: AppDeps, state: AppState, late: CoreLate): CoreA
     domSvc.setHtml(el, frag);
   };
 
-  function toastMsg(msg: string, ms?: number) {
+  function toastMsg(msg: unknown, ms?: number) {
     try {
       const svc = deps.services.feedback;
       if (svc && typeof svc.toast === "function") svc.toast(msg, ms || 2000);
@@ -571,6 +591,9 @@ export function mountCore(deps: AppDeps, state: AppState, late: CoreLate): CoreA
   }
 
   return {
+    // Cross-conversation tools need to ask "is that other conversation still running?".
+    isConvSending: (convId: string) => late.turn.isConvSending(convId),
+    interruptConv: (convId: string) => late.turn.interruptConv(convId),
     isJailbreakStripOn,
     stripJailbreakPrefix,
     stripThinkBlocks,

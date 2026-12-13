@@ -114,7 +114,7 @@ export function createSendPort(deps: ChatTextDeps, settings: ChatTextSettings, b
       timer = deps.setTimeout(() => {
         if (done) return;
         done = true;
-        bubble.setBubbleError(target, retry, "出图超时(上游可能排队过久),点重试");
+        bubble.setBubbleError(target, retry, deps.t("image.chatText.timeout"));
       }, timeoutMs);
     }
     function retry(): void {
@@ -132,9 +132,9 @@ export function createSendPort(deps: ChatTextDeps, settings: ChatTextSettings, b
           if (url) {
             bubble.setBubbleImage(target, url);
             if (kind !== "scene" && !baseImg) {
-              bubble.setBubbleNotice(target, "未设基准图:这张按角色卡即时生成,样貌可能和设定有出入。在设置「微信发图」卡上传基准图后,自拍会锁定长相。");
+              bubble.setBubbleNotice(target, deps.t("image.chatText.noBaseNote"));
             }
-          } else bubble.setBubbleError(target, retry, "出图无返回");
+          } else bubble.setBubbleError(target, retry, deps.t("image.chatText.emptyResult"));
         })
         .catch((err) => {
           if (done) return;

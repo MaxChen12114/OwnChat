@@ -78,6 +78,8 @@ export interface ChatTextDeps {
   fileReader(): FileReader | null;
   /** `characterSvc.decorateAiRow(row, card)`; failure is contained, as before. */
   decorateAiRow(row: ChatTextEl, card: unknown): void;
+  /** Catalog lookup for the bubble's four fixed sentences. */
+  t(key: string, params?: Record<string, unknown>): string;
 }
 
 /** A handle is an element when it is a non-null object; the vm harnesses build plain objects. */
@@ -115,6 +117,14 @@ function imagePortOf(value: unknown): ChatImagePort | null {
  */
 export function resolveChatTextDeps(): ChatTextDeps {
   return {
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api = window.hostApi && window.hostApi.get ? window.hostApi.get("i18n") : null;
+        return api && typeof api.t === "function" ? String(api.t(key, params)) : key;
+      } catch (e) {
+        return key;
+      }
+    },
     get doc() {
       return window.document;
     },

@@ -25,11 +25,13 @@ export interface TurnApi {
   setSummaryChipRenderer(fn: () => void): void;
   notifyConvTurns(): void;
   turnIsCurrent(turn: Turn | null): boolean;
-  beginTurn(kind: string): Turn | null;
+  beginTurn(kind: string, opts?: { convId?: string; session?: ChatMessage[] }): Turn | null;
   endTurn(turn: Turn | null): void;
   hasActiveTurn(convId: string): boolean;
   getTurn(convId: string): Turn | null;
   discardTurn(convId: string): void;
+  /** Stop one conversation's turn by id, keeping the partial reply (the tool-facing stop button). */
+  interruptConv(convId: string): { ok: boolean; interrupted: boolean; convId: string };
   getThinkDisplay(): string;
   pcVisionOn(modelId: string): boolean;
   abortCurrent(discardPartial?: boolean): void;
@@ -97,7 +99,14 @@ export function mountTurn(deps: AppDeps, state: AppState, core: CoreApi): TurnAp
     try { deps.win.dispatchEvent(new CustomEvent("cfw:conv-turns")); } catch (e) { swallow("chat.app.turn", e); }
   }
   const turnIsCurrent = (turn: Turn | null) => turns.isCurrent(turn);
-  const beginTurn = (kind: string) => turns.begin(kind);
+  /**
+   * Begin a turn. Without `opts` it lands on the visible conversation, exactly as before.
+   *
+   * `opts.convId` + `opts.session` let a caller start a turn on a conversation the user is not
+   * looking at — the cross-conversation drain does this. The caller owns the array it passes;
+   * see `TurnRuntimeApi.begin`.
+   */
+  const beginTurn = (kind: string, opts?: { convId?: string; session?: ChatMessage[] }) => turns.begin(kind, opts);
   const endTurn = (turn: Turn | null) => turns.end(turn);
   const hasActiveTurn = (convId: string) => turns.hasActive(convId);
   const getTurn = (convId: string) => turns.get(convId);
@@ -117,6 +126,28 @@ export function mountTurn(deps: AppDeps, state: AppState, core: CoreApi): TurnAp
     let raw = null;
     try { raw = localStorage.getItem("cfw_pc_vision_v1"); } catch (e) { swallow("chat.app.turn", e); }
     return deps.services.modelCaps.pcVisionOn(raw, modelId);
+  }
+
+  /**
+   * Interrupt one conversation's running turn by id, from outside that conversation.
+   *
+   * This is the tool-facing counterpart of the stop button: it keeps the partial reply so the
+   * AbortError handler can persist what already arrived (the same choice the stop button makes when
+   * discardPartial is false), but aimed at an arbitrary conversation instead of the visible one.
+   *
+   * `discardTurn` is NOT the right primitive here: it marks the turn deleted and removes it, which
+   * throws away the partial reply. Deleting is for "this conversation is gone", interrupting is for
+   * "stop spending, keep what we have".
+   */
+  function interruptConv(convId: string): { ok: boolean; interrupted: boolean; convId: string } {
+    const id = typeof convId === "string" ? convId : "";
+    if (!id) return { ok: false, interrupted: false, convId: "" };
+    const turn = turns.get(id);
+    if (!turn || !turn.running) return { ok: true, interrupted: false, convId: id };
+    turn.stopped = true;
+    turn.discard = false; // keep the half that arrived
+    try { turn.controller.abort(); } catch (e) { swallow("chat.app.turn", e); }
+    return { ok: true, interrupted: true, convId: id };
   }
 
   // discardPartial=true clears the partial stream (retry/delete: throw the received half away);
@@ -278,6 +309,7 @@ export function mountTurn(deps: AppDeps, state: AppState, core: CoreApi): TurnAp
     hasActiveTurn,
     getTurn,
     discardTurn,
+    interruptConv,
     getThinkDisplay: () => core.getThinkDisplay(),
     pcVisionOn,
     abortCurrent,

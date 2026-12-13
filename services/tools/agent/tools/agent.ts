@@ -55,7 +55,7 @@ export function mountAgentTools(family: ToolsFamily): void {
     name: "whisper",
     destructive: false,
     description:
-      "群聊里的私有耳语：只让**某一个角色**知道某件事，其他角色、其他 agent 都看不到。\n" +
+      "群聊里的私信：只让**某一个角色**知道某件事，其他角色、其他 agent 都看不到。\n" +
       "用来制造信息差 —— 某人知道自家西墙塌了而别人不知道、某个角色收到密令而别人不知道。\n" +
       "这样各角色后来的发言才会基于不同信息，而不是同一份日志换人设。\n" +
       "什么时候用：多智能体推演里给某一方发私有情报；群里只想让某一个人知道的事。",
@@ -68,10 +68,11 @@ export function mountAgentTools(family: ToolsFamily): void {
       required: ["to", "text"],
       additionalProperties: false,
     },
-    run: async (args) => {
+    run: async (args, ctx) => {
       const app = deps.services.app();
       if (!app || typeof app.whisperTo !== "function") return { ok: false, error: "私有通道未接线（app.js 未提供 whisperTo）" };
-      try { return app.whisperTo(args || {}) } catch (e) { return { ok: false, error: String((e && e.message) || e) } }
+      // __ctx lets the handler write into the conversation that owns this turn, not the visible one.
+      try { return app.whisperTo(Object.assign({}, args || {}, { __ctx: ctx || null })) } catch (e) { return { ok: false, error: String((e && e.message) || e) } }
     },
   });
 
@@ -118,7 +119,7 @@ export function mountAgentTools(family: ToolsFamily): void {
     destructive: false,
     description:
       "把某个角色「叫上台」：它按自己的人设与自己的上下文，直接在聊天时间线里回答（用户会看到它的气泡）。" +
-      "适合把话题交给擅长它的角色，或先私开小会、再请它上台做总结。调用后你会收到它在时间线上说了什么。",
+      "适合把话题交给擅长它的角色，或先私开讨论、再请它上台做总结。调用后你会收到它在时间线上说了什么。",
     parameters: {
       type: "object",
       properties: {
@@ -133,7 +134,7 @@ export function mountAgentTools(family: ToolsFamily): void {
       if (!app || typeof app.inviteCharacterToTimeline !== "function") {
         return { ok: false, error: "多智能体未接线（app.js 未提供 inviteCharacterToTimeline）" };
       }
-      return await app.inviteCharacterToTimeline(Object.assign({}, args || {}, { onEvent: (ctx && ctx.onEvent) || function () {} }));
+      return await app.inviteCharacterToTimeline(Object.assign({}, args || {}, { onEvent: (ctx && ctx.onEvent) || function () {}, __ctx: ctx || null }));
     },
   });
 }

@@ -35,8 +35,10 @@ export interface ToggleApi {
   /** Bind nothing here — the wiring owns listeners; this only exposes the handlers. */
 }
 
-/** The selector the wiring feeds into {@link autoCloseDecision}; kept here so test and product agree. */
-export const AUTO_CLOSE_SELECTOR = ".sidebar-btn:not([disabled]),.sidebar-close";
+/** The selector the wiring feeds into {@link autoCloseDecision}; kept here so test and product agree.
+ *  `.sb-mode-seg` is deliberately absent: the mode rows are state toggles, not navigation — flipping
+ *  a mode must keep the drawer open. */
+export const AUTO_CLOSE_SELECTOR = ".sb-row:not([disabled]),.sidebar-close";
 
 /**
  * Decide whether a sidebar tap auto-closes the drawer. Mobile-only; a tap that missed every

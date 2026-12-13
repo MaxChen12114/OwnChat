@@ -37,6 +37,13 @@ export interface Provider {
   endpoint: string;
   keyEnv: EnvSecretKey | null;
   supportsThinking?: boolean;
+  /**
+   * 上游 API 协议（2026-12-07）：缺省 "chat" = OpenAI Chat Completions，
+   * 请求/响应原样透传（零 CPU、零转码）；"anthropic" / "gemini" 表示上游说的是
+   * 另一种协议，由 src/worker/chat-relay.ts 经 services/gateway/relay.ts 转码。
+   * 三个预置渠道都是 OpenAI 兼容，刻意不写这个字段 —— 缺省即 "chat"。
+   */
+  wire?: "chat" | "anthropic" | "gemini";
   /** deepseek | vllm | effort | none（方言，worker 的 thinkParams 按它分支）。 */
   thinkingStyle?: string;
   needsReasoningHistory?: boolean;
@@ -258,8 +265,16 @@ export function modelsEndpointFor(provider: Provider): string {
 // ────────────────────────────
 // BYO(自带端点直连)
 // ────────────────────────────
-// payload.customProvider = { endpoint, model, apiKey[, supportsThinking, needsReasoningHistory] }
-// → 跳过预设白名单,直连用户自带的 OpenAI 兼容端点(GPT / Qwen / Kimi / 本地 vLLM 等)。
+// payload.customProvider = { endpoint, model, apiKey[, supportsThinking, needsReasoningHistory, wire] }
+// → 跳过预设白名单,直连用户自带的端点(GPT / Qwen / Kimi / 本地 vLLM / Anthropic / Gemini 等)。
+//
+// wire（2026-12-07）：只认白名单里的三个值，任何其它输入（拼错、大小写、undefined）一律落回
+// "chat" —— 这是「不认识的协议名不能让请求悄悄换一种发法」的保守口径：宁可按旧行为原样透传，
+// 也不拿用户的上游赌一个新的编解码分支。
+export function normalizeWire(raw: unknown): "chat" | "anthropic" | "gemini" {
+  return raw === "anthropic" || raw === "gemini" ? raw : "chat";
+}
+
 export function normalizeByoProvider(payload: ProviderPayload | null | undefined): Provider | null {
   const c = payload && payload.customProvider;
   if (!c || typeof c !== "object") return null;
@@ -281,6 +296,7 @@ export function normalizeByoProvider(payload: ProviderPayload | null | undefined
     thinkingStyle: _thinkStyle,
     needsReasoningHistory: c.needsReasoningHistory === true,
     retryOnBusy: false,
+    wire: normalizeWire(c.wire),
   };
 }
 

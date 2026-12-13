@@ -10,7 +10,9 @@ services:
     environment:
       # Empty CHAT_PASSWORD means "no access gate"; /sync then rejects every request by design.
       CHAT_PASSWORD: ${CHAT_PASSWORD:-}
-      CHAT_MODE: ${CHAT_MODE:-open}
+      # Default byo so an unset CHAT_MODE never hands anonymous visitors your model quota.
+      # Set CHAT_MODE=open explicitly to allow anonymous use.
+      CHAT_MODE: ${CHAT_MODE:-byo}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       AMD_API_KEY: ${AMD_API_KEY:-}

@@ -32,7 +32,11 @@ export const FISHBOWL_DEFAULT_MAX_ROUNDS = 8;
 export const FISHBOWL_MAX_RELAY_STREAK = 5;
 export const FISHBOWL_TICK_SLEEP_MS = 800;
 
-export const FISHBOWL_MODES = ["orchestrate", "relay", "discuss"];
+export const FISHBOWL_MODES = ["orchestrate", "relay"];
+/** Legacy "discuss" was relay plus a mandatory topic; fold it into relay. */
+export function normalizeMode(m: unknown): string {
+  return String(m) === "discuss" ? "relay" : String(m == null ? "" : m);
+}
 export const FISHBOWL_STRATEGIES = ["round-robin", "ai-pick"];
 
 export interface FishbowlTags {
@@ -117,7 +121,7 @@ export function pickSpeaker(
   let streak = st.relayStreak;
   let hintUsed = false;
 
-  if ((mode === "discuss" || mode === "relay") && hint) {
+  if (mode === "relay" && hint) {
     hintUsed = true;
     if (streak < FISHBOWL_MAX_RELAY_STREAK) {
       const hit = matchByName(list, hint);

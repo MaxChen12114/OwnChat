@@ -102,7 +102,7 @@ export function createGroupPort(deps: WechatGroupDeps, onEntered: () => void): G
   function enterGroup(ids: string[], name: string): void {
     const multi = deps.multi();
     if (!multi) {
-      deps.alert("多人模块未就绪(multi-agent.js)");
+      deps.alert(deps.t("wechatGroup.moduleNotReady"));
       return;
     }
     setGroupName(name || "");

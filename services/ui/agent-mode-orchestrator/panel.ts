@@ -75,7 +75,11 @@ export function createAgentPanel(deps: AgentModeDeps, slots: AgentPanelSlots): A
     if (mounted.called) {
       deps.setConsoleSvc(mounted.result);
     } else {
-      domSvc.setHtml(wrapper, domSvc.htmlRaw('<div style="padding:16px;font-size:12px;color:#888;line-height:1.7;display:flex;align-items:flex-start;gap:8px;"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" style="flex:none;margin-top:1px"><rect x="1" y="5" width="12" height="8" rx="1.5"/><path d="M4 5V3a3 3 0 0 1 6 0v2"/><circle cx="7" cy="9" r="1"/></svg><span>Agent 控制台加载中，或刷新重试</span></div>'));
+      const fallback = domSvc.htmlRaw('<div style="padding:16px;font-size:12px;color:#888;line-height:1.7;display:flex;align-items:flex-start;gap:8px;"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" style="flex:none;margin-top:1px"><rect x="1" y="5" width="12" height="8" rx="1.5"/><path d="M4 5V3a3 3 0 0 1 6 0v2"/><circle cx="7" cy="9" r="1"/></svg><span id="__agentLoadingText"></span></div>');
+      // The skeleton stays a static literal; the copy lands through the text sink.
+      const loadingText = fallback.querySelector("#__agentLoadingText");
+      if (loadingText) loadingText.textContent = deps.t("agentMode.loading");
+      domSvc.setHtml(wrapper, fallback);
     }
     try { deps.dispatch("multi-agent:changed"); } catch (e) { swallow("ui.agent-mode-orchestrator.panel", e); }
   }

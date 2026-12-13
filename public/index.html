@@ -5,17 +5,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>OwnChat</title>
-  <link rel="stylesheet" href="/styles.css?v=9" />
-  <link rel="stylesheet" href="/styles-2.css" />
-  <link rel="stylesheet" href="/styles-panel.css?v=31" />
-  <link rel="stylesheet" href="/styles-controls.css?v=2" />
-  <link rel="stylesheet" href="/themes/lumen/tokens.css?v=3" />
-  <link rel="stylesheet" href="/themes/lumen/app.css?v=3" />
-  <link rel="stylesheet" href="/styles-chat-present.css?v=4" />
+  <link rel="stylesheet" href="/styles.css?v=07e46dc5" />
+  <!-- 2026-12-02 S2: 原 styles-2.css 已整文件并入 styles.css 末尾（顺序不变），本行删除 -->
+  <link rel="stylesheet" href="/styles-panel.css?v=4b8b34f4" />
+  <link rel="stylesheet" href="/styles-controls.css?v=63155c4e" />
+  <link rel="stylesheet" href="/themes/lumen/tokens.css?v=eb0cdee7" />
+  <link rel="stylesheet" href="/themes/lumen/app.css?v=7e0135c4" />
+  <link rel="stylesheet" href="/themes/theme-field.css?v=a0774d55" />
+  <link rel="stylesheet" href="/styles-chat-present.css?v=fdea95b7" />
   <!-- 手机壳唯一 UI：静态前置，首帧就按壳的尺寸/材质排版；bundle 只负责建 DOM。
        不挂 media：手机上壳规则生效，桌面由 html.shell-mobile 作用域隔离；裸 #mobileShell
        始终 display:none，避免手机→桌面旋转时壳残留。 -->
-  <link rel="stylesheet" href="/shell/mobile-shell.css?v=0.6.0" data-shell-css="1" />
+  <link rel="stylesheet" href="/shell/mobile-shell.css?v=2a07a25c" data-shell-css="1" />
   <!-- PWA: 可安装应用外壳(manifest + 各平台 meta);图标依赖 /assets/icon-192.png 与 icon-512.png -->
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#15161a" />
@@ -28,423 +29,7 @@
   <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-16.png" />
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
   <!-- 2026-05-29: Settings 移动端字体协调修复 (克制裁减不折腾 styles.css) -->
-  <style>
-    @media (max-width: 640px) {
-      #settings #settingsHeader h3 { font-size: 18px; margin: 0 0 4px; }
-      #settings #settingsHeader .hint { font-size: 12px; line-height: 1.5; }
-      #settings .card h4 { font-size: 15px; line-height: 1.4; font-weight: 600; letter-spacing: 0.01em; margin: 0 0 8px; }
-      #settings .card p { font-size: 13px; line-height: 1.65; }
-      #settings .card label { font-size: 13px; }
-      #settings .card code { font-size: 11.5px; padding: 1px 5px; border-radius: 3px; }
-      #settings .card .toggle label { font-size: 13px; }
-      #settings .card .smallbtn { font-size: var(--ctl-fs, 12.5px); }
-      /* 4.70: settings 手机端 flex-wrap 修复 */
-      #settings .rowline { flex-wrap: wrap; gap: 8px; }
-      #settings .toggle  { flex-wrap: wrap; }
-      #settings .btns    { flex-wrap: wrap; gap: 6px; }
-    }
-    @media (min-width: 641px) {
-    }
-    /* 4.18 (fix): 独立 toggle 隐藏统计小字 (token/速度/累计费用) */
-    /* styles.css 里 .hide-msg-actions 旧规则会一并隐 .stats,这里用 !important revert 拆开 */
-    html.hide-msg-actions .stats { display: block !important; }
-    html.hide-stats .stats { display: none !important; }
-    /* 4.20: 顶栏组件可开关 - 实时资金按钮 #costDisplay 关闭后,topbar-spacer 自动吸收空隙紧凑剩余按钮 */
-    html.hide-topbar-cost #costDisplay { display: none !important; }
-    /* 2026-06-07 顶栏 emoji→线性 SVG:统一 #topbar 内 .iconbtn 的 SVG 尺寸,currentColor 随主题(集中一处,后续换图标只改 SVG 本身) */
-    #topbar .iconbtn svg { width: 18px; height: 18px; display: block; }
-    /* 2026-06-07 模式键(免费/快速)= 线性 SVG 图标 + 文字标签;手机端隐藏文字只留图标(顶栏瘦身),桌面端图标+文字 */
-    #topbar #modeToggle { display: inline-flex; align-items: center; gap: 6px; }
-    #topbar #modeToggle .btn-text { font-size: 13px; line-height: 1; }
-    @media (max-width: 640px) { #topbar #modeToggle .btn-text { display: none; } }
-    /* 2026-06-08 顶栏注入开关:原裸图标太隐晦 → 改「图标 + 文字标签」。桌面显示文字,手机端只留图标省空间 */
-    #topbar #personaToggle { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; }
-    /* 2026-06-08 修复「顶栏开关仍是圆胶囊」: 注入开关/模式键 在 styles.css 里共享同一条 #topbar #personaToggle,#topbar #modeToggle 的 9px pill 规则, 但开关实测仍渲染成圆 —— 疑 styles.css 下半段残留一条更靠后/更高特异性的旧 #personaToggle 圆角规则(4.5「圆按钮形态」遗留 border-radius)按源序盖掉了 9px。本 head 内联块晚于 styles.css 加载, 用 !important 钉死 9px(含 .unlocked 态), 强制与模式键同款 pill; 根因清理留待 styles.css 全量同步时删那条旧规则。 */
-    #topbar #personaToggle,
-    html.unlocked #topbar #personaToggle { border-radius: 9px !important; }
-    #topbar #personaToggle .btn-text { font-size: 13px; line-height: 1; }
-    @media (max-width: 640px) { #topbar #personaToggle .btn-text { display: none; } #topbar #personaToggle { padding: 0; width: 38px; } }
-    /* 2026-06-08 免费模式顶栏占位:免费 / 无消费时 #costDisplay 补占位文案,弱化显示填补中段空隙(item7) */
-    #costDisplay.cost-placeholder { opacity: .5; }
-    /* 2026-06-08 手机端开发者工具「更多」下拉:收纳 ⏸/🛠 dev 按钮,避免窄屏顶栏换行冲突(item6) */
-    #topbarMoreMenu { position: absolute; z-index: 9999; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px; background: var(--bubble-ai, #161616); border: 1px solid var(--border, #2a2a2a); box-shadow: 0 10px 30px rgba(0,0,0,.4); }
-    #topbarMoreMenu .iconbtn { width: auto; height: 34px; justify-content: flex-start; gap: 8px; padding: 6px 12px; }
-    /* 思考过程折叠块:隐藏浏览器默认实心三角 marker,只用自定义 SVG 图标 */
-    details.reasoning-block > summary { list-style: none; display: flex; align-items: center; gap: 4px; cursor: pointer; }
-    details.reasoning-block > summary::marker { display: none; }
-    details.reasoning-block > summary::-webkit-details-marker { display: none; }
-    /* 4.38-ui: 思考按钮去 🧠 emoji,改简洁 sparkle 线性图标 + 文字;active 态紫色微光,与 send 的线性 SVG 风格统一 */
-    #thinkToggle { display: inline-flex; align-items: center; gap: 5px; }
-    #thinkToggle .think-ico { width: 15px; height: 15px; flex: none; opacity: .65; transition: opacity .15s, transform .15s, filter .15s, color .15s; }
-    #thinkToggle:hover:not(:disabled) .think-ico { opacity: 1; }
-    #thinkToggle.active .think-ico { opacity: 1; color: inherit; filter: drop-shadow(0 0 3px rgba(127,127,127,.45)); transform: scale(1.06); }
-    #thinkToggle.active .think-label { color: inherit; }
-    #thinkToggle:disabled .think-ico { opacity: .35; }
-    /* 2026-09-12 修复:composerAttachBtn(回形针)错位 + 样式丑 —— 它只是个纯图标按钮,
-       之前完全依赖通用 .chip-btn(为「图标+文字标签」按钮设计,如 #thinkToggle),
-       缺文字标签时布局跟着错位。这里给它单独钉一个固定尺寸的居中方形图标按钮,
-       与 sendBtn / thinkToggle 同一套设计语言(圆角、hover 反馈)。 */
-    #composer #composerAttachBtn {
-      display: inline-flex; align-items: center; justify-content: center;
-      flex: 0 0 auto; width: 34px; height: 34px; padding: 0;
-      border-radius: 9px;
-      /* 2026-11-26: 底色/描边/文字交给 .chip-btn 原语（styles-controls.css + 各主题 token）。
-         这里只保留方形图标键的几何，别再写一套灰色材质 —— 否则 glass/candle 下回形针
-         会和旁边的「思考」chip 不是同一块玻璃。 */
-    }
-    #composer #composerAttachBtn svg { width: 16px; height: 16px; display: block; }
-    /* 2026-09-12 修复:思考按钮(#thinkToggle)是「图标+文字」pill(border-radius:999px,padding:6px 12px,无固定高度),
-       实际渲染高度(~27px)矮于回形针按钮的固定 34px 方块 —— 底部对齐容器(.input-inner align-items:flex-end)下
-       两键顶部就不齐,看起来「一个上一个下」。这里钉死同一 34px 高度 + 同款 9px 圆角,和回形针统一设计语言,
-       不动全局 .chip-btn(其它用到该 class 的地方不受影响,仅 #composer 内的 #thinkToggle 生效)。 */
-    #composer {
-      align-items: center !important;
-    }
-    #composer #composerAttachBtn,
-    #composer #thinkToggle {
-      align-self: center !important;
-      height: 34px;
-      min-height: 34px;
-      box-sizing: border-box;
-    }
-    #composer #thinkToggle {
-      padding: 0 12px; border-radius: 9px;
-      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-      flex: 0 0 auto;
-      line-height: 1;
-    }
-    #composer #thinkToggle .think-label { line-height: 1; }
-    /* 2026-09-12 修复:上面两条 34px 定尺寸对全部屏幕宽度生效,手机端相对输入框显得太大块。
-       手机端(≤640px)统一降到 30px/8px 圆角,图标/文字同比缩小,桌面端不受影响。 */
-    @media (max-width: 640px) {
-      #composer #composerAttachBtn { width: 30px; height: 30px; border-radius: 8px; }
-      #composer #composerAttachBtn svg { width: 15px; height: 15px; }
-      #composer #thinkToggle { height: 30px; padding: 0 9px; border-radius: 8px; gap: 4px; }
-      #composer #thinkToggle .think-ico { width: 13px; height: 13px; }
-      /* 2026-09-12 手机端思考按钮瘦身:关闭时只显示 sparkle 图标;开启时按强度显示单字。
-         原「图标 + 思考关/思考开」在窄屏 composer 里太占空间,还会挤压输入框。
-         开启后不再写长文案,而是从按钮文本/title/aria 里识别 low/medium/high/auto 等强度:
-         低/弱 →「低」,中/默认/auto →「中」,高/强 →「高」。识别不到强度则继续只显示图标。 */
-      #composer #thinkToggle .think-label { font-size: 0; width: 0; overflow: hidden; }
-      #composer #thinkToggle.active .think-label { width: 0; overflow: hidden; }
-      #composer #thinkToggle.active .think-label::after { font-size: 12px; line-height: 1; }
-      /* 用 JS 写入 data-mobile-effort,避免 title/aria 里同时含“高中低”导致 CSS 全部命中、最后总显示“高”。 */
-      #composer #thinkToggle.active[data-mobile-effort="minimal"] .think-label,
-      #composer #thinkToggle.active[data-mobile-effort="low"] .think-label,
-      #composer #thinkToggle.active[data-mobile-effort="medium"] .think-label,
-      #composer #thinkToggle.active[data-mobile-effort="high"] .think-label,
-      #composer #thinkToggle.active[data-mobile-effort="xhigh"] .think-label,
-      #composer #thinkToggle.active[data-mobile-effort="max"] .think-label { width: auto; overflow: visible; }
-      #composer #thinkToggle.active[data-mobile-effort="minimal"] .think-label::after { content: "极低"; }
-      #composer #thinkToggle.active[data-mobile-effort="low"] .think-label::after { content: "低"; }
-      #composer #thinkToggle.active[data-mobile-effort="medium"] .think-label::after { content: "中"; }
-      #composer #thinkToggle.active[data-mobile-effort="high"] .think-label::after { content: "高"; }
-      #composer #thinkToggle.active[data-mobile-effort="xhigh"] .think-label::after { content: "更高"; }
-      #composer #thinkToggle.active[data-mobile-effort="max"] .think-label::after { content: "最高"; }
-      /* 模型不支持思考：手机端也露出「思考不可用」，否则只剩一个灰图标看不出原因 */
-      #composer #thinkToggle:disabled .think-label { font-size: 11px; width: auto; overflow: visible; }
-    }
-    /* 4.39-ui: 左侧栏图标统一为线性 SVG;用 currentColor 继承各主题文字色,无需维护多套图标 */
-    .sidebar-btn-icon { display: inline-flex; align-items: center; justify-content: center; }
-    .sidebar-btn-icon svg { width: 18px; height: 18px; display: block; }
-    .sidebar-btn-disabled .sidebar-btn-icon svg { opacity: .55; }
-    /* 4.40-ui: 设置面板标题/按钮 emoji 换线性图标(currentColor 随主题,与左栏统一) */
-    #settings .card h4 { display: flex; align-items: center; gap: 8px; }
-    #settings .card h4 svg { width: 16px; height: 16px; flex: none; opacity: .85; }
-    #settings .smallbtn { display: inline-flex; align-items: center; gap: 5px; }
-    #settings .smallbtn svg { width: 13px; height: 13px; flex: none; }
-    #settings #cloudExcludeSection > summary svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 5px; }
-    /* 4.41-ui: 右侧栏标签化(群聊控制台 / 图像),解决图像快捷面板挤占、遮挡多智能体控制台的问题 */
-    /* 4.42-fix: 仅桌面让右栏 flex 纵向布局;移动端不写 #rightSidebar(ID) 规则,交回 styles.css 的 .right-sidebar 隐藏 + 鱼缸显隐控制。4.41 原无条件 #rightSidebar{display:flex} 因 ID 特异性盖过 styles.css 移动端 .right-sidebar{display:none},导致手机右栏常驻挡聊天 */
-    /* 2026-10-06: #rightSidebar 不再自己写 background —— 旧写死 var(--bubble-ai) 是 ID 级规则,
-       ID 特异性压过 styles-2.css 里 .left-sidebar,.right-sidebar 的玻璃/烛色主题底,
-       导致右栏永远比左栏更透明(自定义背景图下尤其明显)。玻璃底/主题底统一由 styles-2.css 那条管。 */
-    @media (min-width: 1024px) { #rightSidebar { display: flex; flex-direction: column; min-height: 0; position: relative; /* 2026-06-16: 让内部 #rsResizeHandle(position:absolute) 相对右栏定位，否则手柄会脱离流相对视口定位覆盖全页交互元素 */ } }
-    /* 2026-06-16 极简主题右栏背景兜底：4.29 改白底后右栏失去独立背景规则，白字打在白底上导致按钮「消失」+全白；各分主题已有独立 background 覆盖此兜底 */
-    #rightSidebar .rs-header { padding: 8px 8px 6px; }
-    /* 2026-11-26: 右栏分段 tab 的几何 / 状态 / 四主题材质已收进 styles-controls.css（分段控件原语），
-       和顶栏 .iconbtn 共用同一套 --ctl-* / --seg-* token。这里只留容器布局，勿再内联写 tab 配色。 */
-    #rightSidebar .rs-body { flex: 1; min-height: 0; display: flex; }
-    #rightSidebar .rs-panel { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 10px; }
-    #rightSidebar .rs-panel[hidden] { display: none; }
-    /* 2026-11-09(所有者裁定): 右栏保持「整栏向下滚、时间线一路增高」的原行为 ——
-       不把面板收成定高内滚。群聊控制台只调 DOM 顺序(在时间线之上),高度不设限。 */
-    #rightSidebar .rs-empty { font-size: var(--empty-fs, 12.5px); line-height: var(--empty-lh, 1.6); opacity: var(--empty-op, .6); text-align: center; padding: 18px 12px; }
-    #rightSidebar #fishbowlSlot:not(:empty) + .rs-empty { display: none; }
-    #rightSidebar #agentConsoleSlot:not(:empty) + .rs-empty { display: none; }   /* 活动栏的空态 */
-    #rightSidebar .rs-panel .sidebar-slot-placeholder { padding: 0; border: none; background: none; text-align: left; color: inherit; min-height: 0; }
-    /* 4.59: 群聊控制台「建群聊」入口(从左侧栏迁入);线性图标 + 双行文案,走主题变量 */
-    #rightSidebar .rs-build-group { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--border, #333); border-radius: 12px; background: rgba(127,127,127,.06); color: inherit; cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
-    #rightSidebar .rs-build-group:hover { border-color: rgba(127,127,127,.55); background: rgba(127,127,127,.10); }
-    #rightSidebar .rs-build-group .rs-build-group-ico { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none; border-radius: 9px; background: rgba(127,127,127,.14); color: inherit; }
-    #rightSidebar .rs-build-group .rs-build-group-ico svg { width: 17px; height: 17px; display: block; }
-    #rightSidebar .rs-build-group .rs-build-group-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-    #rightSidebar .rs-build-group .rs-build-group-tx b { font-size: 13px; font-weight: 600; }
-    #rightSidebar .rs-build-group .rs-build-group-tx small { font-size: 11px; opacity: .6; line-height: 1.3; }
-    /* 4.63-ui: Settings 规整 — 分组标题 + 桌面端统一字号(消除"一会大一会小") */
-    #settings .settings-group-title { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: #c8c8c8; opacity: .9; margin: 24px 4px 10px; }
-    #settings .settings-group-title:first-of-type { margin-top: 4px; }
-    #settings .card h4 { font-size: 15px; font-weight: 600; line-height: 1.4; letter-spacing: .01em; }
-    #settings .card > p { font-size: 13px; line-height: 1.65; }
-    #settings .card label { font-size: 13px; line-height: 1.5; }
-    #settings .card .smallbtn { font-size: var(--ctl-fs, 12.5px); }
-    /* 2026-06-08 设置面板规整 + 去 emoji:把散落的 💡/⚠️ 提示行统一为「线性 SVG 图标 + 文字」组件,字号·间距·颜色一致,消除"乱乱的"观感(与全站 SVG 图标语言对齐) */
-    #settings .settings-tip, #settings .settings-warn { display: flex; align-items: flex-start; gap: 7px; font-size: 11px; line-height: 1.6; margin-top: 10px; }
-    #settings .settings-tip { color: #888; }
-    #settings .settings-warn { color: #cf914a; }
-    #settings .settings-tip > svg, #settings .settings-warn > svg { width: 13px; height: 13px; flex: none; margin-top: 2.5px; opacity: .85; }
-    #settings .settings-tip code, #settings .settings-warn code { font-size: 11px; }
-    /* 2026-06-03: 移动端左侧抽屉可滚动修复 — 按钮多时底部 GitHub 入口被截断滑不到/卡住，nav 独立滚动 + 安全区垫底 */
-    @media (max-width: 1023px) {
-      #leftSidebar { display: flex; flex-direction: column; max-height: 100dvh; }
-      #leftSidebar .sidebar-nav { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
-    }
-    /* 2026-06-04 私密解锁:未解锁时彻底隐藏一切 NSFW 相关 UI(FOUC-safe,渲染前由 head 内联脚本贴 html.unlocked) */
-    html:not(.unlocked) [data-nsfw] { display: none !important; }
-    /* 2026-10-05: 反向规则 —— 只给锁定态看的块（基础行为准则卡）。解锁后整块不渲染。 */
-    html.unlocked [data-locked-only] { display: none !important; }
-    /* 版本号小字:伪装成普通版本标记的隐秘触发点(连点 7 下) */
-    #appVersionTag { margin-top: 18px; text-align: center; font-size: 11px; color: #6a6a6a; opacity: .5; user-select: none; cursor: default; letter-spacing: .03em; }
-    /* 2026-06-08 设置卡片=展示容器、非按钮:移除 hover「升起」(删 0 6px 22px 抬起阴影 + 紫描边 #9aa3ff),改 Notion 式静态不浮起。各主题保留各自静态描边;light scheme 层另有平面 hover 反馈。分组标题左侧色条样式见下行 */
-    #settings .card { transition: border-color .15s; }
-    #settings .settings-group-title { display: flex; align-items: center; gap: 8px; }
-    #settings .settings-group-title::before { content: ""; width: 3px; height: 13px; border-radius: 2px; background: currentColor; opacity: .4; flex: none; }
-    #settingsHeader { padding-bottom: 8px; border-bottom: 1px solid rgba(127,127,127,.14); }
-    #settings::-webkit-scrollbar { width: 8px; }
-    #settings .settings-shell::-webkit-scrollbar { width: 8px; }
-    #settings .settings-shell::-webkit-scrollbar-thumb { background: rgba(127,127,127,.35); border-radius: 4px; }
-    #settings::-webkit-scrollbar-thumb { background: rgba(127,127,127,.35); border-radius: 4px; }
-    /* 主页版隐秘触发点:左侧栏底部版本小字,样式克制(像普通版本标签),连点 7 下触发访问码 */
-    #appVersionTagHome { margin: 14px 6px 4px; text-align: center; font-size: 10.5px; color: #5a5a5a; opacity: .55; user-select: none; cursor: default; letter-spacing: .03em; }
-    /* 2026-06-11 顶栏统一 + 模型名防挤裁:去掉冗余 Model 文字标签给下拉腾地、控件等高 34/圆角 9、缩小间距,避免窗口偏窄时 select 被压成「DeepSeek V」 */
-    /* 2026-11-10（所有者：顶栏按钮间距不一致）：统一 34px 高度 + 8px 间距 ——
-       旧版 iconbtn 38px、pill/cost 34px 混排，视觉间距一眼不齐。 */
-    #topbar .topbar-inner { align-items: center; gap: 8px; }
-    #topbar .iconbtn { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 9px; }
-    /* 2026-11-10（所有者：访客和模型选择之间距离明显更大）：topbar-spacer-left 是 0 宽度占位，
-       却会吃掉左右各一个 8px gap —— 视觉上变成 16px。它已无布局作用（模型不居中），直接从流里去掉。 */
-    #topbar .topbar-spacer-left { display: none !important; }
-    /* 2026-11-11（所有者：最小状态下设置按钮被挡住）：模型胶囊改「可压缩」。
-       旧 flex:0 0 auto + select min-width:130 —— 中间列变窄时胶囊完全不缩，整行溢出，
-       最右侧 ⚙ 被 topbar-scroll 裁掉。现在胶囊可收缩、select 最低 78px（文字省略号），
-       空间富余时仍按模型名自动取宽，不改变常态视觉。 */
-    #topbar .pill.model-pill { display: inline-flex; align-items: center; height: 34px; padding: 0 8px; border-radius: 9px; flex: 0 1 auto; min-width: 0; }
-    #topbar .model-pill .model-label { display: none; }
-    #topbar .model-pill #modelSel { flex: 0 1 auto; min-width: 78px; max-width: 230px; width: auto; height: 30px; border: none; background: transparent; color: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-    /* 焦点环画在 select 内侧：.model-pill 的 overflow:hidden 会裁掉外扩 outline 的上半圈（模型下拉截图里的断口） */
-    #topbar .model-pill #modelSel:focus { outline: 2px solid var(--focus-ring, rgba(127,164,201,.55)); outline-offset: -2px; border-radius: 8px; }
-    #topbar #costDisplay.topbar-cost-inline { flex: 0 0 auto; height: 34px; white-space: nowrap; }
-    #topbar #modeToggle, #topbar #personaToggle, #topbar #settingsBtn { height: 34px; }
-    /* 2026-06-11 手机端模型名框定宽:免费/快速切换时旧 width:auto 让 select 随模型名长短变宽(两态框大小不一)。手机让 model-pill 占满中段 + select 填满到定宽,切模式不再跳动。此选择器含 #modelSel(2 id)特异性 >= 旧规则,且更靠后 */
-    @media (max-width: 768px) {
-      #topbar .pill.model-pill { flex: 1 1 auto; min-width: 0; justify-content: center; }
-      #topbar .model-pill #modelSel { width: 100%; min-width: 0; max-width: 200px; }
-    }
-    /* 2026-09-12 Android App 专属适配:
-       1) 普通手机网页不再被强行顶下;只有 html.android-app 命中 App 安全区。
-       2) Android WebView 的 env(safe-area-inset-top) 可能为 0,所以用固定 42px 兜底。
-       3) 输入框/聊天底部留白统一走变量；手机壳启用时由 shell/mobile-shell.css 接管。 */
-    @media (max-width: 768px) {
-      :root {
-        /* 2026-10-09: 顶栏本体高度(8+44+8)。Agent 面板上沿与抽屉遮罩上沿都用它 ——
-           两处都必须从顶栏下沿开始,否则会盖住 ☰/齿轮(实测面板 z8/遮罩 z19 均高于顶栏 z5,
-           点上去命中的是面板/遮罩,顶栏两个键同时失效)。 */
-        --topbar-h: 60px;
-      }
-      /* 2026-10-09: 壳内顶栏总高 = 状态栏补白 + 本体 60px(见上 --topbar-h 注释) */
-      html.android-app { --topbar-h: calc(max(env(safe-area-inset-top, 0px), 42px) + 60px); }
-      html.android-app #topbar {
-        padding-top: max(env(safe-area-inset-top), 42px) !important;
-        padding-left: max(8px, env(safe-area-inset-left)) !important;
-        padding-right: max(8px, env(safe-area-inset-right)) !important;
-        box-sizing: border-box !important;
-      }
-      html.android-app #topbar .topbar-inner {
-        min-height: 44px;
-        align-items: center;
-      }
-      /* 手机网页不需要刷新键；App 如需刷新后续走设置页入口，不占顶栏。 */
-      #appRefreshBtn { display: none !important; }
-      #topbar .pill.model-pill {
-        min-width: 0;
-        max-width: min(54vw, 240px);
-      }
-      #topbar .model-pill #modelSel {
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        overflow: hidden;
-      }
-      html.android-app #history {
-        padding-top: 16px !important;
-      }
-      .input-floating {
-        left: 0 !important;
-        right: 0 !important;
-        /* 4.83: --kb = 软键盘遮挡高度(app.js visualViewport 兜底写入)。
-           interactive-widget=resizes-content 生效时 kb≈0 不影响;不生效的旧 WebView 上把输入框顶到键盘上方。
-           手机壳启用时由 shell/mobile-shell.css 提升到 dock 之上；这里只给无壳兜底。 */
-        bottom: calc(8px + env(safe-area-inset-bottom, 0px) + var(--kb, 0px)) !important;
-        padding: 0 max(12px, env(safe-area-inset-left)) 0 max(12px, env(safe-area-inset-right)) !important;
-        box-sizing: border-box !important;
-      }
-      .input-inner {
-        width: 100% !important;
-        max-width: none !important;
-        min-height: 58px !important;
-        padding: 11px 11px 11px 13px !important;
-        border-radius: 20px !important;
-        gap: 9px !important;
-        align-items: center !important;
-      }
-      textarea#msg {
-        min-height: 34px !important;
-        max-height: 132px !important;
-        line-height: 1.42 !important;
-        font-size: 16px !important;
-        padding: 7px 0 !important;
-      }
-      #sendBtn {
-        width: 38px !important;
-        height: 38px !important;
-        flex: 0 0 38px !important;
-      }
-      html.android-app #bottom-spacer {
-        height: max(var(--shell-chat-space, 96px), calc(112px + env(safe-area-inset-bottom))) !important;
-        min-height: max(var(--shell-chat-space, 96px), calc(112px + env(safe-area-inset-bottom))) !important;
-      }
-      #composer {
-        align-items: center !important;
-      }
-      html.android-app #composer #composerAttachBtn,
-      html.android-app #composer #thinkToggle {
-        align-self: center !important;
-        height: 36px !important;
-        min-height: 36px !important;
-        box-sizing: border-box;
-      }
-      html.android-app #composer #composerAttachBtn {
-        width: 36px !important;
-        flex-basis: 36px !important;
-      }
-      html.android-app #composer #composerAttachBtn svg {
-        width: 19px !important;
-        height: 19px !important;
-      }
-      html.android-app #composer #thinkToggle {
-        padding: 0 10px !important;
-        min-width: 36px !important;
-      }
-    }
-    /* 2026-09-12 Android App 即时反馈修复:
-       - 设置页顶部标签不再被状态栏/顶栏覆盖,点击区域整体下移并固定在面板内部。
-       - 极简黑夜输入框改成更克制的 Notion 暗色层级,避免一整块亮灰突兀。
-       - 回形针图标放大并留足呼吸感。 */
-    @media (max-width: 768px) {
-      html.android-app #settingsMask {
-        align-items: flex-start !important;
-        padding-top: calc(max(env(safe-area-inset-top), 42px) + 12px) !important;
-        padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important;
-      }
-      html.android-app #settings {
-        width: min(760px, 94vw) !important;
-      }
-      /* 仅极简夜间生效；日间极简有 data-scheme="light"，不能被这组深色 !important 盖掉。 */
-      html:not([data-theme]):not([data-scheme="light"]) .input-inner {
-        background: rgba(30,30,30,.96) !important;
-        border-color: rgba(255,255,255,.14) !important;
-        box-shadow: 0 10px 30px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.045) !important;
-      }
-      html:not([data-theme]):not([data-scheme="light"]) #composer #composerAttachBtn,
-      html:not([data-theme]):not([data-scheme="light"]) #composer #thinkToggle {
-        background: rgba(255,255,255,.055) !important;
-        border-color: rgba(255,255,255,.12) !important;
-      }
-      html:not([data-theme]):not([data-scheme="light"]) #composer #composerAttachBtn:hover,
-      html:not([data-theme]):not([data-scheme="light"]) #composer #thinkToggle:hover {
-        background: rgba(255,255,255,.10) !important;
-      }
-      html:not([data-theme]):not([data-scheme="light"]) textarea#msg::placeholder { color: rgba(255,255,255,.42) !important; }
-      html[data-scheme="light"]:not([data-theme]) .input-inner {
-        background: #ffffff !important;
-        border-color: #e3e2e0 !important;
-        box-shadow: 0 8px 30px rgba(0,0,0,.12) !important;
-      }
-      html[data-scheme="light"]:not([data-theme]) #composer #composerAttachBtn,
-      html[data-scheme="light"]:not([data-theme]) #composer #thinkToggle {
-        background: #f3f3f1 !important;
-        border-color: #e3e2e0 !important;
-        color: #787774 !important;
-      }
-      html[data-scheme="light"]:not([data-theme]) #composer #composerAttachBtn:hover,
-      html[data-scheme="light"]:not([data-theme]) #composer #thinkToggle:hover {
-        background: #e9e9e6 !important;
-        color: #37352f !important;
-      }
-      html[data-scheme="light"]:not([data-theme]) textarea#msg::placeholder { color: #b3b1ac !important; opacity: 1; }
-    }
-    /* 思考强度移动端显示:运行时归一化为单一 data-mobile-effort,避免 CSS 属性包含匹配互相覆盖。 */
-    #composer #thinkToggle.active .think-label { position: relative; }
-    /* ── 2026-10-07 (E-B) App 壳内「低特效」档：默认开启 ──────────────────────
-       Android WebView 对 backdrop-filter（毛玻璃）/ mix-blend-mode / 全屏背景动画的逐帧重采样
-       是「拖动屏幕反馈慢」的主要来源。壳内默认关掉这些最贵的效果（半透明底色保留、观感基本不变，
-       只是不再实时取样模糊）；设置→外观勾「完整特效」加 .fx-rich 类即可整体换回。 */
-    html.android-app:not(.fx-rich) #topbar,
-    html.android-app:not(.fx-rich) .input-inner,
-    html.android-app:not(.fx-rich) .bubble,
-    html.android-app:not(.fx-rich) #settingsMask,
-    html.android-app:not(.fx-rich) #promptEditorMask,
-    html.android-app:not(.fx-rich) .sidebar-backdrop,
-    html.android-app:not(.fx-rich) .left-sidebar,
-    html.android-app:not(.fx-rich) .right-sidebar,
-    html.android-app:not(.fx-rich) .pill,
-    html.android-app:not(.fx-rich) .iconbtn,
-    html.android-app:not(.fx-rich) .chip-btn {
-      -webkit-backdrop-filter: none !important;
-      backdrop-filter: none !important;
-    }
-    /* 2026-11-10（所有者反馈「输入框太透、没有磨砂」）：低特效档把输入框的模糊也一起关了，
-       只加不透明度看着仍是「半透明板」。输入框是唯一需要磨砂的主表面，单独恢复一档轻模糊
-       （12px，单元素成本可控）；其余表面仍保持低特效。想要全局毛玻璃可在 设置→外观 勾「完整特效」。 */
-    html.android-app:not(.fx-rich) .input-inner {
-      -webkit-backdrop-filter: blur(12px) saturate(130%) !important;
-      backdrop-filter: blur(12px) saturate(130%) !important;
-    }
-    /* 2026-11-10（所有者：手机端左栏毛玻璃没有磨砂）：抽屉是整块覆盖在聊天上的面板，
-       低特效档把它的 backdrop-filter 关了，只剩一块半透明白板、消息文字直接透出来。
-       玻璃主题下给抽屉和遮罩恢复一档轻模糊（只在打开时显示，14px 成本可控）。 */
-    html[data-theme="glass"].android-app:not(.fx-rich) .left-sidebar,
-    html[data-theme="glass"].android-app:not(.fx-rich) .sidebar-backdrop {
-      -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
-      backdrop-filter: blur(14px) saturate(140%) !important;
-    }
-    html.android-app:not(.fx-rich) #candleFxMist,
-    html.android-app:not(.fx-rich) #candleFxVignette { display: none !important; }
-    html.android-app:not(.fx-rich) body {
-      animation: none !important;
-      background-attachment: scroll !important;
-    }
-    html.android-app:not(.fx-rich) .avatar,
-    html.android-app:not(.fx-rich) .bubble { animation: none !important; }
-    html.android-app:not(.fx-rich) #topbar { background: var(--bg) !important; }
-    /* 2026-10-08 补漏 + 动态渲染取舍（用户拍板"直接删"）：
-       ① 逐条气泡的毛玻璃 / ::after 流光**所有档位**都删 —— 成本随消息数线性增长（每条消息一个
-          合成层 + 主线程逐帧重绘），收益只是每气泡一点点磨砂；结构面（顶栏/侧栏/输入框/chip）
-          的毛玻璃在完整特效档保留。
-       ② 背景图整屏 blur 只在低特效档去掉（全屏离屏栅格，任何变化都要重建）。 */
-    html.android-app .bubble {
-      -webkit-backdrop-filter: none !important;
-      backdrop-filter: none !important;
-    }
-    html.android-app .bubble::after { display: none !important; }
-    html.android-app:not(.fx-rich) #ue-bg-layer { filter: none !important; }
-    /* ③ 输入框/AI 气泡「变透明」修复：只在设了聊天背景图（has-bg：html/body 被置成透明，
-       照片直接透上来）且低特效档（blur 已被关）时把底色做实 —— 没设背景图时外观完全不变。
-       这是修可读性（透明没有磨砂时文字对比度不够），不是改观感。 */
-    html.android-app:not(.fx-rich).has-bg[data-theme="candle"] .input-inner { background: rgba(40, 28, 18, .94) !important; }
-    html.android-app:not(.fx-rich).has-bg[data-theme="candle"] .bubble.ai { background: rgba(40, 28, 18, .92) !important; }
-    html.android-app:not(.fx-rich).has-bg[data-theme="glass"] .input-inner { background: rgba(255, 255, 255, .96) !important; }
-    html.android-app:not(.fx-rich).has-bg[data-theme="glass"] .bubble.ai { background: rgba(255, 255, 255, .95) !important; }
-  </style>
+  <link rel="stylesheet" href="/styles-legacy-inline.css?v=f03a8d0b" />
   <!-- FOUC-safe 主题预应用:在 styles.css 应用前读 LS 立即贴 data-theme -->
   <!-- 支持 minimal(默认) / glass / lumen / candle;新增主题只需扩 ALLOWED 集合 -->
   <script>
@@ -486,432 +71,33 @@
         // 4.20: 顶栏组件开关 (默认开,只有 LS === '0' 才隐藏)
         if (ls.getItem('cfw_show_topbar_cost_v1') === '0') html.classList.add('hide-topbar-cost');
         // 4.15 hotfix: 不再给 html 加 data-reply-style="wechat" — wechat 模式仅控拆气泲,不再隐藏小按钮(需隐藏请用上面独立 toggle)
-        var fs = parseInt(ls.getItem('cfw_chat_font_size_v1') || '13', 10);
-        if (fs >= 12 && fs <= 28) html.style.setProperty('--chat-font-size', fs + 'px');
+        // chat-typography:begin —— 这段由 tooling/l0/build.mjs 从
+        // services/ui/chat-appearance-rules.ts 重写（key/区间/默认值/白名单/字长上限），
+        // 不要手改：改权威文件，再跑 node tooling/l0/build.mjs --write。
+        // 为什么必须是生成而不是手写：它在 <head> 里同步执行，任何 import 都来不及 ——
+        // 它的全部意义就是在首帧之前把排版定下来。生成是唯一能让它与运行期共用一份定义的办法。
+        // 2026-12-06 之前这里允许 12–28，而面板与归一化只允许 12–22：存 28 会先按 28 渲染，
+        // 再被面板静默改回 13。区间现在统一由权威文件决定。
+        var fs = parseInt(ls.getItem('cfw_chat_font_size_v1') || '18', 10);
+        if (fs >= 12 && fs <= 22) html.style.setProperty('--chat-font-size', fs + 'px');
         var ff = ls.getItem('cfw_chat_font_family_v1') || '';
+        // Same sanitisation as sanitizeFontFamily (control chars + ; { } < >); empty means
+        // the default sans stack from styles.css :root.
+        ff = ff.replace(/[\u0000-\u001f\u007f]/g, '').replace(/[;{}<>]/g, '').slice(0, 200).trim();
         if (ff) html.style.setProperty('--chat-font-family', ff);
         // 2026-11-12 主题与文字：文字特效也要 FOUC-safe（否则刷新后会闪一下无特效）
-        var fx = ls.getItem('cfw_chat_text_fx_v1') || 'off';
+        var fx = ls.getItem('cfw_chat_text_fx_v1');
         if (fx === 'soft' || fx === 'strong') html.setAttribute('data-text-fx', fx);
+        // chat-typography:end
       } catch (e) {}
     })();
   </script>
   <!-- 2026-06-08 欢迎页(应用端独有·可关闭):仅 Tauri 桌面壳 + 会话为空 + 未关闭时显示;FOUC-safe 由 head 早脚本贴 is-desktop/welcome-dismissed,JS 观察 #chat 切 chat-empty。网页版无 is-desktop → 永不显示。配色走中性/继承,不引入紫色(对齐参考稿无紫) -->
-  <style>
-    #ownchatWelcome { display: none; }
-    html.is-desktop.chat-empty:not(.welcome-dismissed) #ownchatWelcome { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 65vh; box-sizing: border-box; padding: 48px 24px; position: relative; }
-    #ownchatWelcome .ow-close { position: absolute; top: 14px; right: 16px; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 8px; background: transparent; color: inherit; opacity: .4; cursor: pointer; transition: opacity .15s, background .15s; }
-    #ownchatWelcome .ow-close:hover { opacity: .9; background: rgba(127,127,127,.14); }
-    #ownchatWelcome .ow-logo { width: 60px; height: 60px; border-radius: 18px; margin-bottom: 16px; display: inline-flex; align-items: center; justify-content: center; background: rgba(127,127,127,.12); color: inherit; opacity: .9; }
-    #ownchatWelcome .ow-logo svg { width: 30px; height: 30px; }
-    #ownchatWelcome .ow-title { font-size: 26px; font-weight: 700; letter-spacing: .01em; margin: 0 0 4px; }
-    #ownchatWelcome .ow-sub { font-size: 14px; opacity: .55; margin: 0 0 24px; }
-    #ownchatWelcome .ow-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 210px)); gap: 12px; width: 100%; max-width: 444px; }
-    #ownchatWelcome .ow-card { display: flex; align-items: center; gap: 10px; text-align: left; padding: 14px 16px; border: 1px solid var(--border, #2a2a2a); border-radius: 14px; background: var(--bubble-ai, rgba(127,127,127,.05)); color: inherit; cursor: pointer; font-size: 13.5px; line-height: 1.4; transition: transform .15s, border-color .15s, box-shadow .15s; }
-    #ownchatWelcome .ow-card:hover { transform: translateY(-2px); border-color: rgba(127,127,127,.55); box-shadow: 0 8px 22px rgba(0,0,0,.18); }
-    #ownchatWelcome .ow-card .ow-card-ico { width: 20px; height: 20px; flex: none; display: inline-flex; align-items: center; justify-content: center; opacity: .8; }
-    #ownchatWelcome .ow-card .ow-card-ico svg { width: 18px; height: 18px; display: block; }
-    @media (max-width: 560px) { #ownchatWelcome .ow-grid { grid-template-columns: 1fr; } }
-  </style>
   <script>
     (function(){ try { var html = document.documentElement; if (window["__TAURI__"] || window["__TAURI_INTERNALS__"] || window.isTauri || window["__TAURI_METADATA__"] || /Tauri/i.test(navigator.userAgent) || location.protocol === 'tauri:' || location.hostname === 'tauri.localhost') html.classList.add('is-desktop'); if (localStorage.getItem('cfw_welcome_dismissed_v1') === '1') html.classList.add('welcome-dismissed'); if (localStorage.getItem('cfw_left_collapsed_v1') === '1' && !window.matchMedia('(max-width: 1023px)').matches) html.classList.add('left-collapsed'); if (localStorage.getItem('cfw_msg_stats_v1') === '1') html.classList.add('msg-stats-on'); } catch (e) {} })();
   </script>
   <!-- 2026-06-11 #2 右栏分主题强风格 + #3 私享主题氛围层(薄雾/暗角)。内联晚于 styles.css→同特异性后者胜;氛围层带 data-nsfw 受 html.unlocked 门控,仅 candle 主题 display:block,尊重 prefers-reduced-motion -->
-  <style>
-    /* ===== 右栏分主题强风格 ===== */
-    /* 2026-11-26: glass / candle 的分段 tab 覆盖已删除 —— 现在读 styles.css 主题块里的
-       --seg-track / --seg-track-shadow / --seg-active-* / --ctl-fg，与顶栏按钮同源。 */
-    html[data-theme=glass] #rightSidebar .rs-build-group { background: rgba(255,255,255,.3); border-color: rgba(255,255,255,.4); }
-    html[data-theme=glass] #rightSidebar .rs-build-group:hover { background: rgba(255,255,255,.45); }
-    html[data-theme=glass] #rightSidebar .rs-build-group .rs-build-group-ico { background: rgba(90,130,160,.22); }
-
-    /* 2026-10-06: 右栏本体的底色/描边/backdrop-filter 一律不再单独写 —— 全部由 styles-2.css 的
-       .left-sidebar,.right-sidebar 主题块统一供给(左右栏同一条规则,结构上保证观感一致)。
-       历史坑:这里曾写 #rightSidebar { background: var(--bubble-ai) },ID 特异性压过后面的主题底,
-       右栏永远比左栏透(自定义背景图下尤其明显)。下面只保留 tabs/按钮/分组等内部件配色。 */
-    /* 2026-11-26: candle 的分段 tab 覆盖已删除 —— 材质走 styles.css 的 --seg-* token。 */
-    html[data-theme=candle] #rightSidebar .rs-build-group { background: rgba(217,168,104,.1); border-color: rgba(217,168,104,.3); }
-    html[data-theme=candle] #rightSidebar .rs-build-group:hover { background: rgba(217,168,104,.2); border-color: rgba(217,168,104,.55); }
-    html[data-theme=candle] #rightSidebar .rs-build-group .rs-build-group-ico { background: rgba(217,168,104,.25); color: #f6eddc; }
-    html[data-theme=candle] #rightSidebar .rs-empty { color: #b7a488; }
-
-    /* ===== 烛夜私语 氛围层(薄雾/暗角,纯 CSS)。旧粒子 / 流体着色器特效层已整体移除(参考 git 历史) ===== */
-    #candleFxMist, #candleFxVignette { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 0; }
-    html[data-theme=candle].unlocked #candleFxMist,
-    html[data-theme=candle].unlocked #candleFxVignette { display: block; }
-    #candleFxMist { background: radial-gradient(60% 50% at 78% 18%, rgba(217,168,104,.14), transparent 70%), radial-gradient(55% 45% at 18% 82%, rgba(242,231,214,.10), transparent 72%); opacity: calc(.4 + var(--pulse, 0) * .45); animation: candleMistDrift 26s ease-in-out infinite alternate; mix-blend-mode: screen; }
-    @keyframes candleMistDrift { from { transform: translate3d(-2%, -1%, 0) scale(1.05); } to { transform: translate3d(2%, 1%, 0) scale(1.12); } }
-    #candleFxVignette { background: radial-gradient(120% 95% at 50% 45%, transparent 56%, rgba(10,6,2,.55) 100%); }
-    @media (prefers-reduced-motion: reduce) { #candleFxMist { animation: none; } }
-  </style>
-  <style>
-    /* === 设置分栏（参考 Proma 左分类 · 桌面左侧竖排 / 移动端顶部横向滚动标签） === */
-    /* 2026-10-04: 顶部补 2px 内边距。横滚容器的 overflow-y:hidden 裁剪边正好压在按钮顶沿,
-       亚像素取整会把按钮最顶 1-2 行削掉 —— 玻璃主题下未激活按钮描边近白、底色极浅,
-       圆角顶端的渐细像素被削后圆角就"消失"成平头(截图放大肉眼可见)。留出余量后裁剪边远离按钮。 */
-    .settings-cat-nav { display: flex; gap: 5px; margin: 4px 0 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 2px 0; }
-    .settings-cat-nav::-webkit-scrollbar { display: none; }
-    .settings-cat-nav .scn-item { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; font-size: var(--ctl-fs, 12.5px); font-weight: 600; line-height: 1; white-space: nowrap; padding: 8px 12px; min-height: var(--ctl-h, 34px); border: 1px solid var(--border, #2a2a2a); border-radius: var(--ctl-r, 9px); background: rgba(127,127,127,.06); color: inherit; opacity: .58; cursor: pointer; transition: background .15s, opacity .15s, border-color .15s, transform .1s; }
-    .settings-cat-nav .scn-item svg { width: 14px; height: 14px; flex: none; display: block; }
-    .settings-cat-nav .scn-item:hover { opacity: .88; background: rgba(127,127,127,.12); transform: translateY(-1px); }
-    .settings-cat-nav .scn-item:active { transform: translateY(0) scale(.97); }
-    .settings-cat-nav .scn-item.active { opacity: 1; background: rgba(127,127,127,.18); border-color: rgba(127,127,127,.48); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
-    .set-cat { display: none; }
-    .set-cat.active { display: block; }
-    /* 4.83 面板协调化(手机端): 分类按钮加高到 ≥36px 触摸目标;说明小字 11px 在手机上过小统一 12px;
-       smallbtn 触摸目标同步加高 */
-    @media (max-width: 768px) {
-      .settings-cat-nav .scn-item { padding: 10px 14px; }
-      #settings .smallbtn { min-height: var(--ctl-h, 34px); padding-top: 6px; padding-bottom: 6px; }
-      #settingsHeader .hint, #settings .settings-tip, #settings .settings-tip span, #settings .settings-warn { font-size: 12px; }
-      #settings .card p { font-size: 12.5px; }
-    }
-    /* settingsHeader top row */
-    #settingsHeader .sh-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
-    #settingsHeader .sh-close { width: 30px; height: 30px; flex: none; border-radius: 9px; border: none; background: rgba(127,127,127,.1); color: inherit; opacity: .5; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: opacity .15s, background .15s; padding: 0; }
-    #settingsHeader .sh-close:hover { opacity: 1; background: rgba(127,127,127,.22); }
-    /* 2026-11-11 (B6 P0-3/P0-4)：手机设置 Tab 条 —— 可横滑但没有任何提示，
-       "Agent" 被硬切、后 4 项用户不知道能滑；触控目标也普遍 24–28px。
-       这里补右缘渐隐、滚动吸附、44px 热区（≤720 才生效；721+ 是左侧竖排导航）。 */
-    @media (max-width: 720px) {
-      #settings .settings-cat-nav {
-        gap: 8px;
-        padding-right: 28px;
-        scroll-snap-type: x proximity;
-        -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%);
-        mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%);
-      }
-      #settings .settings-cat-nav .scn-item {
-        min-height: 44px;
-        padding: 0 14px;
-        scroll-snap-align: start;
-      }
-      #settingsHeader .sh-close {
-        width: 44px;
-        height: 44px;
-        margin: -7px -7px 0 0;
-      }
-      #settingsFooter .smallbtn { min-height: 44px; }
-      /* 手机上不画桌面式细滚动条（它压住卡片圆角）；滚动本身不变 */
-      #settings .settings-shell { scrollbar-width: none; }
-      #settings .settings-shell::-webkit-scrollbar { width: 0; height: 0; }
-    }
-
-    @media (min-width: 721px) {
-      .settings-shell { display: flex; align-items: flex-start; gap: 20px; }
-      /* 2026-11-11 (B6 P0-2)：滚动区底部留白 + 12px 渐隐 —— 旧版内容在 footer 上沿被硬切，像面板断了；
-         留白保证滚到底时最后一张卡完整，渐隐提示"下面还有"。 */
-      #settings .settings-shell {
-        padding-bottom: 16px;
-        -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent 100%);
-        mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent 100%);
-      }
-      .settings-cat-nav { flex: 0 0 152px; flex-direction: column; gap: 3px; overflow-x: visible; margin: 0; position: sticky; top: 0; align-self: flex-start; padding-right: 4px; border-right: 1px solid rgba(127,127,127,.1); }
-      .settings-cat-nav .scn-item { width: 100%; justify-content: flex-start; }
-      .settings-cat-body { flex: 1 1 auto; min-width: 0; }
-    }
-    /* 2026-09-12 / 4.70: 设置面板布局补强。给动态注入卡提供统一的双列表单、小型列表和按钮行样式；
-       主要服务「模型 API」里的候选池 / 自定义直连 / 自定义定价，避免新增卡片各自写内联布局。 */
-    #settings .settings-grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px 12px;
-      margin-top: 10px;
-    }
-    #settings .settings-grid-2 label {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      min-width: 0;
-    }
-    #settings .settings-grid-2 label > span {
-      font-size: 11px;
-      color: var(--muted, #888);
-      line-height: 1.35;
-    }
-    #settings .settings-grid-2 input,
-    #settings .settings-grid-2 select,
-    #settings .settings-grid-2 textarea {
-      width: 100%;
-      box-sizing: border-box;
-    }
-    /* 2026-10-04: 网格输入框补统一观感。旁卡(自定义直连/生成参数)的输入框都带内联样式,
-       定价卡漏了 → 裸渲染成浏览器默认白底方角 Arial 灰框,和周围卡片画风不一致。
-       观感对齐生成参数卡(浅灰底,玻璃主题下 --border 是近白色,不能只靠描边区分输入框);
-       几何值对齐下方 #settings .card input[type="number"] 规则(8px 圆角/6-10 内边距/13px),
-       保证同卡内 text 与 number 输入框观感一致。 */
-    #settings .settings-grid-2 input,
-    #settings .settings-grid-2 select,
-    #settings .settings-grid-2 textarea {
-      padding: 6px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border, #333);
-      background: rgba(127, 127, 127, .08);
-      color: inherit;
-      font-family: inherit;
-      font-size: 13px;
-    }
-    #settings .settings-mini-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin-top: 10px;
-      max-height: 180px;
-      overflow-y: auto;
-      -webkit-overflow-scrolling: touch;
-    }
-    #settings .settings-mini-list button {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      width: 100%;
-      padding: 7px 9px;
-      border: 1px solid rgba(127,127,127,.16);
-      border-radius: 8px;
-      background: rgba(127,127,127,.055);
-      color: inherit;
-      text-align: left;
-      cursor: pointer;
-    }
-    #settings .settings-mini-list button:hover {
-      background: rgba(127,127,127,.11);
-      border-color: rgba(127,127,127,.28);
-    }
-    #settings .settings-mini-list button span {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-size: 12px;
-    }
-    #settings .settings-mini-list button small {
-      flex: 0 0 auto;
-      color: var(--muted, #888);
-      font-size: 10.5px;
-      white-space: nowrap;
-    }
-    #settings #setModelApiSlot .card {
-      margin-bottom: 12px;
-    }
-    @media (max-width: 640px) {
-      #settings .settings-grid-2 { grid-template-columns: 1fr; gap: 8px; }
-      #settings .settings-mini-list { max-height: 140px; }
-      #settings .settings-mini-list button { align-items: flex-start; flex-direction: column; gap: 3px; }
-      #settings .settings-mini-list button small { white-space: normal; }
-    }
-  </style>
   <!-- 2026-06-15 Settings UI 精修 v2: pill 开关 / 卡片交互 / 面板动画 / smallbtn 反馈 / 行分隔 / 分组标题 / 输入框美化 -->
-  <style>
-    /* —— Pill 开关 · 全主题覆盖 —— */
-    #settings .toggle { align-items: center; gap: 10px; }
-    #settings .toggle input[type="checkbox"] {
-      appearance: none; -webkit-appearance: none; transform: none;
-      width: 34px; height: 19px; border-radius: 10px; flex: 0 0 34px;
-      cursor: pointer; position: relative; vertical-align: middle;
-      background: rgba(127,127,127,.18); border: 1.5px solid rgba(127,127,127,.28);
-      transition: background .22s, border-color .22s, box-shadow .22s;
-    }
-    #settings .toggle input[type="checkbox"]::after {
-      content: ""; position: absolute; left: 2.5px; top: 2.5px;
-      width: 12px; height: 12px; border-radius: 50%;
-      background: rgba(255,255,255,.4); box-shadow: 0 1px 3px rgba(0,0,0,.3);
-      transition: transform .22s cubic-bezier(.34,1.56,.64,1), background .22s;
-    }
-    #settings .toggle input[type="checkbox"]:checked {
-      background: rgba(255,255,255,.24); border-color: rgba(255,255,255,.6);
-    }
-    #settings .toggle input[type="checkbox"]:checked::after {
-      transform: translateX(15px); background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.4);
-    }
-    #settings .toggle input[type="checkbox"]:focus-visible { outline: 2px solid rgba(127,127,127,.55); outline-offset: 2px; }
-    /* glass */
-    html[data-theme="glass"] #settings .toggle input[type="checkbox"] { background: rgba(15,30,60,.1); border-color: rgba(15,30,60,.22); }
-    html[data-theme="glass"] #settings .toggle input[type="checkbox"]::after { background: #a0adbc; }
-    html[data-theme="glass"] #settings .toggle input[type="checkbox"]:checked { background: #3f6f8f; border-color: #3f6f8f; }
-    html[data-theme="glass"] #settings .toggle input[type="checkbox"]:checked::after { background: #fff; transform: translateX(15px); }
-    /* candle */
-    html[data-theme="candle"] #settings .toggle input[type="checkbox"] { background: rgba(217,168,104,.15); border-color: rgba(217,168,104,.28); }
-    html[data-theme="candle"] #settings .toggle input[type="checkbox"]::after { background: rgba(242,231,214,.55); }
-    html[data-theme="candle"] #settings .toggle input[type="checkbox"]:checked { background: #d9a868; border-color: #d9a868; }
-    html[data-theme="candle"] #settings .toggle input[type="checkbox"]:checked::after { background: #f6eddc; transform: translateX(15px); }
-    /* light */
-    html[data-scheme="light"]:not([data-theme]) #settings .toggle input[type="checkbox"] { background: #e8e6e1; border-color: #d0ceca; }
-    html[data-scheme="light"]:not([data-theme]) #settings .toggle input[type="checkbox"]::after { background: #9b9a97; }
-    html[data-scheme="light"]:not([data-theme]) #settings .toggle input[type="checkbox"]:checked { background: #37352f; border-color: #37352f; }
-    html[data-scheme="light"]:not([data-theme]) #settings .toggle input[type="checkbox"]:checked::after { background: #fff; transform: translateX(15px); }
-    /* —— toggle label 可点 —— */
-    #settings .toggle label { cursor: pointer; line-height: 1.4; }
-    /* —— Card h4 去全大写 + 增大字号 —— */
-    #settings .card h4 {
-      text-transform: none !important; letter-spacing: .01em !important;
-      font-size: 14px !important; color: #ddd !important;
-      margin-bottom: 6px; font-weight: 600;
-    }
-    html[data-theme="glass"] #settings .card h4 { color: #1a1f2e !important; }
-    html[data-theme="candle"] #settings .card h4 { color: #f2e7d6 !important; }
-    html[data-scheme="light"]:not([data-theme]) #settings .card h4 { color: #37352f !important; }
-    /* —— smallbtn 交互精修 —— */
-    #settings .smallbtn {
-      transition: background .15s, border-color .15s, transform .1s, box-shadow .15s, color .15s;
-      font-weight: 500;
-    }
-    #settings .smallbtn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 3px 10px rgba(0,0,0,.22); }
-    #settings .smallbtn:active:not(:disabled) { transform: scale(.96) translateY(0); box-shadow: none; }
-    /* 卡片悬停背景暗化已移除:设置面板的卡是展示容器而非按钮,hover 变色没必要 */
-    /* —— 面板 open 动画 —— */
-    @keyframes settingsFadeIn { from { opacity: 0; transform: scale(.97) translateY(8px); } to { opacity: 1; transform: none; } }
-    #settings { animation: settingsFadeIn .22s cubic-bezier(.22,1,.36,1); }
-      appearance: none; -webkit-appearance: none; transform: none; margin: 0;
-      width: 15px; height: 15px; border-radius: 50%; flex: 0 0 15px;
-      border: 1.5px solid rgba(127,127,127,.42); background: transparent;
-      position: relative; cursor: pointer; transition: border-color .15s;
-    }
-      content: ""; position: absolute; inset: 3px;
-      background: #fff; border-radius: 50%;
-    }
-    /* —— settings 桌面竖排分隔线颜色跟主题 —— */
-    html[data-theme="glass"] .settings-cat-nav { border-right-color: rgba(15,30,60,.1); }
-    html[data-theme="candle"] .settings-cat-nav { border-right-color: rgba(217,168,104,.18); }
-    html[data-scheme="light"]:not([data-theme]) .settings-cat-nav { border-right-color: #ececea; }
-    /* —— 孤儿卡 emoji h4 降级：image-embed/portrait/quota 注入的卡 h4 若含 emoji 前缀，强制 emoji 字体走系统 emoji —— */
-    #settingsImageSlot .card h4 { font-family: inherit; }
-
-    /* ───────────────────────────────────────
-       设置面板深度精修——行分隔 / 卡片 / 输入框 / 标题语法
-       ─────────────────────────────────────── */
-    /* rowline: 去掉虚线改实线分隔 + 减少上下间距 */
-    #settings .rowline {
-      border-top: 1px solid rgba(127,127,127,.1) !important;
-      padding: 9px 0 3px;
-    }
-    #settings .rowline:first-of-type { border-top: none !important; padding-top: 3px; }
-    /* 2026-10-04: 行内多项(长标签+下拉+按钮)在任意宽度都允许换行 —— 窄宽度时改为折行,
-       不再把中文标签挤压成竖排字(原先只有手机端 ≤640px 有同规则,这里提升为全局兜底) */
-    #settings .rowline { flex-wrap: wrap; }
-    html[data-theme="glass"] #settings .rowline { border-top-color: rgba(15,30,60,.07) !important; }
-    html[data-theme="candle"] #settings .rowline { border-top-color: rgba(217,168,104,.1) !important; }
-    html[data-scheme="light"]:not([data-theme]) #settings .rowline { border-top-color: #ededeb !important; }
-
-    /* 卡片左侧强调色条（hover 时出现）*/
-    #settings .card { position: relative; overflow: hidden; }
-    #settings .card::before {
-      content: ""; position: absolute; left: 0; top: 0; bottom: 0;
-      width: 3px; border-radius: 0 2px 2px 0;
-      background: rgba(127,127,127,.3); opacity: 0;
-      transition: opacity .2s;
-    }
-    /* 左侧色条 hover 出现已移除 */
-
-    /* 2026-10-04: 输入类控件统一底色 + 字体。各卡(自定义直连/候选池/自驱叙事/Agent/发图/技能/图像…)的
-       内联样式普遍只写 background:transparent,玻璃主题下描边又是近白色 → 输入框整体"隐形"只剩裸文字。
-       统一补浅灰底(所有主题都可见,与生成参数卡/定价卡一致),并让字体继承面板字体(此前落回 Arial)。
-       !important 用于压过各卡内联的 transparent;不动 checkbox/radio/range/file(各有专用样式)。 */
-    #settings input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
-    #settings select,
-    #settings textarea {
-      background: rgba(127, 127, 127, .08) !important;
-      font-family: inherit;
-      color: inherit;
-    }
-    /* 说明框(.settings-tip)用的是同一种灰底,只靠底色输入框会和它"撞色"分不清 →
-       给输入框一条固定中灰描边(所有主题都可见,明暗通吃),说明框保持无边框色块。
-       描边只在非聚焦态生效(:not(:focus)) —— 聚焦高亮交还给上面的 focus 规则,
-       本规则的 !important 不会把它压掉。 */
-    #settings input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(:focus),
-    #settings select:not(:focus),
-    #settings textarea:not(:focus) {
-      border-color: rgba(127, 127, 127, .45) !important;
-    }
-
-    /* 输入框 focus 状态 */
-    #settings input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
-    #settings select:focus,
-    #settings textarea:focus {
-      outline: none;
-      border-color: rgba(127,127,127,.55) !important;
-      box-shadow: 0 0 0 3px rgba(127,127,127,.1) !important;
-    }
-    html[data-theme="glass"] #settings input:focus, html[data-theme="glass"] #settings select:focus, html[data-theme="glass"] #settings textarea:focus {
-      border-color: #3f6f8f !important; box-shadow: 0 0 0 3px rgba(63,111,143,.14) !important;
-    }
-    html[data-theme="candle"] #settings input:focus, html[data-theme="candle"] #settings select:focus, html[data-theme="candle"] #settings textarea:focus {
-      border-color: #d9a868 !important; box-shadow: 0 0 0 3px rgba(217,168,104,.15) !important;
-    }
-
-    /* 卡片内 select/number 输入框统一圈圆角 */
-    #settings .card select,
-    #settings .card input[type="number"] {
-      border-radius: 8px; font-size: 13px;
-      padding: 6px 10px; outline: none;
-      transition: border-color .15s, box-shadow .15s;
-    }
-
-    /* settings 标题 h3 美化 */
-    #settingsHeader h3 {
-      font-size: 16px !important; font-weight: 700 !important;
-      letter-spacing: -.01em !important;
-    }
-
-    /* 分组标题左色条颜色跟主题绑定 */
-    html[data-theme="glass"] #settings .settings-group-title::before { background: #3f6f8f; }
-    html[data-theme="candle"] #settings .settings-group-title::before { background: #d9a868; }
-
-    /* btns 排列 wrap 对齐 */
-    #settings .btns { align-items: center; flex-wrap: wrap; }
-
-    /* 最终关闭按鈕简洁化 */
-    #settingsFooter { margin-top: 14px !important; padding-top: 12px !important; }
-
-    /* 2026-09-12 Android App 设置面板滚动终版兜底：
-       Android WebView 对「遮罩内固定面板 + 内层滚动」容易吞手势；网页端已正常，所以 App 端改成最稳的遮罩层滚动。
-       #settingsMask 负责整页上下滚动，#settings 不再自己截断/嵌套滚动；分类栏继续 sticky 在面板顶部。 */
-    @media (max-width: 768px) {
-      html.android-app #settingsMask {
-        position: fixed !important;
-        inset: 0 !important;
-        align-items: flex-start !important;
-        justify-content: center !important;
-        box-sizing: border-box !important;
-        padding-top: calc(max(env(safe-area-inset-top), 42px) + 12px) !important;
-        padding-bottom: calc(env(safe-area-inset-bottom) + 18px) !important;
-        overflow-y: auto !important;
-        overflow-x: hidden !important;
-        -webkit-overflow-scrolling: touch !important;
-        overscroll-behavior: contain !important;
-        touch-action: pan-y pan-x !important;
-      }
-      html.android-app #settings {
-        display: block !important;
-        width: min(760px, 94vw) !important;
-        height: auto !important;
-        max-height: none !important;
-        min-height: 0 !important;
-        overflow: visible !important;
-        box-sizing: border-box !important;
-        margin: 0 auto !important;
-      }
-      html.android-app #settings .settings-shell,
-      html.android-app #settings .settings-cat-body {
-        display: block !important;
-        min-height: 0 !important;
-        overflow: visible !important;
-      }
-      html.android-app #settings .settings-cat-nav {
-        position: static !important;
-        top: auto !important;
-        z-index: auto !important;
-        overflow-x: auto !important;
-        overflow-y: hidden !important;
-        -webkit-overflow-scrolling: touch !important;
-        touch-action: pan-x pan-y !important;
-      }
-      html.android-app #settings .set-cat.active {
-        min-height: 0 !important;
-      }
-    }
-
-  </style>
 </head>
 <body>
 <!-- 4.3 双侧栏布局:.app-shell grid 包左侧栏 + #app(中) + 右侧栏 -->
@@ -940,28 +126,40 @@
       <div class="sidebar-section-title">模式</div>
       <!-- 2026-09-14:「新对话」按钮已移除 —— 功能与左栏「对话」分组里的「+ 新建会话」完全重复。
            (注:旧版这里是清空全部历史的假按钮;会话系统重做后新建入口统一收敛到「对话」列表顶部) -->
-      <button class="sidebar-btn" id="multiAgentToggle" title="单人 / 多人场景模式。多人模式下:角色面板出现「场景成员」管理区,卡库出现 +场景 按钮;输入框上方出现发言者选择条;AI 看到其他角色的发言但只代表自己。">
-        <span class="sidebar-btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="2.7"/><path d="M3.5 18.5a5.5 5.5 0 0 1 11 0"/><path d="M16 6.2a2.7 2.7 0 0 1 0 5.2"/><path d="M17 13.2a5.5 5.5 0 0 1 3.5 5.3"/></svg></span>
-        <span class="sidebar-btn-label">多智能体</span>
-      </button>
-      <!-- 4.69 Agent 模式:从顶栏移至左侧栏「模式」分区,与多智能体并列(互斥);顶栏空间有限,放侧栏语义也更清晰 -->
-      <button class="sidebar-btn" id="agentModeBtn" title="Agent 模式：接入 AgentKernel 工具链，AI 自主调用工具解决复杂任务（与多智能体互斥）">
-        <span class="sidebar-btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M9 11V7a3 3 0 0 1 6 0v4"/><circle cx="12" cy="16" r="1.2"/></svg></span>
-        <span class="sidebar-btn-label">Agent 模式</span>
-      </button>
-      <div class="sidebar-divider"></div>
+      <!-- 2026-12-11 所有者修正：两个模式是两颗并列的大按钮，整个按钮就是滑块；
+           各自只由本卡的 aria-pressed 驱动，可同时为开、可同时为关。
+           按钮仍是原 id，事件绑定与存储键不变。 -->
+      <div class="sb-mode" role="group" aria-label="模式">
+        <button class="sb-mode-seg" id="multiAgentToggle" type="button" aria-pressed="false" title="单人 / 多人场景模式。多人模式下:角色面板出现「场景成员」管理区,卡库出现 +场景 按钮;输入框上方出现发言者选择条;AI 看到其他角色的发言但只代表自己。">
+          <span class="sb-mode-thumb">
+            <span class="sb-row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="2.7"/><path d="M3.5 18.5a5.5 5.5 0 0 1 11 0"/><path d="M16 6.2a2.7 2.7 0 0 1 0 5.2"/><path d="M17 13.2a5.5 5.5 0 0 1 3.5 5.3"/></svg></span>
+            <span class="sb-row-label">多智能体</span>
+          </span>
+        </button>
+        <!-- 4.69 Agent 模式:从顶栏移至左侧栏「模式」分区,与多智能体并列、各自独立开关 -->
+        <button class="sb-mode-seg" id="agentModeBtn" type="button" aria-pressed="false" title="Agent 模式：接入 AgentKernel 工具链，AI 自主调用工具解决复杂任务（可与多智能体同时开启）">
+          <span class="sb-mode-thumb">
+            <span class="sb-row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="6.5" width="14" height="11" rx="2.4"/><path d="M9.5 10.5v2.5M14.5 10.5v2.5"/><path d="M12 3.5v3M8 21h8"/></svg></span>
+            <span class="sb-row-label">Agent 模式</span>
+          </span>
+        </button>
+      </div>
       <!-- ══ 工作台:独立工作页,新标签打开,不影响主聊天 ══ -->
       <div class="sidebar-section-title" id="toolsPageSection">工作台</div>
       <!-- 工作台入口由 public/tools/<id>/tool.json 在构建期汇总（tooling/l0/build.mjs 扫描 → #toolsPageCatalog），
            本处只留容器；没有 tool.json 的目录不产生入口，全部没有则整段隐藏（boot/tools-pages.js 渲染） -->
       <div id="toolsPageList" class="tools-page-list"></div>
 
-      <div class="sidebar-divider"></div>
-      <!-- ══ 资源 & 设置:内容 / 外观 / 数据,按需打开 ══ -->
       <div class="sidebar-section-title">资源</div>
-      <button class="sidebar-btn" id="characterBtn" title="角色卡:选择 / 管理 RP 角色">
-        <span class="sidebar-btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.3"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/></svg></span>
-        <span class="sidebar-btn-label">角色卡</span>
+      <button class="sb-row" id="characterBtn" title="角色卡:选择 / 管理 RP 角色">
+        <span class="sb-row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.3"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/></svg></span>
+        <span class="sb-row-label">角色卡</span>
+      </button>
+      <!-- 2026-11-26 知识库：文件夹级知识库的管理入口（列表 / 新建 / 同步 / 文档 / 检索测试）。
+           DOM 由 l0/wiring/kb/20-ui.js 构建，这里只留按钮；数据在 IndexedDB（cfw_kb_lib_v1 + 文档库）。 -->
+      <button class="sb-row" id="kbLibBtn" title="知识库：把本地文件夹变成可检索的知识库（Agent 用 kb_search 检索，发消息时也会自动命中注入）">
+        <span class="sb-row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 7h8M8 11h6"/></svg></span>
+        <span class="sb-row-label">知识库</span>
       </button>
 
 
@@ -972,34 +170,39 @@
       <!-- 4.7 提示词编辑器入口（原名「解限编辑器」，2026-10-06 改名）：动态注入提示词的编辑壳 —— 指令模块 / 角色 / 设定集三个页签。
            名字里不再带「解限」：解限是「基座提示词」的职责（设置·基座提示词），这个编辑器只是编辑注入内容。
            2026-10-06 入口改全局：去掉 data-nsfw（原锁定态被藏掉，被误认为入口丢失）。编辑器内容自带锁态/解锁态两套注册，功能安全。 -->
-      <button class="sidebar-btn" id="promptEditorBtn" title="提示词编辑器：编辑 / 导入 指令模块 / 角色 / 设定集的 JSON 资产（SillyTavern 兼容导入）">
-        <span class="sidebar-btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 7L3.5 12l5 5"/><path d="M15.5 7l5 5-5 5"/></svg></span>
-        <span class="sidebar-btn-label">提示词编辑器</span>
+      <button class="sb-row" id="promptEditorBtn" title="提示词编辑器：编辑 / 导入 指令模块 / 角色 / 设定集的 JSON 资产（SillyTavern 兼容导入）">
+        <span class="sb-row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 7L3.5 12l5 5"/><path d="M15.5 7l5 5-5 5"/></svg></span>
+        <span class="sb-row-label">提示词编辑器</span>
+      </button>
+      <!-- 2026-12-10 智能体控制台：工作会话 / 角色卡 / 工作室协作三个页签，形态与提示词编辑器同一套 Modal 样式。
+           这两条模型绑定链原本在 设置·Agent·work modes 里，且读的是从未发布的 appFacade（永远空列表）；
+           业主裁定它们是每会话的日常操作，不属于「配置一次」的设置页，故入口落在左栏「资源」组。 -->
+      <button class="sb-row" id="agentControlBtn" title="智能体控制台：按工作会话 / 角色卡分配智能体使用的模型，并指定工作室总监">
+        <span class="sb-row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h7M15 17h5"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="17" r="2"/></svg></span>
+        <span class="sb-row-label">智能体控制台</span>
       </button>
       <!-- 图像(生/改):随图像侧 image-embed 工坊上线(文生图 z-image-turbo + 改图 Qwen-Image-Edit),从「即将上线」转正。image-embed.js 运行时按 label 命中本钮并绑 open(),此处显式 onclick 兜底 -->
-      <button class="sidebar-btn" id="imageStudioModalBtn" title="图像(生/改):文生图 / 改图工坊" onclick="window.imageStudioSvc&&window.imageStudioSvc.open()">
-        <span class="sidebar-btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2a8.8 8.8 0 0 0 0 17.6c1.4 0 2-1 2-1.9 0-1.2 1-2 2.1-2H18a3 3 0 0 0 3-3c0-4.9-4-8.7-9-8.7z"/><circle cx="8" cy="11" r="1.1"/><circle cx="12" cy="8" r="1.1"/><circle cx="16" cy="10.5" r="1.1"/></svg></span>
-        <span class="sidebar-btn-label">图像(生/改)</span>
+      <button class="sb-row" id="imageStudioModalBtn" title="图像(生/改):文生图 / 改图工坊" onclick="window.imageStudioSvc&&window.imageStudioSvc.open()">
+        <span class="sb-row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2a8.8 8.8 0 0 0 0 17.6c1.4 0 2-1 2-1.9 0-1.2 1-2 2.1-2H18a3 3 0 0 0 3-3c0-4.9-4-8.7-9-8.7z"/><circle cx="8" cy="11" r="1.1"/><circle cx="12" cy="8" r="1.1"/><circle cx="16" cy="10.5" r="1.1"/></svg></span>
+        <span class="sb-row-label">图像(生/改)</span>
       </button>
 
-      <div class="sidebar-divider"></div>
       <div class="sidebar-section-title">对话工具</div>
       <!-- 2026-09-14:「文件上传」已由输入框回形针完全覆盖、「多开聊天」已由左栏「对话」列表取代,两个按钮一并移除 -->
 
-      <div class="sidebar-divider"></div>
       <!-- 2026-06-06 桌面版下载入口:指向 GitHub Releases 最新版页,GitHub 自动展示当版 NSIS .exe;放侧栏底部与 GitHub 同组。注:tauri-action 安装包文件名带版本号,故指向 /releases/latest 页,而非某个固定文件名直链(后者发新版会 404) -->
-      <a class="sidebar-btn" id="downloadDesktopBtn" href="https://github.com/MaxChen12114/OwnChat/releases/latest" target="_blank" rel="noopener" title="下载 Windows 桌面版(OwnChat，NSIS .exe,双击安装)">
-        <span class="sidebar-btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v9.5"/><path d="M8 10l4 4 4-4"/><path d="M5 18.5h14"/></svg></span>
-        <span class="sidebar-btn-label">下载桌面版</span>
+      <a class="sb-row" id="downloadDesktopBtn" href="https://github.com/MaxChen12114/OwnChat/releases/latest" target="_blank" rel="noopener" title="下载 Windows 桌面版(OwnChat，NSIS .exe,双击安装)">
+        <span class="sb-row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v9.5"/><path d="M8 10l4 4 4-4"/><path d="M5 18.5h14"/></svg></span>
+        <span class="sb-row-label">下载桌面版</span>
       </a>
       <!-- GitHub 开源地址:外链,放侧栏最底部(非功能入口) -->
-      <a class="sidebar-btn" id="githubBtn" href="https://github.com/MaxChen12114/OwnChat" target="_blank" rel="noopener" title="GitHub 开源地址">
-        <span class="sidebar-btn-icon">
+      <a class="sb-row" id="githubBtn" href="https://github.com/MaxChen12114/OwnChat" target="_blank" rel="noopener" title="GitHub 开源地址">
+        <span class="sb-row-icon">
           <svg height="16" width="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path>
           </svg>
         </span>
-        <span class="sidebar-btn-label">GitHub</span>
+        <span class="sb-row-label">GitHub</span>
       </a>
       <!-- 2026-06-04 隐秘入口(主页版):版本号小字,连点 7 下触发访问码(与设置底部 #appVersionTag 同机制)。伪装成普通版本标记,未解锁前不暴露任何用途 -->
       <div id="appVersionTagHome" title="">OwnChat Web</div>
@@ -1086,12 +289,16 @@
         <button class="chip-btn" id="composerAttachBtn" title="上传图片/文本/代码：图片走多模态视觉，文本/代码会随消息发送；Word/PDF 暂不支持直接解析" aria-label="上传文件">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.2l-8.8 8.8a5.2 5.2 0 0 1-7.4-7.4l8.8-8.8a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8.1-8.1"/></svg>
         </button>
-        <input type="file" id="composerAttachInput" accept="image/*,.txt,.text,.md,.markdown,.json,.csv,.log,.yml,.yaml,.xml,.html,.css,.js,.ts,.jsx,.tsx,.vue,.py,.rb,.go,.rs,.java,.c,.h,.cpp,.cs,.php,.sh,.sql" multiple style="display:none" />
+        <input type="file" id="composerAttachInput" accept="image/*,.txt,.text,.md,.markdown,.json,.csv,.log,.yml,.yaml,.xml,.html,.css,.js,.ts,.jsx,.tsx,.vue,.py,.rb,.go,.rs,.java,.c,.h,.cpp,.cs,.php,.sh,.sql" multiple class="composer-attach-input" />
         <button class="chip-btn" id="thinkToggle" title="DeepSeek V4 思考模式开关(仅快速模式生效)" aria-pressed="false">
-          <svg class="think-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.4 5.1 5.1 1.4-5.1 1.4L12 16l-1.4-5.1L5.5 9.5l5.1-1.4z"/><path d="M19 14.5l.6 2 2 .6-2 .6-.6 2-.6-2-2-.6 2-.6z"/></svg>
+          <svg class="think-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
           <span class="think-label">思考</span>
+          <svg class="think-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
-        <textarea id="msg" rows="1"></textarea>
+        <!-- 手机折叠态的占位条；桌面 display:none。静态放在这里是为了让 i18n 首轮就把文案翻好，
+             phone.ts 只接管点击与状态，不再动态造一个可能错过翻译的节点。 -->
+        <button type="button" class="composer-placeholder" id="composerPlaceholder">发消息或按住说话…</button>
+        <textarea id="msg" rows="1" placeholder="发消息…"></textarea>
         <button id="sendBtn" title="发送" aria-label="发送">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 11.5L21 3l-8.5 18-2.5-7.5L3 11.5z"></path>
@@ -1101,7 +308,7 @@
     </div>
 
     <div id="settingsMask">
-      <div id="settings" style="max-height:85vh;display:flex;flex-direction:column;overflow:hidden;">
+      <div id="settings" class="settings-panel">
         <div id="settingsHeader">
           <div class="sh-top">
             <h3>设置</h3>
@@ -1109,7 +316,7 @@
           </div>
         </div>
 
-        <div class="settings-shell" style="flex:1 1 auto;min-height:0;overflow-y:auto;">
+        <div class="settings-shell">
         <nav class="settings-cat-nav" role="tablist" aria-label="设置分类">
           <button type="button" class="scn-item active" data-cat="account" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M5.5 19a6.5 6.5 0 0 1 13 0"/></svg>账号</button>
           <button type="button" class="scn-item" data-cat="appearance" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>外观</button>
@@ -1180,9 +387,8 @@
         <!-- 2026-11-11 4.72：版本号只代表壳（桌面/手机安装包）。壳里启动时用 Tauri 的真实版本覆盖这里；
              网页版没有壳版本，就显示 OwnChat Web（网页随部署滚动，不跟版本号）。 -->
                 <!-- 4.18 (fix): 关闭按钮平铺在 settings 末尾 (文档流末尾,不 sticky 占位)。原 closeSettings 在 data-dev-only 卡内会跟卡一起被普通模式隐藏导致退不出 settings,故拆出独立 rowline 放最后 -->
-        <div class="rowline" id="settingsFooter" style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(127,127,127,.18);justify-content:flex-end;">
-          <div></div>
-          <div class="btns">
+        <div class="rowline" id="settingsFooter">
+          <div class="btn-row--end">
             <button class="smallbtn" id="closeSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>关闭设置</button>
           </div>
         </div>
@@ -1245,13 +451,13 @@
 <!-- 脚本加载顺序:鉴权 → 同步 → 基础模块 → app.js 主应用 → 面板 UI 模块 → 交互增强 -->
 <!-- auth.js 必须最早加载:它拦截全局 fetch,给 /sync 和 /api/* 自动注入 Authorization header -->
 <script type="application/json" id="toolsPageCatalog">{"version":1,"pages":[{"id":"studio","label":"创作工坊","href":"/tools/studio/","order":1,"icon":"studio","desc":"图文故事：写故事 → 按段配图排版 → 导出图文成稿 / 抽角色卡（右栏标签打开；右键可开新浏览器页）","page":true,"sidebar":true,"embed":true,"chrome":"","singleton":true,"keepAlive":false,"requires":[],"capabilities":[]},{"id":"write","label":"写作台","href":"/tools/write/","order":2,"icon":"write","desc":"文档式写作台：左大纲右正文，选中文字浮起 AI 续写 / 扩写 / 润色（右栏标签打开；右键可开新浏览器页）","page":true,"sidebar":true,"embed":true,"chrome":"","singleton":true,"keepAlive":false,"requires":[],"capabilities":[]},{"id":"flow","label":"节点工作台","href":"/tools/flow/","order":3,"icon":"flow","desc":"拖拽式可视化工作流（节点 = AI 工具 / GIS 处理 / 文本处理），不止于代码（右栏标签打开；右键可开新浏览器页）","page":true,"sidebar":true,"embed":true,"chrome":"","singleton":true,"keepAlive":false,"requires":[],"capabilities":[]},{"id":"coding","label":"代码台","href":"/tools/coding/","order":4,"icon":"coding","desc":"浏览器内轻量 IDE — 在线建项目存 IndexedDB、文件树管理、AI 生成/改写文件、一键导出 zip（右栏标签打开；右键可开新浏览器页）","page":true,"sidebar":true,"embed":true,"chrome":"","singleton":true,"keepAlive":false,"requires":[],"capabilities":[]},{"id":"audio","label":"音频工作台","href":"/tools/audio/","order":5,"icon":"audio","desc":"文本朗读（粘贴/选文件 → GPT-SoVITS），后续含语音识别/导出/音色（右栏标签打开；需桌面 App + 本机语音服务）","page":true,"sidebar":true,"embed":true,"chrome":"","singleton":true,"keepAlive":false,"requires":[],"capabilities":[]},{"id":"council","label":"多智能体讨论区","href":"/tools/council/","order":6,"icon":"users","desc":"多智能体讨论区：小会与上台的过程可视化（只从右栏标签打开，左栏不列入；右键可开新浏览器页）","page":true,"sidebar":false,"embed":true,"chrome":"","singleton":true,"keepAlive":false,"requires":[],"capabilities":[]}]}</script>
-<script>/*l0-boot-v1*/(function(){var m=[{"s":"/shared/core/host-api.compat.js","v":"b2923409"},{"s":"/services/platform/tauri.js","v":"c3d49869"},{"s":"/shared/core/slot-registry.js","v":"82bd0598"},{"s":"/services/ui/version-painter.js","v":"1b4e00da"},{"s":"/services/ui/settings-footer-keeper.js","v":"96dc6629"},{"s":"/services/ui/left-sidebar-toggle.js","v":"40f92ba1"},{"s":"/services/ui/fishbowl-cta.js","v":"fc658efd"},{"s":"/services/ui/sync-indicator.js","v":"a76f83c6"},{"s":"/services/ui/right-sidebar-tabs.js","v":"8ef305ec"},{"s":"/services/ui/tools-pages.js","v":"f6f75669"},{"s":"/js/text/boot/sw-register.js","v":"96946635"},{"s":"/services/ui/swallow.js","v":"8af735ad"},{"s":"/bundles/agent/manifest/tools.js","v":"8cad97c1"},{"s":"/shared/core/runtime.js","v":"4661be25"},{"s":"/shared/core/db.js","v":"4cd55d18"},{"s":"/services/platform/db.js","v":"a46db715"},{"s":"/shared/lib/db-search.js","v":"6d1a8f3b"},{"s":"/services/platform/db-http.js","v":"737033b1"},{"s":"/services/platform/db-d1.js","v":"018bc72b"},{"s":"/services/platform/db-node.js","v":"883e6283"},{"s":"/services/platform/db-tauri.js","v":"76135835"},{"s":"/services/platform/storage.js","v":"2fa678db"},{"s":"/services/platform/host.js","v":"922bf808"},{"s":"/services/platform/endpoints.js","v":"a29a9830"},{"s":"/shared/core/runtime-manifest.js","v":"2e3dfccb"},{"s":"/services/platform/deployer.js","v":"c94082ff"},{"s":"/shared/lib/escape.js","v":"b0ee6b59"},{"s":"/shared/lib/dom.js","v":"9a79518e"},{"s":"/services/auth/token.js","v":"e5ced291"},{"s":"/services/dev/console.js","v":"ba9a61c1"},{"s":"/services/auth/unlock.js","v":"1d9241f0"},{"s":"/services/ui/feedback.js","v":"2b966ea6"},{"s":"/shared/lib/i18n.js","v":"d539ebfa"},{"s":"/services/model-router/provider-merge.js","v":"912a166c"},{"s":"/services/model-router/providers.js","v":"8b81c05b"},{"s":"/config.js"},{"s":"/services/data/character.js","v":"54745892"},{"s":"/services/data/lorebook.js","v":"2b7654a4"},{"s":"/services/scene/multi-agent.js","v":"f900bf0f"},{"s":"/services/ui/theme.js","v":"2f09da17"},{"s":"/services/sync/chat-events.js","v":"f623c083"},{"s":"/services/sync/char-sync-merge.js","v":"4f3c2167"},{"s":"/services/data/sync.js","v":"4b717e42"},{"s":"/services/data/chat-realtime.js","v":"571cb93b"},{"s":"https://cdn.jsdelivr.net/npm/marked@18.0.13/lib/marked.umd.js","x":"sha384-Jy8qDMspJASzATgFngF2ompIKy0StbCcvuTE65mxDm/E0/YSIF6Ndc+5V7bbwRcw","o":"anonymous"},{"s":"https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js","x":"sha384-wjfDDhOPPdjtva8vWBhWeVprSpmxisEu5aYT3q1JyACqXpdKpo3PWZTMVq24MBix","o":"anonymous"},{"s":"https://cdn.jsdelivr.net/npm/marked-highlight@2.2.4/lib/index.umd.js","x":"sha384-BjBE0bY2PIGsLgdqaC1+iwO397c7jxwJdNszWabXYxrbMXBTS9QCPxXJElH8xOE/","o":"anonymous"},{"s":"https://cdn.jsdelivr.net/npm/dompurify@3.4.15/dist/purify.min.js","x":"sha384-uUMu9JDY09vBzRf9SPcK2VgUj+W/70J6Soc+Dded5P474ElQ63iv9j5N3DE7Kp3N","o":"anonymous"},{"s":"/services/save-file.js","v":"d2e35ce7"},{"s":"/services/ui/attachments.js","v":"fcc85db9"},{"s":"/services/agent/steps.js","v":"f389c26c"},{"s":"/services/agent/story.js","v":"e816a37e"},{"s":"/services/agent/playback.js","v":"96cb432e"},{"s":"/services/ui/history-tree.js","v":"3f0ceff4"},{"s":"/services/data/agent-workspace.js","v":"04a528d0"},{"s":"/services/agent/text-search.js","v":"7ca1b72f"},{"s":"/services/data/checkpoints.js","v":"fe711419"},{"s":"/services/ui/roleplay-checkpoint-plan.js","v":"8070eb4b"},{"s":"/services/ui/roleplay-checkpoint-ui.js","v":"7ee57eca"},{"s":"/services/memory/char-memory.js","v":"a352caf3"},{"s":"/services/memory/core.js","v":"bb939fe3"},{"s":"/services/memory/config.js","v":"d978ea0c"},{"s":"/services/memory/auto-write.js","v":"7f791064"},{"s":"/services/model-router/model-think.js","v":"2887adb2"},{"s":"/services/chat/text-format.js","v":"d048f812"},{"s":"/services/chat/markdown.js","v":"a1ecedf2"},{"s":"/services/chat/reasoning.js","v":"c83f78e0"},{"s":"/services/chat/pipeline.js","v":"ef09c308"},{"s":"/services/chat/doc-extract.js","v":"6a2a420b"},{"s":"/services/ui/think-control.js","v":"dd2d1878"},{"s":"/services/cost/ledger.js","v":"df9bab4c"},{"s":"/services/model-router/model-catalog.js","v":"e0be75dd"},{"s":"/services/ui/channel-mode.js","v":"572331ea"},{"s":"/services/data/prompt-profile.js","v":"877482a5"},{"s":"/services/data/chat-stream.js","v":"02e68743"},{"s":"/services/chat/retry.js","v":"62aac70d"},{"s":"/services/chat/request.js","v":"f6603bee"},{"s":"/services/agent/turn-runtime.js","v":"c5db97ff"},{"s":"/services/agent/registry.js","v":"966d4aa1"},{"s":"/services/agent/events.js","v":"5c2b86f3"},{"s":"/services/agent/call-loop.js","v":"fb285a3d"},{"s":"/services/agent/peer-calls.js","v":"e6aa55c9"},{"s":"/services/agent/peer-actions.js","v":"f35413db"},{"s":"/services/agent/tool-runtime.js","v":"07b6b598"},{"s":"/services/agent/turn.js","v":"84432908"},{"s":"/services/session/events.js","v":"c1887a18"},{"s":"/services/data/backup.js","v":"7a71a123"},{"s":"/services/session/store.js","v":"fe75d72f"},{"s":"/services/conv/store.js","v":"8f1b1864"},{"s":"/services/conv/summary.js","v":"cc9aa94e"},{"s":"/services/conv/autoname.js","v":"5530584e"},{"s":"/services/chat/context.js","v":"e5ac8c1b"},{"s":"/services/chat/compact.js","v":"3eb58623"},{"s":"/services/chat/turn-plan.js","v":"cedbe7aa"},{"s":"/services/chat/turn-events.js","v":"c719d145"},{"s":"/services/ui/message-list.js","v":"b69f976e"},{"s":"/services/ui/composer.js","v":"87e76cb7"},{"s":"/services/ui/pacing.js","v":"fda3a0f9"},{"s":"/services/ui/mobile-shell.js","v":"a1089651"},{"s":"/services/conv/app-mode.js","v":"96f41f48"},{"s":"/services/conv/lifecycle.js","v":"6287aa36"},{"s":"/services/conv/group-chat.js","v":"dd9b2803"},{"s":"/services/chat/model-caps.js","v":"df5a6314"},{"s":"/services/chat/system-prompts.js","v":"6d4af8d3"},{"s":"/services/conv/auto-relay.js","v":"f0054e31"},{"s":"/services/chat/app.js","v":"adea2cd7"},{"s":"/services/ui/chat-appearance.js","v":"5b6cef90"},{"s":"/services/ui/bind.js","v":"a2253890"},{"s":"/services/ui/settings-card.js","v":"18e51fcb"},{"s":"/services/ui/settings-gen-params.js","v":"02c8a878"},{"s":"/services/ui/settings-toggles.js","v":"fe858533"},{"s":"/services/ui/settings-cat-nav.js","v":"bcbff473"},{"s":"/services/ui/settings-card-order.js","v":"525c4cdc"},{"s":"/services/ui/settings-autoname.js","v":"211f45f2"},{"s":"/services/ui/settings-web-search.js","v":"2217e106"},{"s":"/services/ui/settings-dev-tools.js","v":"5af1b2b8"},{"s":"/services/ui/settings-base-id.js","v":"dd52b6d4"},{"s":"/services/ui/settings-multi-agent.js","v":"4f9c36ac"},{"s":"/services/ui/settings-custom-pricing.js","v":"ba8672ba"},{"s":"/services/ui/settings-reply-style.js","v":"f58a6e1e"},{"s":"/services/ui/settings-personalize.js","v":"f84ecd5c"},{"s":"/services/ui/settings-agent-tools.js","v":"ca883f6e"},{"s":"/services/ui/settings-background.js","v":"5c4da484"},{"s":"/services/ui/tool-mode-card.js","v":"fb0d275b"},{"s":"/services/media/cloud-tts.js","v":"85552c69"},{"s":"/services/ui/settings-appearance.js","v":"8cfa306d"},{"s":"/services/ui/settings-deepseek-kit.js","v":"386e67b9"},{"s":"/services/ui/settings-persona.js","v":"d7e10755"},{"s":"/services/ui/settings-deploy.js","v":"86073312"},{"s":"/services/ui/settings.js","v":"7148000f"},{"s":"/services/platform/oobe.js","v":"30475735"},{"s":"/services/agent/agent-kernel.js","v":"f08a9f2b"},{"s":"/services/policy/tool-policy.js","v":"58c814a6"},{"s":"/services/policy/registry-adapter.js","v":"59015f6e"},{"s":"/services/policy/tool-search.js","v":"7fbfa53c"},{"s":"/services/policy/tool-mode.js","v":"acf13e08"},{"s":"/services/agent/trace.js","v":"8bb9b763"},{"s":"/services/agent/trace-boot.js","v":"2d125c9f"},{"s":"/services/tools/agent/subagent/index.js","v":"bfe30cee"},{"s":"/services/tools/agent/image/index.js","v":"1e2e4307"},{"s":"/services/tools/agent/cost/index.js","v":"8524f2dc"},{"s":"/services/tools/agent/speak/index.js","v":"3129e650"},{"s":"/services/tools/agent/skill/index.js","v":"8f26ebc2"},{"s":"/services/tools/agent/choices/index.js","v":"9735abfb"},{"s":"/services/tools/agent/character/index.js","v":"eb67bf60"},{"s":"/services/tools/agent/video/index.js","v":"f99348ef"},{"s":"/services/data/presets.js","v":"1e19c190"},{"s":"/services/tools/agent/cards/index.js","v":"d2835456"},{"s":"/services/tools/agent/theme/index.js","v":"7fedb61e"},{"s":"/services/tools/agent/history/index.js","v":"4f0227f5"},{"s":"/services/tools/agent/tools.js","v":"7dbb1dfa"},{"s":"/services/agent/source-tools.js","v":"2853294f"},{"s":"/services/local/service-manager.js","v":"57a4f47f"},{"s":"/services/agent/reach.js","v":"5cb2ce53"},{"s":"/services/agent/agent-local-tools.js","v":"3cbbacf3"},{"s":"/services/agent/ambient-tools.js","v":"bc769709"},{"s":"/services/agent/env-context.js","v":"78cec7e5"},{"s":"/services/ui/agent-console.js","v":"b747d2f7"},{"s":"/services/agent/skills.js","v":"eae97e33"},{"s":"/services/agent/skills-import.js","v":"8e408044"},{"s":"/services/agent/workflow-schema.js","v":"c6c8d607"},{"s":"/services/agent/workflow-runner.js","v":"c91137a2"},{"s":"https://cdn.jsdelivr.net/npm/resonance-audio/build/resonance-audio.min.js"},{"s":"/services/media/tts-text.js","v":"87dc3120"},{"s":"/services/agent/fishbowl.js","v":"4f9a6712"},{"s":"/services/ui/wechat-group.js","v":"aea9cf40"},{"s":"/services/ui/cost-log.js","v":"7718225f"},{"s":"/services/image/channels.js","v":"e702bcf2"},{"s":"/services/image/common.js","v":"d4bbcbb3"},{"s":"/services/image/channels-ui.js","v":"eb5ccedd"},{"s":"/services/image/chat.js","v":"5a87a0f1"},{"s":"/services/image/chat-text.js","v":"9c0b21cd"},{"s":"/services/ui/chat-ux.js","v":"5ad9a6ee"},{"s":"/services/ui/choices.js","v":"305b2109"},{"s":"/services/usage/stats.js","v":"841e37c4"},{"s":"/services/ui/status-panel.js","v":"b010ebe8"},{"s":"/services/agent/autopilot.js","v":"e129a39a"},{"s":"/services/ui/chat-extras.js","v":"294f0df7"},{"s":"/services/ui/conv-list.js","v":"0a6720f1"},{"s":"/services/ui/prompt-editor.js","v":"3a419641"},{"s":"/services/ui/sidebar-groups.js","v":"f0704053"},{"s":"/services/image/embed.js","v":"1f6ba385"},{"s":"/services/image/quickgen.js","v":"c92f0b8c"},{"s":"/services/image/gallery.js","v":"b09645be"},{"s":"/services/image/quota.js","v":"58b7f170"},{"s":"/services/image/portrait.js","v":"64847d4a"},{"s":"/services/image/cache.js","v":"86e6d3c3"},{"s":"/services/image/album.js","v":"ace0b358"},{"s":"/services/image/expressions.js","v":"42a0fe44"},{"s":"/services/image/avatar.js","v":"a6083c6b"},{"s":"/services/panel/tab-state.js","v":"ae4f9db4"},{"s":"/services/panel/panel-frame.js","v":"8d48e0ae"},{"s":"/services/panel/panel-host.js","v":"ff9767e1"},{"s":"/services/ui/stage-tools.js","v":"ee58b54d"},{"s":"/services/agent/job-tools.js","v":"64887b00"},{"s":"/services/agent/council-tools.js","v":"9e6a939c"},{"s":"/services/local/local-exec-tools.js","v":"2c8eca82"},{"s":"/services/local/pc-tools.js","v":"505e1588"},{"s":"/services/local/pc-settings-card.js","v":"3f0b9c8f"},{"s":"/services/ui/topbar-cost.js","v":"eef4c549"},{"s":"/services/ui/think-level-map.js","v":"6197d097"},{"s":"/services/ui/android-mark.js","v":"022cea82"},{"s":"/services/ui/welcome-greeting.js","v":"0a8c3c1e"},{"s":"/services/ui/settings-nav-init.js","v":"8102ab41"},{"s":"/services/ui/settings-orphan-observer.js","v":"d0de4759"},{"s":"/services/ui/agent-mode-orchestrator.js","v":"36993243"},{"s":"/services/ui/sidebar-collapse.js","v":"75d68a6f"},{"s":"/services/sandbox/views.js","v":"3436cace"},{"s":"/bundles/mobile-shell/mobile-entry.js","v":"c3953512","t":"module"}];for(var i=0;i<m.length;i++){var e=m[i];document.write('<script'+(e.t?' type="'+e.t+'"':'')+' src="'+e.s+(e.v?'?v='+e.v:'')+'"'+(e.x?' integrity="'+e.x+'"':'')+(e.o?' crossorigin="'+e.o+'"':'')+'></'+'script>');}})();</script>
+<script>/*l0-boot-v1*/(function(){var m=[{"s":"/shared/core/host-api.compat.js","v":"1e631db6","t":"module"},{"s":"/services/platform/tauri.js","v":"29f99010","t":"module"},{"s":"/shared/core/slot-registry.js","v":"964a0b84","t":"module"},{"s":"/shared/core/capability.js","v":"5dc8e7e4","t":"module"},{"s":"/shared/core/trust-gate.js","v":"66633e55","t":"module"},{"s":"/services/ui/version-painter.js","v":"4f4f7482","t":"module"},{"s":"/services/ui/settings-footer-keeper.js","v":"acb97390","t":"module"},{"s":"/services/ui/left-sidebar-toggle.js","v":"4764eee9","t":"module"},{"s":"/services/ui/fishbowl-cta.js","v":"26581e8e","t":"module"},{"s":"/services/ui/sync-indicator.js","v":"3d6533e6","t":"module"},{"s":"/services/ui/right-sidebar-tabs.js","v":"8ef305ec"},{"s":"/services/ui/tools-pages.js","v":"63eb58dd","t":"module"},{"s":"/js/text/boot/sw-register.js","v":"5dd17616"},{"s":"/services/ui/swallow.js","v":"88c8bd33","t":"module"},{"s":"/bundles/agent/manifest/tools.js","v":"85f46d0a"},{"s":"/shared/core/runtime.js","v":"b415d410"},{"s":"/shared/core/db.js","v":"bbc8ee21","t":"module"},{"s":"/services/platform/db.js","v":"26c97d70","t":"module"},{"s":"/shared/lib/db-search.js","v":"2aeb4edc","t":"module"},{"s":"/services/platform/db-http.js","v":"b3e4ac66","t":"module"},{"s":"/services/platform/db-d1.js","v":"cf2d36b5","t":"module"},{"s":"/services/platform/db-node.js","v":"e6c4a53e","t":"module"},{"s":"/services/platform/db-tauri.js","v":"a93e7737","t":"module"},{"s":"/services/platform/storage.js","v":"2fa678db"},{"s":"/services/platform/host.js","v":"922bf808"},{"s":"/services/platform/endpoints.js","v":"55e39d39","t":"module"},{"s":"/shared/core/runtime-manifest.js","v":"d6ad9f41"},{"s":"/services/platform/deployer.js","v":"c94082ff"},{"s":"/shared/lib/escape.js","v":"5c43ef30","t":"module"},{"s":"/shared/lib/dom.js","v":"8f399d8f","t":"module"},{"s":"/services/auth/token.js","v":"198c6f0e","t":"module"},{"s":"/services/dev/console.js","v":"431ec974"},{"s":"/services/auth/unlock.js","v":"a25c6fc0"},{"s":"/services/ui/feedback.js","v":"31991a04","t":"module"},{"s":"/shared/lib/i18n.js","v":"ebbd178b"},{"s":"/services/model-router/provider-merge.js","v":"aef4b4df","t":"module"},{"s":"/services/model-router/providers.js","v":"73bbe0eb","t":"module"},{"s":"/services/plugin/channels.js","v":"029465ab","t":"module"},{"s":"/services/plugin/loader.js","v":"8822bdc8","t":"module"},{"s":"/services/plugin/dsh-client-mount.js","v":"65eb21ea"},{"s":"/services/plugin/dsh-client-boot.js","v":"0319d61c"},{"s":"/services/plugin/plugin-tools.js","v":"68dbc8d8","t":"module"},{"s":"/config.js"},{"s":"/services/data/character.js","v":"2dcc748e"},{"s":"/services/data/lorebook.js","v":"0b23cecb","t":"module"},{"s":"/services/scene/multi-agent.js","v":"74f4196e"},{"s":"/services/ui/theme.js","v":"00836ae4"},{"s":"/services/sync/chat-events.js","v":"3e93fa09","t":"module"},{"s":"/services/sync/char-sync-merge.js","v":"d213d434","t":"module"},{"s":"/services/data/sync.js","v":"0a7d68a3"},{"s":"/services/data/chat-realtime.js","v":"2baafeed","t":"module"},{"s":"https://cdn.jsdelivr.net/npm/marked@18.0.13/lib/marked.umd.js","x":"sha384-Jy8qDMspJASzATgFngF2ompIKy0StbCcvuTE65mxDm/E0/YSIF6Ndc+5V7bbwRcw","o":"anonymous","a":1},{"s":"https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js","x":"sha384-wjfDDhOPPdjtva8vWBhWeVprSpmxisEu5aYT3q1JyACqXpdKpo3PWZTMVq24MBix","o":"anonymous","a":1},{"s":"https://cdn.jsdelivr.net/npm/marked-highlight@2.2.4/lib/index.umd.js","x":"sha384-BjBE0bY2PIGsLgdqaC1+iwO397c7jxwJdNszWabXYxrbMXBTS9QCPxXJElH8xOE/","o":"anonymous","a":1},{"s":"https://cdn.jsdelivr.net/npm/dompurify@3.4.15/dist/purify.min.js","x":"sha384-uUMu9JDY09vBzRf9SPcK2VgUj+W/70J6Soc+Dded5P474ElQ63iv9j5N3DE7Kp3N","o":"anonymous","a":1},{"s":"/services/save-file.js","v":"a7bcf337","t":"module"},{"s":"/services/ui/attachments.js","v":"08b67b1f"},{"s":"/services/agent/steps.js","v":"7882de9a"},{"s":"/services/agent/story.js","v":"98b4d3df","t":"module"},{"s":"/services/agent/playback.js","v":"bd768d1f","t":"module"},{"s":"/services/ui/history-tree.js","v":"2529b652","t":"module"},{"s":"/services/data/agent-workspace.js","v":"04a528d0"},{"s":"/services/agent/text-search.js","v":"ecf9264d","t":"module"},{"s":"/services/data/checkpoints.js","v":"fe711419"},{"s":"/services/ui/roleplay-checkpoint-plan.js","v":"81f60c5f","t":"module"},{"s":"/services/ui/roleplay-checkpoint-ui.js","v":"48c39c34"},{"s":"/services/memory/char-memory.js","v":"93be7c5b"},{"s":"/services/memory/kb-library.js","v":"520413d6"},{"s":"/services/memory/core.js","v":"bb939fe3"},{"s":"/services/memory/config.js","v":"608ae50e","t":"module"},{"s":"/services/memory/auto-write.js","v":"a8669d10","t":"module"},{"s":"/services/model-router/model-think.js","v":"0ac89431","t":"module"},{"s":"/services/chat/text-format.js","v":"6be683bd","t":"module"},{"s":"/services/chat/markdown.js","v":"90693ebd","t":"module"},{"s":"/services/chat/reasoning.js","v":"8f2fb296","t":"module"},{"s":"/services/chat/pipeline.js","v":"32f61c04","t":"module"},{"s":"/services/chat/doc-extract.js","v":"84e7738a","t":"module"},{"s":"/services/ui/think-control.js","v":"4b8f1390"},{"s":"/services/cost/ledger.js","v":"1448f264","t":"module"},{"s":"/services/model-router/model-catalog.js","v":"f9e4b021","t":"module"},{"s":"/services/ui/channel-mode.js","v":"572331ea"},{"s":"/services/data/prompt-profile.js","v":"cb43a91e","t":"module"},{"s":"/services/data/chat-stream.js","v":"c5ea2c7d","t":"module"},{"s":"/services/chat/retry.js","v":"174ea174","t":"module"},{"s":"/services/chat/request.js","v":"1ed72795","t":"module"},{"s":"/services/agent/turn-runtime.js","v":"326e5ce7","t":"module"},{"s":"/services/agent/registry.js","v":"c33d182c","t":"module"},{"s":"/services/agent/events.js","v":"6e426ef5","t":"module"},{"s":"/services/agent/call-loop.js","v":"0c7790f4","t":"module"},{"s":"/services/agent/peer-calls.js","v":"ca3b291c","t":"module"},{"s":"/services/agent/peer-actions.js","v":"f2b63c63","t":"module"},{"s":"/services/agent/cross-conv-tools.js","v":"c823e234"},{"s":"/services/agent/conv-claims.js","v":"130c1713"},{"s":"/services/agent/agent-cards.js","v":"f3602fd6"},{"s":"/services/agent/agent-flow.js","v":"4f2b16e7"},{"s":"/services/agent/conv-queue.js","v":"5a8feb32"},{"s":"/services/agent/tool-runtime.js","v":"bfffb304","t":"module"},{"s":"/services/agent/turn.js","v":"002b82fb","t":"module"},{"s":"/services/session/events.js","v":"c1887a18"},{"s":"/services/data/backup.js","v":"f7f62a50"},{"s":"/services/session/store.js","v":"dbd09c7a","t":"module"},{"s":"/services/conv/store.js","v":"4cb3a49e","t":"module"},{"s":"/services/conv/summary.js","v":"01dc1599","t":"module"},{"s":"/services/conv/autoname.js","v":"a03df14c","t":"module"},{"s":"/services/chat/context.js","v":"cf4a5edc","t":"module"},{"s":"/services/chat/compact.js","v":"a26b3895","t":"module"},{"s":"/services/chat/turn-plan.js","v":"e6e1310b","t":"module"},{"s":"/services/chat/turn-events.js","v":"5be410ce","t":"module"},{"s":"/services/ui/bot-avatar.js","v":"df30bb46"},{"s":"/services/ui/message-list.js","v":"1440808b"},{"s":"/services/ui/composer.js","v":"76959fa4"},{"s":"/services/ui/pacing.js","v":"036f120f"},{"s":"/services/ui/mobile-shell.js","v":"a1089651"},{"s":"/services/conv/app-mode.js","v":"d9fecb3f","t":"module"},{"s":"/services/conv/lifecycle.js","v":"093e9f67","t":"module"},{"s":"/services/conv/group-chat.js","v":"3ac94c3f","t":"module"},{"s":"/services/chat/model-caps.js","v":"9d9582bc","t":"module"},{"s":"/services/chat/system-prompts.js","v":"8a94b146","t":"module"},{"s":"/services/conv/auto-relay.js","v":"b3b6663a","t":"module"},{"s":"/services/chat/app.js","v":"a00b6c3a"},{"s":"/services/ui/chat-appearance.js","v":"898842cc"},{"s":"/services/ui/bind.js","v":"83540df8","t":"module"},{"s":"/services/ui/settings-card.js","v":"b438be6c","t":"module"},{"s":"/services/ui/settings-gen-params.js","v":"597e6cc9","t":"module"},{"s":"/services/ui/settings-toggles.js","v":"f3bf6b29","t":"module"},{"s":"/services/ui/settings-cat-nav.js","v":"42d91601","t":"module"},{"s":"/services/ui/settings-card-order.js","v":"bfaf4dbb","t":"module"},{"s":"/services/ui/settings-autoname.js","v":"7d9beb2e","t":"module"},{"s":"/services/ui/settings-web-search.js","v":"fa6e0e44","t":"module"},{"s":"/services/ui/settings-dev-tools.js","v":"a1d6e895","t":"module"},{"s":"/services/ui/settings-base-id.js","v":"d121e543","t":"module"},{"s":"/services/ui/settings-multi-agent.js","v":"a130e2be","t":"module"},{"s":"/services/ui/settings-custom-pricing.js","v":"687dbe7b","t":"module"},{"s":"/services/ui/settings-reply-style.js","v":"0539c147","t":"module"},{"s":"/services/ui/settings-personalize.js","v":"1c3af964","t":"module"},{"s":"/services/ui/settings-agent-tools.js","v":"75b0c3e4","t":"module"},{"s":"/services/ui/settings-background.js","v":"5d6abb75","t":"module"},{"s":"/services/ui/tool-mode-card.js","v":"74982713","t":"module"},{"s":"/services/media/cloud-tts.js","v":"faf53a86","t":"module"},{"s":"/services/ui/settings-appearance.js","v":"aac9e19c","t":"module"},{"s":"/services/ui/settings-deepseek-kit.js","v":"26d13ec6","t":"module"},{"s":"/services/ui/settings-persona.js","v":"73eeff30","t":"module"},{"s":"/services/ui/settings-deploy.js","v":"976fcb71"},{"s":"/services/ui/settings.js","v":"88664439"},{"s":"/services/platform/oobe.js","v":"30475735"},{"s":"/services/agent/agent-kernel.js","v":"3689c55f","t":"module"},{"s":"/services/policy/tool-policy.js","v":"a825321a","t":"module"},{"s":"/services/policy/registry-adapter.js","v":"3019b7b7","t":"module"},{"s":"/services/policy/tool-search.js","v":"9b77c424","t":"module"},{"s":"/services/policy/tool-mode.js","v":"8833ec61","t":"module"},{"s":"/services/agent/trace.js","v":"a7a0e5e3","t":"module"},{"s":"/services/agent/trace-boot.js","v":"7fa6eaff","t":"module"},{"s":"/services/tools/agent/subagent/index.js","v":"fc8c7820","t":"module"},{"s":"/services/tools/agent/image/index.js","v":"c9bc7573","t":"module"},{"s":"/services/tools/agent/cost/index.js","v":"a1df791f","t":"module"},{"s":"/services/tools/agent/speak/index.js","v":"1dfe1b1f","t":"module"},{"s":"/services/tools/agent/skill/index.js","v":"4170c62c","t":"module"},{"s":"/services/tools/agent/choices/index.js","v":"a05bbcae","t":"module"},{"s":"/services/tools/agent/character/index.js","v":"64756143","t":"module"},{"s":"/services/tools/agent/video/index.js","v":"670546a7","t":"module"},{"s":"/services/data/presets.js","v":"379cbe8c","t":"module"},{"s":"/services/tools/agent/cards/index.js","v":"bd2273ae","t":"module"},{"s":"/services/tools/agent/theme/index.js","v":"0f311b24","t":"module"},{"s":"/services/tools/agent/history/index.js","v":"03356bce","t":"module"},{"s":"/services/tools/agent/tools.js","v":"dcb4e89b"},{"s":"/services/agent/source-tools.js","v":"18857168","t":"module"},{"s":"/services/local/service-manager.js","v":"557c4b93","t":"module"},{"s":"/services/agent/reach.js","v":"5cb2ce53"},{"s":"/services/agent/agent-local-tools.js","v":"6954465f","t":"module"},{"s":"/services/agent/ambient-tools.js","v":"a543d68c","t":"module"},{"s":"/services/agent/env-context.js","v":"560dbd58","t":"module"},{"s":"/services/ui/agent-console.js","v":"c51ac1c5"},{"s":"/services/agent/skills.js","v":"f9aaea77"},{"s":"/services/agent/skills-import.js","v":"f4765530","t":"module"},{"s":"/services/agent/workflow-schema.js","v":"5aa0c252","t":"module"},{"s":"/services/agent/workflow-runner.js","v":"339641bc","t":"module"},{"s":"/services/media/tts-text.js","v":"87dc3120"},{"s":"/services/agent/fishbowl.js","v":"3e589c77"},{"s":"/services/ui/wechat-group.js","v":"36f7aaef"},{"s":"/services/ui/cost-log.js","v":"a04813bc"},{"s":"/services/image/channels.js","v":"72e3007a","t":"module"},{"s":"/services/image/common.js","v":"d4bbcbb3"},{"s":"/services/image/channels-ui.js","v":"2ec9f5c9"},{"s":"/services/image/chat.js","v":"d71f4ff4","t":"module"},{"s":"/services/image/chat-text.js","v":"851dfcf1"},{"s":"/services/ui/chat-ux.js","v":"437ac9a5"},{"s":"/services/ui/choices.js","v":"4bd1635d"},{"s":"/services/usage/stats.js","v":"3ce39e28","t":"module"},{"s":"/services/ui/status-panel.js","v":"fec4c286"},{"s":"/services/agent/autopilot.js","v":"544f1ad7"},{"s":"/services/ui/chat-extras.js","v":"85b7876f"},{"s":"/services/ui/conv-list.js","v":"21807500"},{"s":"/services/ui/prompt-editor.js","v":"3a419641"},{"s":"/services/agent/agent-graph.js","v":"de1bfbaf"},{"s":"/services/ui/agent-control.js","v":"f0a32da7"},{"s":"/services/ui/sidebar-groups.js","v":"8a44d0c6"},{"s":"/services/image/embed.js","v":"6b102c3a"},{"s":"/services/image/quickgen.js","v":"c92f0b8c"},{"s":"/services/image/gallery.js","v":"b09645be"},{"s":"/services/image/quota.js","v":"53b0bef0","t":"module"},{"s":"/services/image/portrait.js","v":"4f626cda","t":"module"},{"s":"/services/image/cache.js","v":"236692c3","t":"module"},{"s":"/services/image/album.js","v":"44438c2f"},{"s":"/services/image/expressions.js","v":"ebc67bad"},{"s":"/services/image/avatar.js","v":"f720e2e3"},{"s":"/services/panel/tab-state.js","v":"41f07b77","t":"module"},{"s":"/services/panel/panel-frame.js","v":"8d48e0ae"},{"s":"/services/panel/panel-host.js","v":"ff9767e1"},{"s":"/services/ui/stage-tools.js","v":"7c0f16db","t":"module"},{"s":"/services/agent/job-tools.js","v":"f5c122d9","t":"module"},{"s":"/services/agent/council-tools.js","v":"a5e5adf8","t":"module"},{"s":"/services/local/local-exec-tools.js","v":"c3dace92","t":"module"},{"s":"/services/local/pc-tools.js","v":"505e1588"},{"s":"/services/local/pc-settings-card.js","v":"7ea8335e"},{"s":"/services/ui/topbar-cost.js","v":"eef4c549"},{"s":"/services/ui/think-level-map.js","v":"8bbaf5cd","t":"module"},{"s":"/services/ui/android-mark.js","v":"d42e8932","t":"module"},{"s":"/services/ui/welcome-greeting.js","v":"888aa080","t":"module"},{"s":"/services/ui/settings-orphan-observer.js","v":"60f5062e","t":"module"},{"s":"/services/ui/agent-mode-orchestrator.js","v":"516166da"},{"s":"/services/ui/sidebar-collapse.js","v":"64ba979b","t":"module"},{"s":"/services/sandbox/views.js","v":"98590ff7","t":"module"},{"s":"/bundles/mobile-shell/mobile-entry.js","v":"678e77b8"}];var h=document.head||document.getElementsByTagName('head')[0];for(var i=0;i<m.length;i++){var e=m[i],s=document.createElement('script');s.async=e.a?true:false;s.src=e.s+(e.v?'?v='+e.v:'');if(e.t)s.type=e.t;else s.defer=true;if(e.x)s.integrity=e.x;if(e.o)s.crossOrigin=e.o;h.appendChild(s);}})();</script>
 <!-- 4.9 删除 4.6 折叠 IIFE:原本手机默认 .fishbowl-side-panel.collapsed 只显 header 一条,与 4.8 鱼缸 tab toggle 冲突,导致打开关闭都会有「留一条 header」挡住思考按钮。改为完全靠 4.8 body.fishbowl-shown 切换整个面板 display,不留任何残影。.collapsed CSS 规则保留为 dead code(无 JS 加 class 不生效)。 -->
 <!-- 2026-09-12 手机端思考强度归一化:从按钮状态/本地配置提取 low|medium|high,写入 data-mobile-effort。未知则移除,只显示图标。 -->
 <!-- 2026-09-12 Android App 壳运行时兜底:首次带 ?shell=android 进入后写入本地标记;之后即使从未适配工具页返回 / 或 bfcache 恢复导致 query 丢失,仍强制恢复 android-app class。 -->
 <!-- 2026-06-08 欢迎页逻辑(应用端独有):观察 #chat 是否为空切 html.chat-empty;卡片填输入框聚焦(不自动发送);✕ 关闭写 LS。桌面再判定一次(Tauri 全局可能晚于 head 早脚本注入) -->
 <!-- 2026-06-15 settings 动态注入卡重定向: image-embed / image-portrait 等脚本用 settings.appendChild(card) 把卡挂到 #settings 根, 跑到 .settings-shell 外面变成 "永远可见的孤儿卡"。这里监听 #settings 直接子节点的新增, 把孤儿卡全部移入 #settingsImageSlot(发图·图像分类), 使其受 tab 系统管控 -->
-<!-- 4.71 Agent 模式 UI:左侧栏按钮 + 互斥多智能体 + 桌面右栏/移动端底部 Agent tab 双端挂载 -->
+<!-- 4.71 Agent 模式 UI:左侧栏模式卡片（与多智能体并列、各自独立开关）+ 桌面右栏/移动端底部 Agent tab 双端挂载 -->
 <!-- 4.82: 已删除原「Dev 一键导出按钮逻辑」内联脚本 —— 它绑定的 #devExportBtn/#devExportStatus 从未被任何代码创建,
      整段是死代码;开发者面板的 localStorage 导出由 dev.js 自挂载卡(exportCfwLsBtn 等)提供,功能不受影响。 -->
 <!-- 2026-11-10（所有者）：左栏折叠成窄脊 —— 与右栏收放对称。

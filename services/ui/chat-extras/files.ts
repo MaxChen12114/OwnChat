@@ -71,7 +71,7 @@ export function createFilesPort(deps: ChatExtrasDeps, engine: ChatExtrasApi): Fi
     if (!list.length) return;
     const att: AttachPort | null = deps.attach();
     if (!att) {
-      deps.alert("附件模块未就绪,请刷新页面重试");
+      deps.alert(deps.t("attachment.moduleNotReady"));
       return;
     }
     const MAX = maxChars();
@@ -86,11 +86,11 @@ export function createFilesPort(deps: ChatExtrasDeps, engine: ChatExtrasApi): Fi
         .readText(f)
         .then((txt) => {
           const r = engine.truncateForModel({ name: f.name, text: txt }, MAX);
-          if (r && r.truncated) truncatedNames.push(f.name + "（" + r.chars + " 字）");
+          if (r && r.truncated) truncatedNames.push(deps.t("attachment.fileChars", { name: f.name, count: r.chars }));
           return r;
         })
         .catch(() => {
-          skipped.push(f.name + "(读取失败)");
+          skipped.push(deps.t("attachment.readFailedInline", { name: f.name }));
           return null;
         });
     });
@@ -98,8 +98,8 @@ export function createFilesPort(deps: ChatExtrasDeps, engine: ChatExtrasApi): Fi
       results.filter(Boolean).forEach((r) => {
         if (r && att.addText) att.addText(r);
       });
-      if (truncatedNames.length) toast("以下文件超过 " + MAX + " 字上限，仅前 " + MAX + " 字会发送给模型：\n" + truncatedNames.join("、"));
-      if (skipped.length) deps.alert("以下文件被跳过(仅支持纯文本/代码文件):\n" + skipped.join("\n"));
+      if (truncatedNames.length) toast(deps.t("attachment.truncatedFiles", { max: MAX, list: truncatedNames.join(deps.t("common.listSeparator")) }));
+      if (skipped.length) deps.alert(deps.t("attachment.skippedFiles", { list: skipped.join("\n") }));
     });
   }
 
@@ -107,7 +107,7 @@ export function createFilesPort(deps: ChatExtrasDeps, engine: ChatExtrasApi): Fi
   function readAsImage(file: File): Promise<ImageRead> {
     return deps.readDataUrl(file).then((dataUrl) => {
       return deps.measureImage(dataUrl).then((dim) => {
-        return { name: file.name || "图片", dataUrl: dataUrl, blob: file, w: dim.w, h: dim.h };
+        return { name: file.name || deps.t("attachment.imageName"), dataUrl: dataUrl, blob: file, w: dim.w, h: dim.h };
       });
     });
   }
@@ -118,7 +118,7 @@ export function createFilesPort(deps: ChatExtrasDeps, engine: ChatExtrasApi): Fi
     if (!list.length) return;
     const att: AttachPort | null = deps.attach();
     if (!att) {
-      deps.alert("附件模块未就绪,请刷新页面重试");
+      deps.alert(deps.t("attachment.moduleNotReady"));
       return;
     }
     const imgs = list.filter((f) => engine.isImageFile(f));
@@ -129,7 +129,7 @@ export function createFilesPort(deps: ChatExtrasDeps, engine: ChatExtrasApi): Fi
       const used = att.countImages ? att.countImages() : 0;
       const take = imgs.slice(0, engine.imageRoom(used, MAX_IMAGES).take);
       if (take.length < imgs.length) {
-        deps.alert("每条消息最多附 " + MAX_IMAGES + " 张图片,已加入前 " + take.length + " 张。");
+        deps.alert(deps.t("attachment.tooManyImages", { max: MAX_IMAGES, take: take.length }));
       }
       take.forEach((f) => {
         readAsImage(f)
@@ -137,7 +137,7 @@ export function createFilesPort(deps: ChatExtrasDeps, engine: ChatExtrasApi): Fi
             if (att.addImage) att.addImage(r);
           })
           .catch(() => {
-            deps.alert("图片读取失败: " + f.name);
+            deps.alert(deps.t("attachment.imageReadFailed", { name: f.name }));
           });
       });
     }

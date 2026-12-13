@@ -17,6 +17,8 @@ import { createPanelRuntime } from "./render";
 export function startStatusPanel(deps: StatusPanelDeps): void {
   const context = createContextPort(deps);
   const runtime = createPanelRuntime(deps, context);
-  if (deps.readyState() === "loading") deps.onDoc("DOMContentLoaded", () => runtime.start());
-  else runtime.start();
+  // The skeleton carries copy; wait for the catalog so the first paint never shows raw keys.
+  const boot = (): void => { deps.copyReady(() => runtime.start()); };
+  if (deps.readyState() === "loading") deps.onDoc("DOMContentLoaded", boot);
+  else boot();
 }

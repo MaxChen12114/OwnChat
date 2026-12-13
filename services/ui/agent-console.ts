@@ -132,25 +132,25 @@ export function eventPlan(ev: unknown): ConsoleEventPlan | null {
       return plan;
     }
     case "meeting_start":
-      plan.status = { kind: "thinking", label: "私下小会 · " + text(e["topic"]).slice(0, 28) };
+      plan.status = { kind: "thinking", label: "讨论 · " + text(e["topic"]).slice(0, 28) };
       plan.subagent = {
-        label: "小会 · " + (Array.isArray(e["participants"]) ? e["participants"].map((p) => text(p)).join("、") : "—") + " · 共 " + text(e["rounds"] || 1) + " 轮",
+        label: "讨论 · " + (Array.isArray(e["participants"]) ? e["participants"].map((p) => text(p)).join("、") : "—") + " · 共 " + text(e["rounds"] || 1) + " 轮",
         starting: true,
       };
       return plan;
     case "meeting_speaker": {
       const who = text(e["who"]);
       if (e["phase"] === "start") {
-        plan.subagent = { label: "小会 · " + who + " 思考中…", starting: true };
+        plan.subagent = { label: "讨论 · " + who + " 思考中…", starting: true };
       } else if (e["phase"] === "done") {
-        plan.subagent = { label: "小会 · " + who + " · 第 " + text(e["round"] || 1) + " 轮已答 · " + text(e["summary"]).slice(0, 60), starting: false };
+        plan.subagent = { label: "讨论 · " + who + " · 第 " + text(e["round"] || 1) + " 轮已答 · " + text(e["summary"]).slice(0, 60), starting: false };
       } else {
-        plan.subagent = { label: "小会 · " + who + " 出错：" + text(e["error"]).slice(0, 60), starting: false };
+        plan.subagent = { label: "讨论 · " + who + " 出错：" + text(e["error"]).slice(0, 60), starting: false };
       }
       return plan;
     }
     case "meeting_done":
-      plan.status = { kind: "thinking", label: "小会结束，汇总中…" };
+      plan.status = { kind: "thinking", label: "讨论结束，汇总中…" };
       return plan;
     case "peer_invite":
       plan.subagent = {

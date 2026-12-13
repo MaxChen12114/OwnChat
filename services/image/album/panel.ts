@@ -95,7 +95,10 @@ export function createAlbumPanel(deps: AlbumDeps, store: AlbumStore): AlbumPanel
     row.className = "row ai chat-image-row";
     const avatar = deps.dom.make("div");
     avatar.className = "avatar bot";
-    avatar.textContent = "🖼️";
+    const face = deps.dom.make("span");
+    face.className = "bot-face";
+    face.textContent = "🖼️";
+    avatar.appendChild(face);
     const content = deps.dom.make("div");
     content.className = "content";
     const bubble = deps.dom.make("div");
@@ -108,7 +111,10 @@ export function createAlbumPanel(deps: AlbumDeps, store: AlbumStore): AlbumPanel
     });
     bubble.appendChild(img);
     content.appendChild(bubble);
-    row.appendChild(avatar);
+    const head = deps.dom.make("div");
+    head.className = "row-head";
+    head.appendChild(avatar);
+    row.appendChild(head);
     row.appendChild(content);
     if (spacer) chat.insertBefore(row, spacer);
     else chat.appendChild(row);

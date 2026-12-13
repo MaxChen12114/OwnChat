@@ -63,6 +63,27 @@ export interface ConfirmPort {
   confirm?(options: unknown): Promise<boolean>;
 }
 
+/**
+ * Role-play model binding, the card side. The owner's ruling (2026-12-06): in role-play the model
+ * rides the character card — Xiao Hong uses her model in every scene — and this is a side map
+ * (`cfw_char_models_v1`), not a card field, because the card format is the Tavern standard and a
+ * private field would break import/export with other apps.
+ *
+ * Declared narrow on purpose: the editor only reads one binding and writes one binding.
+ */
+export interface CharModelPort {
+  readCharModel(characterId: unknown): string;
+  writeCharModel(characterId: unknown, model: unknown): string;
+}
+
+/**
+ * The model pool the top bar published, ids only. A getter on the deps object so the editor sees
+ * whatever the latest build produced; empty before the first build just means the inherit row.
+ */
+export interface CharModelPoolPort {
+  readonly ids: readonly string[];
+}
+
 /** Dialog options carried by the delete confirmation (same literal the panel always passed). */
 export interface ConfirmOptions {
   title: string;
@@ -82,6 +103,10 @@ export interface CharacterDeps {
     readonly chatImageText: ChatImagePort | null;
     readonly avatar: AvatarPort | null;
     readonly feedback: ConfirmPort | null;
+    /** Role-play model side map; null when the settings module has not loaded. */
+    readonly agentTools: CharModelPort | null;
+    /** The published model pool; null before the top bar's first build. */
+    readonly modelPool: CharModelPoolPort | null;
   };
   /** Swallowing localStorage port (dev flag, relation/emotion text, the legacy avatar map). */
   readonly storage: KvStorage;
@@ -131,6 +156,16 @@ function isLorebook(value: unknown): value is LorebookPort {
 /** `__charMemory` is the char-memory product; only `removeCard` is called here. */
 function isCharMemory(value: unknown): value is CharMemoryPort {
   return value !== null && typeof value === "object";
+}
+
+/**
+ * The role-play model map must answer both calls the editor makes. A half-mounted settings
+ * instance (one method missing) is treated as absent, so the picker degrades to read-only.
+ */
+function isCharModel(value: unknown): value is CharModelPort {
+  if (value === null || typeof value !== "object") return false;
+  if (!("readCharModel" in value) || !("writeCharModel" in value)) return false;
+  return typeof value.readCharModel === "function" && typeof value.writeCharModel === "function";
 }
 
 /** feedbackSvc is probed for `confirm`; missing means the native dialog. */
@@ -200,6 +235,20 @@ export function resolveCharacterDeps(): CharacterDeps {
       get feedback() {
         const value: unknown = window.hostApi.service("feedbackSvc");
         return isFeedback(value) ? value : null;
+      },
+      // Role-play model side map. Getter, not a snapshot: Settings → Agent publishes it after this
+      // product, and a value taken at load would freeze null into the editor for the whole session.
+      get agentTools() {
+        const value: unknown = window.hostApi.service("settingsAgentTools");
+        return isCharModel(value) ? value : null;
+      },
+      get modelPool() {
+        const held: unknown = window.hostApi.get("modelPool");
+        if (held === null || typeof held !== "object") return null;
+        const rec = Object.fromEntries(Object.entries(held));
+        const raw = rec.ids;
+        const ids = Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
+        return { ids: ids };
       },
     },
     storage: storage,

@@ -16,10 +16,11 @@ interface Fetcher {
   fetch(request: Request): Promise<Response>;
 }
 
-/** KV namespace：Worker 只做整段 blob 的读/写/删（同步通道）。 */
+/** KV namespace：Worker 只做整段 blob 的读/写/删（同步通道）+ 限流计数键的带 TTL 写入。 */
 interface KVNamespace {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string): Promise<void>;
+  /** options.expirationTtl（秒）：只给 /api/unlock 的失败计数键用，让它随窗口自动回收。 */
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
   delete(key: string): Promise<void>;
 }
 
@@ -47,7 +48,13 @@ interface ExecutionContext {
   passThroughOnException?(): void;
 }
 
-/** providers 的 keyEnv 只能指向这些 secret —— 渠道表里写错名字 tsc 会报。 */
+/**
+ * providers 的 keyEnv 只能指向这些 secret —— 渠道表里写错名字 tsc 会报。
+ *
+ * GATEWAY_REDACT_KEY is deliberately NOT part of this union: it is the gateway's HMAC key (the
+ * stable fingerprint behind each mask placeholder), not a model provider's API key. Putting it in
+ * the channel table would offer it as a selectable credential for an upstream model.
+ */
 type EnvSecretKey = "DEEPSEEK_API_KEY" | "NVIDIA_API_KEY" | "AMD_API_KEY";
 
 /**
@@ -67,6 +74,12 @@ interface Env {
   NVIDIA_API_KEY?: string;
   AMD_API_KEY?: string;
   EXA_API_KEY?: string;
+  /**
+   * Gateway mask key: 32 bytes, base64. When set, non-stream requests to built-in providers run
+   * through the masking gateway (secrets, personal data). Unset = no masking, behaviour unchanged.
+   * Not a channel credential, see EnvSecretKey above.
+   */
+  GATEWAY_REDACT_KEY?: string;
   // [[kv_namespaces]]
   TAVERN_SYNC?: KVNamespace;
   // [[d1_databases]]

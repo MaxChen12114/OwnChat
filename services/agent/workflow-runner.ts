@@ -191,8 +191,14 @@ export function createWorkflowRunner(schemaProvider: () => WorkflowSchema | null
           if (typeof callModel !== "function") return stop("host_missing", { error: "host.callModel 未提供" });
           const pr = schema.interpolate(step.text, vars);
           if (!pr.ok) return stop("missing_var", { stepId: stepId, missing: pr.missing });
+          // The call payload carries the step's optional model/agent metadata. The host decides
+          // what to do with them (a per-step model override is the one use today); a pack without
+          // them keeps the exact old call shape.
+          const callArgs: Record<string, unknown> = { prompt: pr.text, stepId: stepId, vars: Object.assign({}, vars) };
+          if (typeof step.model === "string" && step.model) callArgs.model = step.model;
+          if (typeof step.agent === "string" && step.agent) callArgs.agent = step.agent;
           const modelRes = await race(Promise.resolve().then(function () {
-            return Reflect.apply(callModel, undefined, [{ prompt: pr.text, stepId: stepId, vars: Object.assign({}, vars) }]);
+            return Reflect.apply(callModel, undefined, [callArgs]);
           }));
           const text = normalizeText(modelRes);
           vars[idKey] = text;

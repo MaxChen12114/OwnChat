@@ -40,9 +40,13 @@ function recOf(value: unknown): Record<string, unknown> {
  */
 export function createPhotoBubble(deps: ChatTextDeps): PhotoBubblePort {
   function loading(): DocumentFragment {
-    return domSvc.htmlRaw(
-      '<div style="display:flex;align-items:center;gap:8px;opacity:.75;font-size:13px;"><span style="width:14px;height:14px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;display:inline-block;animation:ci-spin .8s linear infinite;"></span><span>正在发送图片…</span></div>',
+    const frag = domSvc.htmlRaw(
+      '<div style="display:flex;align-items:center;gap:8px;opacity:.75;font-size:13px;"><span style="width:14px;height:14px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;display:inline-block;animation:ci-spin .8s linear infinite;"></span><span class="ci-loading-label"></span></div>',
     );
+    // The spinner skeleton is static; the label is copy and lands through the text sink.
+    const label = frag.querySelector(".ci-loading-label");
+    if (label) label.textContent = deps.t("image.chatText.sending");
+    return frag;
   }
 
   function ensureSpinCss(): void {
@@ -73,20 +77,26 @@ export function createPhotoBubble(deps: ChatTextDeps): PhotoBubblePort {
     row.className = "row ai chat-image-row";
     const avatar = deps.doc.createElement("div");
     avatar.className = "avatar bot";
-    avatar.textContent = rec.icon ? String(rec.icon) : "🙂";
+    const face = deps.doc.createElement("span");
+    face.className = "bot-face";
+    face.textContent = rec.icon ? String(rec.icon) : "🙂";
+    avatar.appendChild(face);
     if (rec.name) avatar.title = String(rec.name);
     const content = deps.doc.createElement("div");
     content.className = "content";
     const meta = deps.doc.createElement("div");
     meta.className = "meta";
     if (rec.name) meta.textContent = String(rec.name);
-    content.appendChild(meta);
+    const head = deps.doc.createElement("div");
+    head.className = "row-head";
+    head.appendChild(avatar);
+    head.appendChild(meta);
     const bubble = deps.doc.createElement("div");
     bubble.className = "bubble ai chat-image-bubble";
     bubble.style.minWidth = "140px";
     domSvc.setHtml(bubble, loading());
     content.appendChild(bubble);
-    row.appendChild(avatar);
+    row.appendChild(head);
     row.appendChild(content);
     deps.decorateAiRow(row, card);
     if (afterRow && afterRow.parentNode === chat && afterRow.nextSibling) chat.insertBefore(row, afterRow.nextSibling);
@@ -101,7 +111,7 @@ export function createPhotoBubble(deps: ChatTextDeps): PhotoBubblePort {
     domSvc.clear(bubble);
     const img = deps.doc.createElement("img");
     img.src = String(imageUrl);
-    img.alt = "AI 发来的照片";
+    img.alt = deps.t("image.chatText.photoAlt");
     // A long conversation keeps every image decoded and resident; lazy/deferred keeps offscreen
     // photos cheap without changing what is on screen.
     try {
@@ -133,9 +143,9 @@ export function createPhotoBubble(deps: ChatTextDeps): PhotoBubblePort {
     const box = deps.doc.createElement("div");
     box.style.cssText = "display:flex;align-items:center;gap:8px;font-size:13px;color:#c66;flex-wrap:wrap;";
     const txt = deps.doc.createElement("span");
-    txt.textContent = "发送失败";
+    txt.textContent = deps.t("image.chatText.sendFailed");
     const btn = deps.doc.createElement("button");
-    btn.textContent = "点重试";
+    btn.textContent = deps.t("image.chatText.retry");
     btn.className = "smallbtn";
     btn.style.cssText = "font-size:12px;padding:2px 8px;";
     btn.addEventListener("click", () => {

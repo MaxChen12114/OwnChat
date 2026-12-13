@@ -21,6 +21,11 @@
 // Exemption: a whole file wrapped in one IIFE (the emit shape, `(function () { … })();`) — its
 // declarations are closure-private and never reach the global. emit supplies that wrapper;
 // hand-written scripts must not rely on it.
+// Exemption (2026-12-08, ESM migration): a `module` artifact has its own module scope — top-level
+// const/let/function never enter the shared global lexical environment, so a same-name pair across
+// two modules is harmless. scripts.json's `c: "module"` is authoritative; an artifact outside the
+// manifest that carries a top-level `export` is an import-only module and exempt on the same
+// ground. Only classic products and hand-written scripts share globals.
 // A top-level `function` sharing a name with a top-level `const` is not red: the function lands as a
 // global property and the lexical binding shadows it, which is legal.
 //
@@ -31,6 +36,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+/** Module artifacts by manifest path (`/services/x.js`): their declarations are module-scoped. */
+const MODULE_PATHS = new Set(
+  JSON.parse(readFileSync(path.join(ROOT, 'tooling/l0/scripts.json'), 'utf8'))
+    .scripts.filter((s) => s.c === 'module')
+    .map((s) => s.s),
+);
 
 /** Directories the boot manifest actually loads (hand-written and emitted); order is irrelevant — only names are collected. */
 const SCAN_ROOTS = [
@@ -67,12 +79,18 @@ const files = SCAN_ROOTS.flatMap((r) => walk(path.join(ROOT, r), []));
 const owners = new Map(); // name -> [file, ...]
 /** Top-level function declarations are collected separately: no redeclaration error, the later one silently wins. */
 const fnOwners = new Map();
+let scanned = 0;
 for (const f of files) {
   const src = readFileSync(f, 'utf8');
   const rel = path.relative(ROOT, f).split(path.sep).join('/');
+  // Module artifacts are module-scoped (scripts.json `c`, or a top-level `export` for manifest-less
+  // import-only files): same-name declarations across them never touch the shared global.
+  if (MODULE_PATHS.has('/' + rel.replace(/^public\//, ''))) continue;
+  if (/^export\s/m.test(src)) continue;
   // An emit artifact is one IIFE end to end, so every "line-start declaration" inside it is
   // closure-scoped and cannot collide. Hand-written scripts are scanned as usual.
   if (/^\s*\(function \(\) \{\r?\n/.test(src) && /\}\)\(\);\s*$/.test(src)) continue;
+  scanned++;
   for (const m of src.matchAll(DECL_RE)) {
     if (!owners.has(m[1])) owners.set(m[1], []);
     owners.get(m[1]).push(rel);
@@ -115,5 +133,5 @@ if (hits.length || fnHits.length) {
   process.exit(1);
 }
 console.log(
-  `[check-global-collisions] ${files.length} 个 classic 脚本，顶层词法名与顶层函数名均无跨文件冲突 ✓`
+  `[check-global-collisions] ${scanned} 个 classic 脚本（module 产物模块作用域豁免），顶层词法名与顶层函数名均无跨文件冲突 ✓`
 );

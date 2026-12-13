@@ -107,12 +107,12 @@ html.panel-expanded .right-sidebar::after {
 /* 只由 panel-host 在指针确实落在隔离带上时加类，右栏本体 hover 不会误亮 */
 html.panel-expanded .right-sidebar.seam-hover::before,
 html.panel-resizing .right-sidebar::before {
-  background: linear-gradient(to right, var(--accent-soft, rgba(127, 164, 201, .16)), transparent);
+  background: linear-gradient(to right, var(--accent-soft, rgba(127, 164, 201, .16)), transparent); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 html.panel-expanded .right-sidebar.seam-hover::after,
 html.panel-resizing .right-sidebar::after {
   background: var(--panel-grip-on);
-  box-shadow: 0 0 0 3px var(--accent-soft, rgba(127, 164, 201, .16));
+  box-shadow: 0 0 0 3px var(--accent-soft, rgba(127, 164, 201, .16)); /* token-allow: var() fallback 位，兜底不是设计色 */
   height: 52px;
 }
 /* 拖拽期间禁止选中文字（缝两侧都是可选中的聊天/画布内容） */
@@ -157,8 +157,8 @@ html.panel-expanded #rightSidebar .rs-header {
   gap: 4px;
   margin-bottom: 0;
   padding: 0 !important;
-  background: var(--surface-2, #16171a);
-  border-bottom: 1px solid var(--border-soft, #2a2b30);
+  background: var(--surface-2, #16171a); /* token-allow: var() fallback 位，兜底不是设计色 */
+  border-bottom: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 html.panel-expanded #rightSidebar .rs-header > .ptab-strip {
   align-self: stretch;
@@ -166,7 +166,7 @@ html.panel-expanded #rightSidebar .rs-header > .ptab-strip {
   min-width: 0;
   padding: 5px 0 5px 6px;
   border: 0;
-  border-right: 1px solid var(--border-soft, #2a2b30);
+  border-right: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
   background: transparent;
 }
 html.panel-expanded #rightSidebar .rs-header > .pbar {
@@ -182,7 +182,7 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header {
 html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .ptab-strip {
   flex: 1 0 100%;
   border-right: 0;
-  border-bottom: 1px solid var(--border-soft, #2a2b30);
+  border-bottom: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
   flex: 1 0 100%;
@@ -213,10 +213,10 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
   max-width: calc(100% - 8px);
   z-index: 30;
   padding: 4px;
-  background: var(--surface-2, #1b1c20);
-  border: 1px solid var(--border-soft, #2a2b30);
+  background: var(--surface-2, #1b1c20); /* token-allow: var() fallback 位，兜底不是设计色 */
+  border: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
   border-radius: 9px;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, .42);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .42); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
   max-height: 260px;
   overflow-y: auto;
 }
@@ -224,14 +224,14 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
 /* 2026-11-11：菜单分两段（视图 / 最近内容） */
 .pmenu-sec {
   font-size: 10.5px;
-  color: var(--dim, #6f6f76);
+  color: var(--dim, #6f6f76); /* token-allow: var() fallback 位，兜底不是设计色 */
   padding: 5px 8px 2px;
   letter-spacing: .02em;
 }
-.pmenu-sec:not(:first-child) { border-top: 1px solid var(--border-soft, #2a2b30); margin-top: 4px; }
+.pmenu-sec:not(:first-child) { border-top: 1px solid var(--border-soft, #2a2b30); margin-top: 4px; } /* token-allow: var() fallback 位，兜底不是设计色 */
 .pmenu-empty {
   font-size: 11.5px;
-  color: var(--dim, #6f6f76);
+  color: var(--dim, #6f6f76); /* token-allow: var() fallback 位，兜底不是设计色 */
   padding: 6px 8px;
 }
 .pmenu-item {
@@ -243,14 +243,14 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
   border: none;
   border-radius: 7px;
   background: transparent;
-  color: var(--muted, #9a9a9a);
+  color: var(--muted, #9a9a9a); /* token-allow: var() fallback 位，兜底不是设计色 */
   font: inherit;
   font-size: 11.5px;
   cursor: pointer;
   text-align: left;
 }
-.pmenu-item:hover { background: rgba(127, 127, 127, .12); color: var(--text, #ececec); }
-.pmenu-item.on { background: var(--accent-soft, rgba(127, 164, 201, .16)); color: var(--text, #ececec); }
+.pmenu-item:hover { background: var(--c-ink-a12); color: var(--text, #ececec); } /* token-allow: var() fallback 位，兜底不是设计色 */
+.pmenu-item.on { background: var(--accent-soft, rgba(127, 164, 201, .16)); color: var(--text, #ececec); } /* token-allow: var() fallback 位，兜底不是设计色 */
 .pmenu-t {
   flex: 1 1 auto;
   min-width: 0;
@@ -261,7 +261,7 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
 .pmenu-time {
   flex: none;
   font-size: 10.5px;
-  color: var(--dim, #6f6f76);
+  color: var(--dim, #6f6f76); /* token-allow: var() fallback 位，兜底不是设计色 */
   font-variant-numeric: tabular-nums;
 }
 .pbar-acts {
@@ -270,7 +270,7 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
   gap: 2px;
   flex: none;
 }
-.pbtn-close:hover { background: rgba(224, 108, 108, .16); color: #e06c6c; }
+.pbtn-close:hover { background: rgba(224, 108, 108, .16); color: #e06c6c; } /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
 
 /* 顶栏 ⊞ 的"有新内容"圆点（面板收起时代替自动展开） */
 #panelToggle { position: relative; }
@@ -282,8 +282,8 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent, #7fa4c9);
-  box-shadow: 0 0 0 2px var(--surface-2, #16171a);
+  background: var(--accent, #7fa4c9); /* token-allow: var() fallback 位，兜底不是设计色 */
+  box-shadow: 0 0 0 2px var(--surface-2, #16171a); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 
 /* 内容与面板条之间留一点呼吸，避免"通铺到底" */
@@ -314,7 +314,7 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
   flex: 1 1 auto;
   min-height: 0;
   position: relative;
-  background: var(--bg, #0e0e11);
+  background: var(--bg, #0e0e11); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 
 /* ── 内容标签条：每页一个标签，横向滚动；"+ 下拉"含目录与最近关闭 ── */
@@ -326,8 +326,8 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
   padding: 5px 6px;
   position: relative;
   min-width: 0;
-  border-bottom: 1px solid var(--border-soft, #2a2b30);
-  background: var(--surface-2, #16171a);
+  border-bottom: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
+  background: var(--surface-2, #16171a); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 .ptab-scroll {
   display: flex;
@@ -355,7 +355,7 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
 .ptab-pane {
   position: absolute;
   inset: 0;
-  background: var(--bg, #0e0e11);
+  background: var(--bg, #0e0e11); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 .ptab-pane[hidden] { display: none !important; }
 .ptab-pane .pframe { width: 100%; height: 100%; border: 0; display: block; }
@@ -376,12 +376,12 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
 .pframe-box.has-content .pframe-empty { display: none; }
 .pframe-empty-t {
   font-size: 12.5px;
-  color: var(--muted, #9a9a9a);
+  color: var(--muted, #9a9a9a); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 .pframe-empty-d {
   font-size: 11.5px;
   line-height: 1.75;
-  color: var(--dim, #6f6f76);
+  color: var(--dim, #6f6f76); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 
 .pframe {
@@ -400,7 +400,7 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
   white-space: pre-wrap;
   word-break: break-word;
   font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color: var(--text, #ececec);
+  color: var(--text, #ececec); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 
 .pframe-notice {
@@ -409,15 +409,15 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
   right: 12px;
   bottom: 12px;
   padding: 10px 12px;
-  border: 1px solid var(--border-soft, #2a2b30);
+  border: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
   border-radius: 9px;
-  background: var(--surface-2, #16171a);
-  color: var(--muted, #9a9a9a);
+  background: var(--surface-2, #16171a); /* token-allow: var() fallback 位，兜底不是设计色 */
+  color: var(--muted, #9a9a9a); /* token-allow: var() fallback 位，兜底不是设计色 */
   font-size: 12px;
   line-height: 1.6;
 }
 .pframe-notice-btn {
-  border: 1px solid var(--border-soft, #2a2b30);
+  border: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
   border-radius: 7px;
   background: transparent;
   color: inherit;
@@ -425,7 +425,7 @@ html.panel-expanded.panel-row-stack #rightSidebar .rs-header > .pbar {
   padding: 2px 9px;
   cursor: pointer;
 }
-.pframe-notice-btn:hover { background: rgba(127, 127, 127, .14); }
+.pframe-notice-btn:hover { background: var(--fill-hover-subtle); }
 
 /* ── 显隐兜底：按 html[data-panel-view] 只留一个面板可见 ──
    panel-host 的 apply() 会设 hidden，但初始渲染时序偶发导致两个面板同时可见
@@ -443,8 +443,8 @@ html[data-panel-view="status"] .rs-panel[data-rs-panel="fishbowl"] { display: no
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
-  border-bottom: 1px solid var(--border-soft, #2a2b30);
-  background: var(--surface-2, #16171a);
+  border-bottom: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
+  background: var(--surface-2, #16171a); /* token-allow: var() fallback 位，兜底不是设计色 */
   overflow: hidden;
 }
 .chrome-bar[hidden] { display: none !important; }
@@ -453,13 +453,13 @@ html[data-panel-view="status"] .rs-panel[data-rs-panel="fishbowl"] { display: no
   gap: 2px;
   padding: 2px;
   border-radius: 7px;
-  background: rgba(127, 127, 127, .08);
+  background: var(--c-ink-a08);
   flex: none;
 }
 .chrome-bar button {
   border: 1px solid transparent;
   background: transparent;
-  color: var(--muted, #9a9a9a);
+  color: var(--muted, #9a9a9a); /* token-allow: var() fallback 位，兜底不是设计色 */
   border-radius: 6px;
   padding: 3px 9px;
   font: inherit;
@@ -468,16 +468,16 @@ html[data-panel-view="status"] .rs-panel[data-rs-panel="fishbowl"] { display: no
   white-space: nowrap;
   transition: background .15s, color .15s;
 }
-.chrome-bar button:hover { background: rgba(127, 127, 127, .12); color: var(--text, #ececec); }
+.chrome-bar button:hover { background: var(--c-ink-a12); color: var(--text, #ececec); } /* token-allow: var() fallback 位，兜底不是设计色 */
 .chrome-bar button.on {
-  background: var(--accent-soft, rgba(127, 164, 201, .16));
-  color: var(--text, #ececec);
-  border-color: var(--border-soft, #2a2b30);
+  background: var(--accent-soft, rgba(127, 164, 201, .16)); /* token-allow: var() fallback 位，兜底不是设计色 */
+  color: var(--text, #ececec); /* token-allow: var() fallback 位，兜底不是设计色 */
+  border-color: var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 
 /* ── 独立窗口（?panel=1）：全屏覆盖层，盖住主站 UI ── */
 html.panel-window,
-html.panel-window body { background: var(--bg, #0e0e11); overflow: hidden; }
+html.panel-window body { background: var(--bg, #0e0e11); overflow: hidden; } /* token-allow: var() fallback 位，兜底不是设计色 */
 
 #panelWindow {
   position: fixed;
@@ -485,7 +485,7 @@ html.panel-window body { background: var(--bg, #0e0e11); overflow: hidden; }
   z-index: 99999;
   display: flex;
   flex-direction: column;
-  background: var(--bg, #0e0e11);
+  background: var(--bg, #0e0e11); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 .pw-bar {
   height: 40px;
@@ -494,14 +494,14 @@ html.panel-window body { background: var(--bg, #0e0e11); overflow: hidden; }
   align-items: center;
   gap: 8px;
   padding: 0 6px 0 12px;
-  background: var(--surface-2, #1b1c20);
-  border-bottom: 1px solid var(--border-soft, #2a2b30);
+  background: var(--surface-2, #1b1c20); /* token-allow: var() fallback 位，兜底不是设计色 */
+  border-bottom: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 .pw-title {
   flex: 1 1 auto;
   min-width: 0;
   font-size: 12.5px;
-  color: var(--text, #ececec);
+  color: var(--text, #ececec); /* token-allow: var() fallback 位，兜底不是设计色 */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -516,12 +516,12 @@ html.panel-window body { background: var(--bg, #0e0e11); overflow: hidden; }
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
-  color: var(--muted, #9a9a9a);
+  color: var(--muted, #9a9a9a); /* token-allow: var() fallback 位，兜底不是设计色 */
   font-size: 17px;
   line-height: 1;
   cursor: pointer;
 }
-.pw-close:hover { background: rgba(127, 127, 127, .14); color: var(--text, #ececec); }
+.pw-close:hover { background: var(--fill-hover-subtle); color: var(--text, #ececec); } /* token-allow: var() fallback 位，兜底不是设计色 */
 .pw-body { flex: 1 1 auto; min-height: 0; position: relative; }
 .pw-body .pframe-box { position: absolute; inset: 0; }
 
@@ -539,9 +539,6 @@ html.panel-window body { background: var(--bg, #0e0e11); overflow: hidden; }
   width: 32px;
   height: 32px;
   justify-content: center;
-  cursor: pointer;
-  user-select: none;
-  transition: border-color .15s, background .15s;
 }
 #costDisplay.topbar-cost-inline svg { flex: none; display: block; }
 
@@ -577,19 +574,19 @@ html.topbar-tight #topbar #costDisplay.topbar-cost-inline { display: none; }
   transition: border-color .15s, background .15s;
 }
 #costDisplay.topbar-cost-inline:hover {
-  border-color: var(--border-hi, #3a3b41);
+  border-color: var(--border-hi, #3a3b41); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 .bill-pop {
   position: fixed;
   z-index: 9999;
   min-width: 208px;
   padding: 12px 14px;
-  background: var(--surface-2, #16171a);
-  border: 1px solid var(--border-soft, #2a2b30);
+  background: var(--surface-2, #16171a); /* token-allow: var() fallback 位，兜底不是设计色 */
+  border: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
   border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .48);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .48); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
   font: 12px/1.6 system-ui, "Microsoft YaHei", sans-serif;
-  color: var(--text, #ececec);
+  color: var(--text, #ececec); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 .bill-pop[hidden] { display: none !important; }
 .bill-big {
@@ -598,14 +595,14 @@ html.topbar-tight #topbar #costDisplay.topbar-cost-inline { display: none; }
   letter-spacing: -.4px;
   font-variant-numeric: tabular-nums;
 }
-.bill-sub { font-size: 11.5px; color: var(--muted, #9a9a9a); margin-top: 1px; }
-.bill-empty { font-size: 12.5px; color: var(--muted, #9a9a9a); }
+.bill-sub { font-size: 11.5px; color: var(--muted, #9a9a9a); margin-top: 1px; } /* token-allow: var() fallback 位，兜底不是设计色 */
+.bill-empty { font-size: 12.5px; color: var(--muted, #9a9a9a); } /* token-allow: var() fallback 位，兜底不是设计色 */
 .bill-note {
   font-size: 11px;
-  color: var(--dim, #6f6f76);
+  color: var(--dim, #6f6f76); /* token-allow: var() fallback 位，兜底不是设计色 */
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid var(--border-soft, #2a2b30);
+  border-top: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
 
 /* ── 面板展开时，底部输入框跟随聊天列收窄 ──
@@ -646,7 +643,7 @@ html.panel-expanded .input-floating {
  * 2026-11-10（所有者）：左栏可向左折成一条窄脊 —— 与右栏收放对称，
  * 两边一起开合时中间那列像书页翻开/合上。
  * 状态：<html class="left-collapsed">，key = cfw_left_collapsed_v1（index.html 早期脚本先上类，避免闪一帧）；
- * 折叠期间 .sidebar-btn-label / 分区标题全隐，只剩图标竖排，title 属性继续给悬浮提示。
+ * 折叠期间 .sb-row-label / 分区标题全隐，只剩图标竖排，title 属性继续给悬浮提示。
  * ═══════════════════════════════════════════════════════════════════ */
 :root { --ls-rail-w: 52px; }
 
@@ -668,18 +665,80 @@ html.left-collapsed.panel-expanded .input-floating { left: var(--ls-rail-w); }
 
 /* 翻书动效：只在点按钮的那一刻挂 html.left-anim，避免拖右栏宽度时也跟着补间 */
 html.left-anim .app-shell { transition: grid-template-columns .24s cubic-bezier(.4, 0, .2, 1); }
-
-html.left-collapsed #leftSidebar { padding: 14px 4px 20px; }
 html.left-collapsed #leftSidebar .sidebar-header { justify-content: center; padding: 4px 0 6px; }
 html.left-collapsed #leftSidebar .sidebar-title { display: none; }
 html.left-collapsed #leftSidebar .sidebar-section-title,
-html.left-collapsed #leftSidebar .sidebar-btn-label { display: none; }
-html.left-collapsed #leftSidebar .sidebar-btn {
+html.left-collapsed #leftSidebar .sb-row-label { display: none; }
+html.left-collapsed #leftSidebar .sb-row {
   justify-content: center !important;
-  padding: 8px 0 !important;
+  padding: 0 !important;
   gap: 0;
 }
-html.left-collapsed #leftSidebar .sidebar-divider { margin: 6px 10px; }
+/* 窄脊里的模式开关（2026-12-12）：展开态是「轨道 + 132×38 方形滑块头」，52px 宽的脊里
+   轨道会剩一条怪线、滑块头会被裁掉一片。这里把每颗开关退化成一枚纯图标按钮：
+   轨道透明无描边，滑块头退化成静态透明容器，激活态直接画在 .sb-mode-seg 自己身上
+   （accent-soft 底 + accent 描边 + accent 图标，与窄脊 .sb-row 的选中态同口径）。 */
+html.left-collapsed #leftSidebar .sb-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+html.left-collapsed #leftSidebar .sb-mode-seg {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  gap: 0;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+}
+html.left-collapsed #leftSidebar .sb-mode-seg:hover:not([disabled]):not([aria-pressed="true"]) {
+  border-color: transparent;
+  background: var(--ctl-fill-hover);
+}
+html.left-collapsed #leftSidebar .sb-mode-seg[aria-pressed="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--dg-accent-text, var(--accent));
+}
+/* 滑块头不再是「有形表面」：静态定位、透明底、无阴影、与按钮同色（图标跟着按钮走）。 */
+html.left-collapsed #leftSidebar .sb-mode-thumb {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  gap: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  transition: background-color .18s ease, color .18s ease;
+}
+/* 覆盖展开态「accent 实心滑块头 + --bg 反色」：否则图标在 accent-soft 底上不可见。 */
+html.left-collapsed #leftSidebar .sb-mode-seg[aria-pressed="true"] .sb-mode-thumb {
+  left: auto;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+/* 图标口径与窄脊 .sb-row 一致（20px / stroke 2）；文字已被上面的 .sb-row-label 规则藏掉。 */
+html.left-collapsed #leftSidebar .sb-mode-thumb .sb-row-icon {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+html.left-collapsed #leftSidebar .sb-mode-thumb .sb-row-icon svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
 /* 收起后箭头翻向右边（点它展开） */
 html.left-collapsed #leftSidebar .sidebar-collapse svg { transform: scaleX(-1); }
 
@@ -701,10 +760,8 @@ html.left-collapsed #leftSidebar .sb-group.sb-folded > *:not(.sb-group-head) {
   display: flex !important;
   flex-direction: column;
 }
-/* 2026-11-10（所有者：左栏分隔线太 AI）：上面那条把分组子项强制成 flex，分隔线（1px 金线）
-   在窄脊里被当成一条短线画出来，像随手画的虚线。这里在本文件内、同特异性、源序在后压掉它。 */
-html.left-collapsed #leftSidebar .sb-group > .sidebar-divider,
-html.left-collapsed #leftSidebar .sb-group.sb-folded > .sidebar-divider { display: none !important; }
+/* 2026-11-10（所有者：左栏分隔线太 AI）：上面那条把分组子项强制成 flex；
+   2026-12-11 分隔线已从模板删除，这里只保留窄脊里的反向展开与对齐。 */
 html.left-collapsed #leftSidebar .sb-group > *:not(.sb-group-head) { align-items: center; }
 /* 会话行藏掉，但 .conv-list 容器要留着 —— 「新建会话」的 + 号就住在它里面。
    容器自己带 max-height + overflow，只剩一个孩子时会把 + 号裁掉，这里一并放开。 */
@@ -738,5 +795,30 @@ html.left-collapsed #leftSidebar::-webkit-scrollbar { width: 0; height: 0; }
 #leftSidebar .conv-list::-webkit-scrollbar { width: 5px; }
 #leftSidebar .conv-list::-webkit-scrollbar-track { background: transparent; }
 #leftSidebar .conv-list::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
-#leftSidebar .conv-list:hover { scrollbar-color: rgba(127, 127, 127, .32) transparent; }
-#leftSidebar .conv-list:hover::-webkit-scrollbar-thumb { background: rgba(127, 127, 127, .32); }
+#leftSidebar .conv-list:hover { scrollbar-color: var(--c-ink-a32) transparent; }
+#leftSidebar .conv-list:hover::-webkit-scrollbar-thumb { background: var(--c-ink-a32); }
+
+/* ===== 2026-12-02 · index.html 内联样式迁移（S1，原样等价） =====
+   以下规则原为 index.html 的 style="" 内联属性，迁移后计算值不变。
+   - #settings：max-height / display / flex-direction / overflow 原为内联；
+     仍被 html.android-app #settings 的 !important 规则覆盖（行为一致）。
+   - #settings .settings-shell：flex / min-height / overflow-y。
+   - #settingsFooter：四条声明逐字来自内联属性（margin-top / padding-top /
+     border-top / justify-content）。其中 margin-top 与 padding-top 仍被
+     styles-legacy-inline.css 的 !important 规则覆盖（14px / 12px），
+     border-top 没有任何覆盖规则、是真的生效的 —— 不要删它。 */
+#settings.settings-panel {
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#settings .settings-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+#settingsFooter {
+  border-top: 1px solid var(--c-ink-a18-a);
+  justify-content: flex-end;
+}

@@ -17,6 +17,12 @@
 import type { AvatarDeps } from "./avatar/deps";
 import { createAvatarCard } from "./avatar/card";
 
+/** A user-facing message addressed by catalog key; params may nest another descriptor. */
+export interface Copy {
+  readonly key: string;
+  readonly params?: Record<string, unknown>;
+}
+
 export interface AvatarExpression {
   /** Label shown in the picker; also the exact string callers pass back to generate. */
   key: string;
@@ -69,7 +75,7 @@ export interface AvatarPorts {
   /** After every write or clear, with the stored URL or null. The wiring dispatches the event. */
   notify(id: string, url: string | null): void;
   /** Progress text for the settings card. Wording is decided here, rendering is the wiring's job. */
-  status(msg: string): void;
+  status(msg: Copy): void;
   /** Called after a successful generation, once the new URL is already stored. */
   preview(): void;
 }
@@ -205,26 +211,26 @@ export function createAvatar(ports: AvatarPorts): Avatar {
   async function generate(opts?: unknown): Promise<string | null> {
     const o = recOf(opts);
     if (!ports.hasEdit()) {
-      ports.status("发图模块未就绪");
+      ports.status({ key: "image.avatar.editMissing" });
       return null;
     }
     const item = AVATAR_EXPRESSIONS.filter(function (e) {
       return e.key === o.expression;
     })[0] || AVATAR_EXPRESSIONS[0];
     const id = activeId();
-    ports.status("正在生成头像（" + item.key + "）…首次无基准图会先造一张，约 30-45s");
+    ports.status({ key: "image.avatar.generating", params: { expression: item.key } });
     try {
       const res = recOf(await ports.edit({ characterId: id, instruction: avatarInstruction(item.en) }));
       const url = strOf(res.imageUrl);
       if (url) {
         set(id, url);
         ports.preview();
-        ports.status("头像已生成并保存，也存入了本地画廊");
+        ports.status({ key: "image.avatar.generated" });
         return url;
       }
-      ports.status("未返回结果");
+      ports.status({ key: "image.avatar.noResult" });
     } catch (e) {
-      ports.status("生成失败:" + errText(e));
+      ports.status({ key: "image.avatar.failed", params: { error: errText(e) } });
     }
     return null;
   }

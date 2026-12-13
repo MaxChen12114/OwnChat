@@ -19,6 +19,9 @@ html[data-chat-present="doc"] .row { margin: 16px 0; gap: 10px; }
 html[data-chat-present="doc"] .row.ai { align-items: flex-start; }
 
 /* ── Assistant: document, not a bubble ────────────────────────────────────── */
+/* 2026-12-11: the row is vertical now (.row-head owns avatar + meta, .content owns the body).
+   The document form keeps its 20px side marker by making .row-head/.content `display: contents`
+   and letting the avatar/meta grid items fall into the same two columns as before. */
 html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr);
@@ -26,7 +29,8 @@ html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) {
   row-gap: 4px;
   align-items: center;
 }
-html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) > .avatar {
+html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) > .row-head { display: contents; }
+html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) > .row-head > .avatar {
   grid-row: 1;
   grid-column: 1;
   width: 20px;
@@ -42,9 +46,9 @@ html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) > .avatar
   background-size: cover;
   background-position: center;
 }
-html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) > .avatar img { width: 100%; height: 100%; object-fit: cover; }
+html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) > .row-head > .avatar img { width: 100%; height: 100%; object-fit: cover; }
 html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) > .content { display: contents; }
-html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) .meta {
+html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) .row-head > .meta {
   grid-row: 1;
   grid-column: 2;
   padding: 0;
@@ -96,7 +100,7 @@ html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) .bubble {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   color: var(--dg-text-primary);
-  font-size: 14px;
+  font-size: var(--chat-font-size, 18px);
   line-height: 1.65;
 }
 
@@ -104,7 +108,10 @@ html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) .bubble {
 html[data-chat-present="doc"] .row.ai:not(.side-right):not(.moderator) .avatar.bot { background-color: color-mix(in srgb, var(--dg-accent) 14%, transparent); }
 
 /* ── Assistant markdown: Daygo's document typography ──────────────────────── */
-html[data-chat-present="doc"] .bubble .md-body { font-size: 14px; line-height: 1.65; color: var(--dg-text-primary); }
+/* 字号必须消费 --chat-font-size：head 脚本首帧写入该变量，设置面板的滑块也实时改同一个变量；
+   这里曾写死 14px，于是文档模式下拖字号只改面板预览、正文不动（气泡模式正常）。
+   fallback 取权威默认值 18px（services/ui/chat-appearance-rules.ts）。 */
+html[data-chat-present="doc"] .bubble .md-body { font-size: var(--chat-font-size, 18px); line-height: 1.65; color: var(--dg-text-primary); }
 html[data-chat-present="doc"] .bubble .md-body p { margin: 0 0 12px; }
 html[data-chat-present="doc"] .bubble .md-body > :last-child { margin-bottom: 0; }
 html[data-chat-present="doc"] .bubble .md-body h1,
@@ -116,10 +123,12 @@ html[data-chat-present="doc"] .bubble .md-body h4 {
   font-weight: 600;
   line-height: 1.3;
 }
-html[data-chat-present="doc"] .bubble .md-body h1 { font-size: 18px; }
-html[data-chat-present="doc"] .bubble .md-body h2 { font-size: 16px; }
-html[data-chat-present="doc"] .bubble .md-body h3 { font-size: 15px; }
-html[data-chat-present="doc"] .bubble .md-body h4 { font-size: 14px; }
+/* 标题以正文为基准等比缩放：原值 18/16/15/14px 是 14px 正文下的倍率，
+   改成 em 后滑块调到任意字号都保持同一层级关系（不会再出现 h4 比正文小）。 */
+html[data-chat-present="doc"] .bubble .md-body h1 { font-size: 1.2857em; } /* 18/14 */
+html[data-chat-present="doc"] .bubble .md-body h2 { font-size: 1.1429em; } /* 16/14 */
+html[data-chat-present="doc"] .bubble .md-body h3 { font-size: 1.0714em; } /* 15/14 */
+html[data-chat-present="doc"] .bubble .md-body h4 { font-size: 1em; }      /* 14/14 */
 html[data-chat-present="doc"] .bubble .md-body strong { font-weight: 600; color: var(--dg-text-primary); }
 html[data-chat-present="doc"] .bubble .md-body ul,
 html[data-chat-present="doc"] .bubble .md-body ol { margin: 0 0 12px; padding-left: 22px; }
@@ -451,15 +460,15 @@ html .ags-doc-preamble {
   margin: 0 0 8px;
   padding: 0;
   color: var(--dg-text-primary);
-  font-size: 14px;
+  font-size: var(--chat-font-size, 18px);
   line-height: 1.65;
   white-space: pre-wrap;
 }
 
 /* ── User: right-aligned pill (no avatar, no role label) ──────────────────── */
 html[data-chat-present="doc"] .row.user { justify-content: flex-end; }
-html[data-chat-present="doc"] .row.user > .avatar,
-html[data-chat-present="doc"] .row.user .meta { display: none; }
+/* The document transcript has no user speaker line; hide the whole head (avatar + meta). */
+html[data-chat-present="doc"] .row.user .row-head { display: none; }
 html[data-chat-present="doc"] .row.user .content {
   max-width: 70%;
   align-items: flex-end;
@@ -477,10 +486,10 @@ html[data-chat-present="doc"] .row.user .bubble.user {
     color-mix(in srgb, var(--dg-accent) 14%, transparent)
   );
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, .08),
-    0 1px 2px rgba(0, 0, 0, .08);
+    inset 0 1px 0 var(--c-paper-a08),
+    0 1px 2px rgba(0, 0, 0, .08); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
   color: var(--dg-text-primary);
-  font-size: 14px;
+  font-size: var(--chat-font-size, 18px);
   line-height: 1.5;
 }
 html[data-chat-present="doc"] .row.user .bubble.user a { color: var(--dg-accent-text); }

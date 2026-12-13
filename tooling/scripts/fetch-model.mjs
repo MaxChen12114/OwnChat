@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+// 手动工具，不进 CI：要联网、产物整体 gitignore（public/models/），未拉取是合法状态，所以
+// run-regression.mjs 不登记它 —— 没有可断言的东西，登记只会让 gate 依赖网络。
+// 也不是死脚本：tooling/l0/artifacts.json 把 public/models/ 的 producedBy 指到这里（optional），
+// 删掉它会让「public 产物出处」检查失去解释者，请保留。
+//
 // tooling/scripts/fetch-model.mjs — pull the embedding model into public/models/ (never committed).
 //
 // Why this exists: the 43MB binary cannot live in the repo (clone size, Cloudflare's 25MiB

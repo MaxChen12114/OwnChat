@@ -53,8 +53,10 @@ export function createConvList(deps: ConvListDeps): ConvListApi {
     });
   }
 
-  if (deps.readyState() === "loading") deps.onDoc("DOMContentLoaded", start);
-  else start();
+  // The first paint carries copy; wait for the catalog so the sidebar never shows raw keys.
+  const boot = (): void => { deps.copyReady(start); };
+  if (deps.readyState() === "loading") deps.onDoc("DOMContentLoaded", boot);
+  else boot();
 
   return {
     refresh() {

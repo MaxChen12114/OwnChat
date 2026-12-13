@@ -38,7 +38,7 @@ export function createDevCard(deps: DevDeps, handle: DevHandle, io: DevIo, late:
     c1.setAttribute("data-dev-only", "");
     c1.innerHTML = '<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2-2z"/></svg>开发者工具</h4>'
       + '<p>打开调试面板——请求 I/O 探查、故障注入、参数覆盖、prompt 透视、清洗管线追踪。顶栏 Dev 按钮<b>长按 1.5 秒</b>可关闭开发者模式。</p>'
-      + '<div class="rowline"><div class="btns">'
+      + '<div class="rowline"><div class="btn-row">'
       + '<button class="smallbtn" id="devOpenPanelBtn">打开 Dev Panel</button>'
       + '<button class="smallbtn" id="devHudOnBtn">显示 HUD</button>'
       + '<button class="smallbtn danger" id="devDisableBtn">关闭开发者模式</button>'
@@ -51,7 +51,7 @@ export function createDevCard(deps: DevDeps, handle: DevHandle, io: DevIo, late:
     c2.setAttribute("data-dev-only", "");
     c2.innerHTML = '<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V5"/><path d="M8 11l4 4 4-4"/><path d="M5 18v1.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V18"/></svg>一键导出</h4>'
       + "<p>把本地数据复制到剪贴板或下载为文件，方便迁移 / 调试 / 备份。</p>"
-      + '<div class="rowline"><div class="btns">'
+      + '<div class="rowline"><div class="btn-row">'
       + '<button class="smallbtn" id="exportCfwLsBtn">复制 cfw_* LS</button>'
       + '<button class="smallbtn" id="exportAllLsBtn">复制全部 LS</button>'
       + '<button class="smallbtn" id="exportRecordsBtn">下载 I/O 记录</button>'
@@ -63,7 +63,7 @@ export function createDevCard(deps: DevDeps, handle: DevHandle, io: DevIo, late:
     c3.setAttribute("data-dev-only", "");
     c3.innerHTML = '<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="M8 10h8"/><path d="M8 14h5"/></svg>I/O 记录落盘</h4>'
       + "<p>把每次 /api/chat 的完整记录（出站 payload + 入站原始流 + 服务端装配回显）写进本机 IndexedDB，<b>刷新页面后打开 Dev Panel 仍在</b>（列表里标 ⟲）。</p>"
-      + '<div class="rowline"><div class="btns">'
+      + '<div class="rowline"><div class="btn-row">'
       + '<label class="smallbtn" style="display:inline-flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" id="devIoRecChk" style="accent-color:var(--btn-bg,#9aa3ff);">开启自动落盘</label>'
       + "</div></div>"
       + '<div class="settings-tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.6h.01"/></svg><span>本机保留最近 50 条、单条响应侧封顶 400KB（超了先丢入站原始流、再截正文并标「已截断」）。<b>不进云同步</b>——这是本机调试数据，同步上去只会占 KV 配额。</span></div>';

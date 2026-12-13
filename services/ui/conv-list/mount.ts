@@ -40,7 +40,7 @@ export function createConvListMount(deps: ConvListDeps, state: ConvListState): C
     if (!nav) return null;
     const title = deps.make("div");
     title.className = "sidebar-section-title";
-    title.textContent = "对话";
+    title.textContent = deps.t("convList.section.title");
     const list = deps.make("div");
     list.className = "conv-list";
     list.id = CL_LIST_ID;

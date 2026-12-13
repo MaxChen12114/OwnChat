@@ -61,7 +61,7 @@ Windows 上可以双击 `start-local.cmd`，它执行同一条命令。
 
 ### 部署成网站
 
-部署到 Cloudflare Workers 后，站点跑在你的账号里，数据在你的 D1/KV 里，手机与桌面可以跨网络同步。未设置 `CHAT_PASSWORD` 的部署处于访客模式，任何拿到地址的人都能使用，包括你配置的服务端模型额度。
+部署到 Cloudflare Workers 后，站点跑在你的账号里，数据在你的 D1/KV 里，手机与桌面可以跨网络同步。访问模式由 `CHAT_MODE` 决定：**未设置时默认 `byo`** —— 访客必须使用自己的模型渠道与 Key，你配置在服务端的模型额度不会被陌生人消耗；想恢复「拿到地址就能用」的旧行为要显式设 `CHAT_MODE=open`；只限持码用户则设 `private`，并同时配置 `CHAT_PASSWORD`（只设 `private` 不配密码会被自动降级为 `byo`）。
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MaxChen12114/OwnChat)
 
@@ -86,7 +86,8 @@ wrangler d1 create ownchat-events
 # 应用 schema，设置密钥
 wrangler d1 migrations apply TAVERN_EVENTS --remote
 wrangler secret put DEEPSEEK_API_KEY     # 或 NVIDIA_API_KEY，用哪个配哪个
-wrangler secret put CHAT_PASSWORD        # 不设即访客模式
+wrangler secret put CHAT_PASSWORD        # 仅 private 模式需要（不配则 private 自动降级为 byo）
+wrangler secret put CHAT_MODE            # 可选：open=匿名放行 / private=仅持码；不设默认 byo
 
 # 部署；构建会先装 esbuild（npm ci --prefix tooling/build），再重建页面产物并跑语法门
 wrangler deploy
@@ -146,7 +147,7 @@ wrangler deploy
 
 Tauri 2 工程在 `src-tauri/`。CI（`.github/workflows/tauri-build.yml`）在打版本标签或手动触发时构建 Windows 安装包与安卓 APK；带 `-test` 的标签出 draft 包。
 
-桌面版是自包含的：安装包内置界面、本机宿主与 Node 24 运行时。页面不会跳转到远端站点，宿主地址只决定 API 请求发往何处，因此换宿主不需要换应用。
+桌面版页面本地托管：安装包内置一份完整界面作为离线兜底，**UI 可从本仓库的 `ui` release 更新**（minisign 签名的清单 + `ui-bundle.zip`，由 CI 发布）。启动时由本机宿主验签并从该 release 更新页面；没有网络就继续用随包页。页面不会跳转到远端站点，宿主地址只决定 API 请求发往何处，因此换宿主不需要换应用。
 
 安卓版加载随包界面，需要一个可访问的宿主（你自己部署的实例，或局域网中的桌面宿主）。
 
@@ -160,6 +161,8 @@ Tauri 2 工程在 `src-tauri/`。CI（`.github/workflows/tauri-build.yml`）在�
    ```
 
    私钥放进仓库 Secrets `TAURI_SIGNING_PRIVATE_KEY`（有密码再加 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`），公钥写进 `tauri.conf.json` → `plugins.updater.pubkey`，并将 `plugins.updater.endpoints` 指向你的发布源。
+
+   同一把密钥也签 UI 包：`.github/workflows/ui-release.yml` 在每次推 `main` 时重建页面，把 `ui-manifest.json(.sig)` + `ui-bundle.zip` 发布到固定的 `ui` release；桌面端从同一个 updater endpoint 指向的仓库取这些资产。
 
 2. 修改 `tauri.conf.json` 中的 `identifier`，让你的构建成为独立应用。它会成为安卓的 `applicationId`，之后修改需要重装。
 

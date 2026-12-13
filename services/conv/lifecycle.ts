@@ -116,6 +116,8 @@ export interface LifecyclePorts {
   agentStepsMountLive(bubble: HTMLElement): unknown;
   agentStepsReplay(stepsUI: unknown, rounds: unknown): void;
   cleanPartialText(txt: string): string;
+  /** Catalog lookup for this file's one status placeholder (`生成中…`). */
+  t(key: string, params?: Record<string, unknown>): string;
   getThinkDisplay(): string;
   setTimer(fn: () => void, ms: number): number;
   clearTimer(id: number): void;
@@ -273,7 +275,7 @@ export function createLifecycle(ports: LifecyclePorts): ConversationLifecycle {
       try {
         if (!turn.uiRow || !turn.uiRow.bubble) return;
         const txt = String(turn.partialText || "").trim();
-        turn.uiRow.bubble.textContent = txt ? p.cleanPartialText(txt) : "生成中…";
+        turn.uiRow.bubble.textContent = txt ? p.cleanPartialText(txt) : p.t("conv.lifecycle.generating");
         // Reasoning accumulates in turn.partialReasoning the whole time; without this repaint the
         // user only sees "generating" when they switch back.
         if (turn.partialReasoning && turn.uiRow.reasoning) {

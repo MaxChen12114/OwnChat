@@ -155,7 +155,7 @@ export function createAttachRender(deps: AttachDeps, coreOf: () => AttachCore | 
   function makeChipEl(f: AttFileMeta, onRemove: (() => void) | null): HTMLElement {
     const el = deps.dom.make("span");
     el.className = "att-chip";
-    el.title = String(f.name) + " · " + core().fmtChars(f.chars) + (f.truncated ? "(已截断)" : "");
+    el.title = deps.t("attachment.chipTitle", { name: String(f.name), size: core().fmtChars(f.chars) }) + (f.truncated ? deps.t("attachment.truncatedInline") : "");
     const ico = deps.dom.make("span");
     ico.className = "att-chip-ico";
     ico.style.color = typeColor(f.name);
@@ -168,8 +168,8 @@ export function createAttachRender(deps: AttachDeps, coreOf: () => AttachCore | 
     if (f.truncated) {
       const tg = deps.dom.make("span");
       tg.className = "att-chip-trunc";
-      tg.textContent = "已截断";
-      tg.title = "原文 " + core().fmtChars(f.chars) + ",超过 " + legacyMaxChars(core()) + " 字上限,仅前 " + legacyMaxChars(core()) + " 字会发送";
+      tg.textContent = deps.t("attachment.truncated");
+      tg.title = deps.t("attachment.truncatedTitle", { chars: core().fmtChars(f.chars), max: legacyMaxChars(core()) });
       el.appendChild(tg);
     }
     if (onRemove) {
@@ -177,7 +177,7 @@ export function createAttachRender(deps: AttachDeps, coreOf: () => AttachCore | 
       x.type = "button";
       x.className = "att-x";
       x.textContent = "×";
-      x.title = "移除";
+      x.title = deps.t("attachment.remove");
       x.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -217,7 +217,7 @@ export function createAttachRender(deps: AttachDeps, coreOf: () => AttachCore | 
     if (!src) {
       const ph = deps.dom.make("div");
       ph.className = "att-card att-missing";
-      ph.textContent = "图片不可用(未同步到本设备)";
+      ph.textContent = deps.t("attachment.imageUnavailable");
       ph.title = meta && meta.name ? meta.name : "";
       if (onRemove) {
         const x0 = deps.dom.make("button");
@@ -237,7 +237,7 @@ export function createAttachRender(deps: AttachDeps, coreOf: () => AttachCore | 
     card.className = "att-card";
     const img = deps.dom.make("img");
     img.src = src;
-    img.alt = (meta && meta.name) || "附件图片";
+    img.alt = (meta && meta.name) || deps.t("attachment.imageAlt");
     // Memory: a full history restore decodes every attachment image of the conversation —
     // keep offscreen ones unloaded / undecoded.
     try {
@@ -270,7 +270,7 @@ export function createAttachRender(deps: AttachDeps, coreOf: () => AttachCore | 
       x.type = "button";
       x.className = "att-x";
       x.textContent = "×";
-      x.title = "移除";
+      x.title = deps.t("attachment.remove");
       x.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();

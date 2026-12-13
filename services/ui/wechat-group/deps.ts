@@ -72,6 +72,8 @@ export interface WechatGroupDeps {
   alert(message: string): void;
   /** `#msg` focus after the group opens. */
   focusInput(): void;
+  /** `__i18n.t`, falling back to the key when the catalog has not loaded. */
+  t(key: string, params?: Record<string, unknown>): string;
 }
 
 /** A handle is an element when it is a non-null object; the vm harnesses build plain objects. */
@@ -146,6 +148,15 @@ export function resolveWechatGroupDeps(): WechatGroupDeps {
         }
       } catch (e) { swallow("ui.wechat-group.deps", e); }
       return String(value);
+    },
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api: unknown = window.hostApi.get("i18n");
+        if (api && typeof api === "object" && "t" in api && typeof api.t === "function") {
+          return String(api.t.call(api, key, params));
+        }
+      } catch (e) { swallow("ui.wechat-group.deps", e); }
+      return key;
     },
     characters() {
       const raw: unknown = safeRead(() => window.hostApi.service("characterSvc"));

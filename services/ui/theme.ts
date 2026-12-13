@@ -20,6 +20,7 @@
  */
 
 import type { ThemeDeps } from "./theme/deps";
+import { createThemeField } from "./theme/field";
 import { createThemeMixer } from "./theme/mixer";
 import { createThemeSettings } from "./theme/settings-ui";
 import { createMixerState } from "./theme/state";
@@ -215,7 +216,8 @@ export function clampVolume(v: unknown): number | null {
 function initTheme(deps: ThemeDeps) {
   const state = createMixerState();
   const mixer = createThemeMixer(deps, state);
-  const style = createThemeStyle(deps, mixer);
+  const field = createThemeField();
+  const style = createThemeStyle(deps, mixer, field);
   const settings = createThemeSettings(deps, mixer, style);
 
   // Apply the scheme immediately to reduce data-scheme flicker; the background too (it used to wait

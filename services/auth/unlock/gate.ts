@@ -132,7 +132,7 @@ export function startUnlockGate(deps: UnlockDeps): void {
     b.textContent = on ? "退出私密模式" : "进入私密模式";
     b.addEventListener("click", on ? doRelock : doResume);
     const footer = deps.doc.getElementById("settingsFooter");
-    const host = footer ? footer.querySelector(".btns") : null;
+    const host = footer ? footer.querySelector(".btn-row--end") : null;
     if (host) {
       b.className = "smallbtn";
       host.insertBefore(b, host.firstChild);

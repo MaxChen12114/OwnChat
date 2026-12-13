@@ -29,11 +29,46 @@ export interface BootEntry {
 }
 
 /**
- * The loader body: document.write one script tag per manifest entry.
- * tooling/l0/build.mjs inlines it into index.html's single boot line, as the code following `var m=<json>;`.
- * The text must stay byte-identical to what tooling/l0/build.mjs expects; test/l0-build.test.mjs locks it.
+ * The loader body: emit one script tag per manifest entry.
+ *
+ * 2026-12-06 — `document.write` → `defer` tags. Why this changed:
+ *
+ * The old body called `document.write` in a loop. Parser-inserted scripts are **individually
+ * blocking**: the parser stops at each one, fetches it, runs it, then continues. With 200+ entries
+ * on a phone that is 200+ serial round trips before the document even finishes parsing — the
+ * measured `DOMContentLoaded` on a 390px viewport was 2.2s, and that is with Brotli already on.
+ *
+ * 2026-12-08 correction (this is why the deployed build was broken): a **dynamically inserted**
+ * `script` element is asynchronous by default. `defer=true` does nothing on such an element, so the
+ * 2026-12-06 body below lost execution order entirely: whichever artifact finished downloading
+ * first ran first. Measured in headless Edge against the deployed build — `hostApi` finished after
+ * `tauri.js`, `runtime.js` after `db.js`, `settings.js` after its cards — six module-evaluation
+ * exceptions (`runtimeCore is not defined`, `dbSvc is missing`, …) and a page whose late-wired
+ * components (settings panel, left-sidebar collapse) silently never bound. Setting
+ * `s.async = false` *before* `s.src` puts the element back into the ordered list; classic and
+ * module entries keep their relative order. CDN entries (`a:1`) stay truly async on purpose: they
+ * must not hold `load` hostage when jsdelivr is slow.
+ *
+ * The order contract the 2026-12-06 body relied on still holds once async is off:
+ *   · order        — ordered dynamic scripts run in insertion order, like parser-inserted ones.
+ *   · DOM ready    — the boot line sits at the end of the document; the remaining parse work is
+ *                    closing tags, so a getElementById at load time sees the full body.
+ *   · DOMContentLoaded — an ordered script finishes before `DOMContentLoaded` fires (module
+ *                    entries also block it), so the `readyState === "loading" ? ... : run()`
+ *                    idiom that 25 scripts use still takes the `else` branch on time.
+ *
+ * `type="module"` entries keep their type; with `async=false` they join the same ordered list as
+ * the classic entries (the spec's force-async flag is only set when the IDL attribute stays true).
+ *
+ * The loop appends real `<script>` elements instead of writing markup: `document.write` after the
+ * parser has passed the insertion point silently wipes the document.
+ *
+ * The open tag must not contain a literal `</script` sequence when this text is inlined into the
+ * page, and the string is assembled as '</'+'script>' for exactly that reason.
+ * The text must stay byte-identical to what tooling/l0/build.mjs expects; test/l0-build.test.mjs
+ * locks it.
  */
-export const BOOT_LOADER_BODY = "for(var i=0;i<m.length;i++){var e=m[i];document.write('<script'+(e.t?' type=\"'+e.t+'\"':'')+' src=\"'+e.s+(e.v?'?v='+e.v:'')+'\"'+(e.x?' integrity=\"'+e.x+'\"':'')+(e.o?' crossorigin=\"'+e.o+'\"':'')+'></'+'script>');}";
+export const BOOT_LOADER_BODY = "var h=document.head||document.getElementsByTagName('head')[0];for(var i=0;i<m.length;i++){var e=m[i],s=document.createElement('script');s.async=e.a?true:false;s.src=e.s+(e.v?'?v='+e.v:'');if(e.t)s.type=e.t;else s.defer=true;if(e.x)s.integrity=e.x;if(e.o)s.crossOrigin=e.o;h.appendChild(s);}";
 
 /** Assemble the complete one-line boot script from the manifest and the loader body (the emitter's only exit). */
 export function renderBootLine(items: BootEntry[]): string {

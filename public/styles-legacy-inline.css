@@ -1,0 +1,839 @@
+/* ===== index.html:31-447 ===== */
+    @media (max-width: 640px) {
+      #settings #settingsHeader h3 { font-size: 18px; margin: 0 0 4px; }
+      #settings #settingsHeader .hint { font-size: 12px; line-height: 1.5; }
+      #settings .card h4 { font-size: 15px; line-height: 1.4; font-weight: 600; letter-spacing: 0.01em; margin: 0 0 8px; }
+      #settings .card p { font-size: 13px; line-height: 1.65; }
+      #settings .card label { font-size: 13px; }
+      #settings .card code { font-size: 11.5px; padding: 1px 5px; border-radius: 3px; }
+      #settings .card .toggle label { font-size: 13px; }
+      #settings .card .smallbtn { font-size: var(--ctl-fs, 12.5px); }
+      /* 4.70: settings 手机端 flex-wrap 修复 */
+      /* 2026-12-06: 这里原有 `#settings .btns { flex-wrap: wrap; gap: 6px; }`，与基础
+         `.btns` 的 10px、以及 ≤768px 统一的 8px 三方打架，同一组按钮在 640 上下间距会跳。
+         按钮间距现在只在 ≤768px 那一段定义一次（搜「按钮断点统一」），这里不再重复；
+         flex-wrap 由基础 `.btn-row` / `.btns` 自己带，也不需要逐断点再写。 */
+      #settings .rowline { flex-wrap: wrap; gap: 8px; }
+      #settings .toggle  { flex-wrap: wrap; }
+    }
+    @media (min-width: 641px) {
+    }
+    /* 4.18 (fix): 独立 toggle 隐藏统计小字 (token/速度/累计费用) */
+    /* styles.css 里 .hide-msg-actions 旧规则会一并隐 .stats,这里用 !important revert 拆开 */
+    html.hide-msg-actions .stats { display: block !important; }
+    html.hide-stats .stats { display: none !important; }
+    /* 4.20: 顶栏组件可开关 - 实时资金按钮 #costDisplay 关闭后,topbar-spacer 自动吸收空隙紧凑剩余按钮 */
+    html.hide-topbar-cost #costDisplay { display: none !important; }
+    /* 2026-06-07 顶栏 emoji→线性 SVG:统一 #topbar 内 .iconbtn 的 SVG 尺寸,currentColor 随主题(集中一处,后续换图标只改 SVG 本身) */
+    #topbar .iconbtn svg { width: 18px; height: 18px; display: block; }
+    /* 2026-06-07 模式键(免费/快速)= 线性 SVG 图标 + 文字标签;手机端隐藏文字只留图标(顶栏瘦身),桌面端图标+文字 */
+    #topbar #modeToggle { display: inline-flex; align-items: center; gap: 6px; }
+    #topbar #modeToggle .btn-text { font-size: 13px; line-height: 1; }
+    @media (max-width: 640px) { #topbar #modeToggle .btn-text { display: none; } }
+    /* 2026-06-08 顶栏注入开关:原裸图标太隐晦 → 改「图标 + 文字标签」。桌面显示文字,手机端只留图标省空间 */
+    #topbar #personaToggle { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; }
+    /* 2026-06-08 修复「顶栏开关仍是圆胶囊」: 注入开关/模式键 在 styles.css 里共享同一条 #topbar #personaToggle,#topbar #modeToggle 的 9px pill 规则, 但开关实测仍渲染成圆 —— 疑 styles.css 下半段残留一条更靠后/更高特异性的旧 #personaToggle 圆角规则(4.5「圆按钮形态」遗留 border-radius)按源序盖掉了 9px。本 head 内联块晚于 styles.css 加载, 用 !important 钉死 9px(含 .unlocked 态), 强制与模式键同款 pill; 根因清理留待 styles.css 全量同步时删那条旧规则。 */
+    #topbar #personaToggle,
+    html.unlocked #topbar #personaToggle { border-radius: 9px !important; }
+    #topbar #personaToggle .btn-text { font-size: 13px; line-height: 1; }
+    @media (max-width: 640px) { #topbar #personaToggle .btn-text { display: none; } #topbar #personaToggle { padding: 0; width: 38px; } }
+    /* 2026-06-08 免费模式顶栏占位:免费 / 无消费时 #costDisplay 补占位文案,弱化显示填补中段空隙(item7) */
+    #costDisplay.cost-placeholder { opacity: .5; }
+    /* 2026-06-08 手机端开发者工具「更多」下拉:收纳 ⏸/🛠 dev 按钮,避免窄屏顶栏换行冲突(item6) */
+    #topbarMoreMenu { position: absolute; z-index: 9999; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px; background: var(--bubble-ai, #161616); border: 1px solid var(--border, #2a2a2a); box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+    #topbarMoreMenu .iconbtn { width: auto; height: 34px; justify-content: flex-start; gap: 8px; padding: 6px 12px; }
+    /* 思考过程折叠块:隐藏浏览器默认实心三角 marker,只用自定义 SVG 图标 */
+    details.reasoning-block > summary { list-style: none; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+    details.reasoning-block > summary::marker { display: none; }
+    details.reasoning-block > summary::-webkit-details-marker { display: none; }
+    /* 4.38-ui: 思考按钮去 🧠 emoji,改简洁 sparkle 线性图标 + 文字;active 态紫色微光,与 send 的线性 SVG 风格统一 */
+    #thinkToggle { display: inline-flex; align-items: center; gap: 5px; }
+    /* 2026-12-12（所有者）：桌面思考图标与回形针同规格 —— 22px / stroke 2.2 / 全亮。
+       旧版 20px + opacity .65 让两颗按钮一颗灰一颗亮，看起来像两套图标集。
+       手机展开态的 20px 由 styles.css 的 [data-composer-state="expanded"] 更高特异性保留，此处只管桌面。 */
+    #thinkToggle .think-ico { width: 22px; height: 22px; stroke-width: 2.2; display: block; flex: none; opacity: 1; transition: opacity .15s, transform .15s, filter .15s, color .15s; }
+    #thinkToggle.active .think-ico { opacity: 1; color: inherit; filter: drop-shadow(0 0 3px rgba(127,127,127,.45)); transform: scale(1.06); }
+    #thinkToggle.active .think-label { color: inherit; }
+    #thinkToggle:disabled .think-ico { opacity: .35; }
+    /* 2026-09-12 修复:composerAttachBtn(回形针)错位 + 样式丑 —— 它只是个纯图标按钮,
+       之前完全依赖通用 .chip-btn(为「图标+文字标签」按钮设计,如 #thinkToggle),
+       缺文字标签时布局跟着错位。这里给它单独钉一个固定尺寸的居中方形图标按钮,
+       与 sendBtn / thinkToggle 同一套设计语言(圆角、hover 反馈)。 */
+    #composer #composerAttachBtn {
+      display: inline-flex; align-items: center; justify-content: center;
+      flex: 0 0 auto; width: 40px; height: 40px; padding: 0;
+      border-radius: 12px;
+      /* 2026-11-26: 底色/描边/文字交给 .chip-btn 原语（styles-controls.css + 各主题 token）。
+         2026-12-11: 几何升到 40px，描边由 styles-controls 的 composer 作用域统一去掉。 */
+    }
+    #composer #composerAttachBtn svg { width: 22px; height: 22px; stroke-width: 2.2; display: block; }
+    /* 2026-09-12 修复:思考按钮(#thinkToggle)是「图标+文字」pill(border-radius:999px,padding:6px 12px,无固定高度),
+       实际渲染高度(~27px)矮于回形针按钮的固定 34px 方块 —— 底部对齐容器(.input-inner align-items:flex-end)下
+       两键顶部就不齐,看起来「一个上一个下」。这里钉死同一 34px 高度 + 同款 9px 圆角,和回形针统一设计语言,
+       不动全局 .chip-btn(其它用到该 class 的地方不受影响,仅 #composer 内的 #thinkToggle 生效)。 */
+    #composer {
+      align-items: center !important;
+    }
+    #composer #composerAttachBtn {
+      align-self: center !important;
+      box-sizing: border-box;
+    }
+    #composer #thinkToggle {
+      align-self: center !important;
+      height: 36px;
+      min-height: 36px;
+      box-sizing: border-box;
+      padding: 0 12px; border-radius: 12px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      flex: 0 0 auto;
+      font-size: 13px;
+      line-height: 1;
+    }
+    #composer #thinkToggle .think-label { line-height: 1; }
+    /* 2026-09-12 修复:上面两条 34px 定尺寸对全部屏幕宽度生效,手机端相对输入框显得太大块。
+       2026-12-11（所有者按 WorkBuddy 参考修正）：思考控件在手机展开态改为无边框内联下拉
+       （[图标] 思考·档位 [chevron]，13/600 / 28 高），由 #composer[data-composer-state="expanded"]
+       的规则统一负责；原来的「窄屏只显示单字强度」整套伪元素规则已删除，避免与完整标签叠加。 */
+    /* 4.39-ui: 左侧栏图标统一为线性 SVG;用 currentColor 继承各主题文字色,无需维护多套图标 */
+    .sb-row-icon { display: inline-flex; align-items: center; justify-content: center; }
+    .sb-row-icon svg { width: 18px; height: 18px; display: block; }
+    .sb-row-disabled .sb-row-icon svg { opacity: .55; }
+    /* 4.40-ui: 设置面板标题/按钮 emoji 换线性图标(currentColor 随主题,与左栏统一) */
+    #settings .card h4 { display: flex; align-items: center; gap: 8px; }
+    #settings .card h4 svg { width: 16px; height: 16px; flex: none; opacity: .85; }
+    #settings .smallbtn { display: inline-flex; align-items: center; gap: 5px; }
+    #settings .smallbtn svg { width: 13px; height: 13px; flex: none; }
+    #settings #cloudExcludeSection > summary svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 5px; }
+    /* 4.41-ui: 右侧栏标签化(群聊控制台 / 图像),解决图像快捷面板挤占、遮挡多智能体控制台的问题 */
+    /* 4.42-fix: 仅桌面让右栏 flex 纵向布局;移动端不写 #rightSidebar(ID) 规则,交回 styles.css 的 .right-sidebar 隐藏 + 鱼缸显隐控制。4.41 原无条件 #rightSidebar{display:flex} 因 ID 特异性盖过 styles.css 移动端 .right-sidebar{display:none},导致手机右栏常驻挡聊天 */
+    /* 2026-10-06: #rightSidebar 不再自己写 background —— 旧写死 var(--bubble-ai) 是 ID 级规则,
+       ID 特异性压过 styles-2.css 里 .left-sidebar,.right-sidebar 的玻璃/烛色主题底,
+       导致右栏永远比左栏更透明(自定义背景图下尤其明显)。玻璃底/主题底统一由 styles-2.css 那条管。 */
+    @media (min-width: 1024px) { #rightSidebar { display: flex; flex-direction: column; min-height: 0; position: relative; /* 2026-06-16: 让内部 #rsResizeHandle(position:absolute) 相对右栏定位，否则手柄会脱离流相对视口定位覆盖全页交互元素 */ } }
+    /* 2026-06-16 极简主题右栏背景兜底：4.29 改白底后右栏失去独立背景规则，白字打在白底上导致按钮「消失」+全白；各分主题已有独立 background 覆盖此兜底 */
+    #rightSidebar .rs-header { padding: 8px 8px 6px; }
+    /* 2026-11-26: 右栏分段 tab 的几何 / 状态 / 四主题材质已收进 styles-controls.css（分段控件原语），
+       和顶栏 .iconbtn 共用同一套 --ctl-* / --seg-* token。这里只留容器布局，勿再内联写 tab 配色。 */
+    #rightSidebar .rs-body { flex: 1; min-height: 0; display: flex; }
+    #rightSidebar .rs-panel { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 10px; }
+    #rightSidebar .rs-panel[hidden] { display: none; }
+    /* 2026-11-09(所有者裁定): 右栏保持「整栏向下滚、时间线一路增高」的原行为 ——
+       不把面板收成定高内滚。群聊控制台只调 DOM 顺序(在时间线之上),高度不设限。 */
+    #rightSidebar .rs-empty { font-size: var(--empty-fs, 12.5px); line-height: var(--empty-lh, 1.6); opacity: var(--empty-op, .6); text-align: center; padding: 18px 12px; }
+    #rightSidebar #fishbowlSlot:not(:empty) + .rs-empty { display: none; }
+    #rightSidebar #agentConsoleSlot:not(:empty) + .rs-empty { display: none; }   /* 活动栏的空态 */
+    #rightSidebar .rs-panel .sidebar-slot-placeholder { padding: 0; border: none; background: none; text-align: left; color: inherit; min-height: 0; }
+    /* 4.59: 群聊控制台「建群聊」入口(从左侧栏迁入);线性图标 + 双行文案,走主题变量 */
+    #rightSidebar .rs-build-group { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--border, #333); border-radius: 12px; background: rgba(127,127,127,.06); color: inherit; cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
+    #rightSidebar .rs-build-group:hover { border-color: rgba(127,127,127,.55); background: rgba(127,127,127,.10); }
+    #rightSidebar .rs-build-group .rs-build-group-ico { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none; border-radius: 9px; background: rgba(127,127,127,.14); color: inherit; }
+    #rightSidebar .rs-build-group .rs-build-group-ico svg { width: 17px; height: 17px; display: block; }
+    #rightSidebar .rs-build-group .rs-build-group-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+    #rightSidebar .rs-build-group .rs-build-group-tx b { font-size: 13px; font-weight: 600; }
+    #rightSidebar .rs-build-group .rs-build-group-tx small { font-size: 11px; opacity: .6; line-height: 1.3; }
+    /* 4.63-ui: Settings 规整 — 分组标题 + 桌面端统一字号(消除"一会大一会小") */
+    #settings .settings-group-title { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: #c8c8c8; opacity: .9; margin: 24px 4px 10px; }
+    #settings .settings-group-title:first-of-type { margin-top: 4px; }
+    #settings .card h4 { font-size: 15px; font-weight: 600; line-height: 1.4; letter-spacing: .01em; }
+    #settings .card > p { font-size: 13px; line-height: 1.65; }
+    #settings .card label { font-size: 13px; line-height: 1.5; }
+    #settings .card .smallbtn { font-size: var(--ctl-fs, 12.5px); }
+    /* 2026-06-08 设置面板规整 + 去 emoji:把散落的 💡/⚠️ 提示行统一为「线性 SVG 图标 + 文字」组件,字号·间距·颜色一致,消除"乱乱的"观感(与全站 SVG 图标语言对齐) */
+    #settings .settings-tip, #settings .settings-warn { display: flex; align-items: flex-start; gap: 7px; font-size: 11px; line-height: 1.6; margin-top: 10px; }
+    #settings .settings-tip { color: #888; }
+    #settings .settings-warn { color: #cf914a; }
+    #settings .settings-tip > svg, #settings .settings-warn > svg { width: 13px; height: 13px; flex: none; margin-top: 2.5px; opacity: .85; }
+    #settings .settings-tip code, #settings .settings-warn code { font-size: 11px; }
+    /* 2026-06-03: 移动端左侧抽屉可滚动修复 — 按钮多时底部 GitHub 入口被截断滑不到/卡住，nav 独立滚动 + 安全区垫底 */
+    @media (max-width: 1023px) {
+      #leftSidebar { display: flex; flex-direction: column; max-height: 100dvh; }
+      #leftSidebar .sidebar-nav { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+    }
+    /* 2026-06-04 私密解锁:未解锁时彻底隐藏一切 NSFW 相关 UI(FOUC-safe,渲染前由 head 内联脚本贴 html.unlocked) */
+    html:not(.unlocked) [data-nsfw] { display: none !important; }
+    /* 2026-10-05: 反向规则 —— 只给锁定态看的块（基础行为准则卡）。解锁后整块不渲染。 */
+    html.unlocked [data-locked-only] { display: none !important; }
+    /* 版本号小字:伪装成普通版本标记的隐秘触发点(连点 7 下) */
+    #appVersionTag { margin-top: 18px; text-align: center; font-size: 11px; color: #6a6a6a; opacity: .5; user-select: none; cursor: default; letter-spacing: .03em; }
+    /* 2026-06-08 设置卡片=展示容器、非按钮:移除 hover「升起」(删 0 6px 22px 抬起阴影 + 紫描边 #9aa3ff),改 Notion 式静态不浮起。各主题保留各自静态描边;light scheme 层另有平面 hover 反馈。分组标题左侧色条样式见下行 */
+    #settings .card { transition: border-color .15s; }
+    #settings .settings-group-title { display: flex; align-items: center; gap: 8px; }
+    #settings .settings-group-title::before { content: ""; width: 3px; height: 13px; border-radius: 2px; background: currentColor; opacity: .4; flex: none; }
+    #settingsHeader { padding-bottom: 8px; border-bottom: 1px solid rgba(127,127,127,.14); }
+    #settings::-webkit-scrollbar { width: 8px; }
+    #settings .settings-shell::-webkit-scrollbar { width: 8px; }
+    #settings .settings-shell::-webkit-scrollbar-thumb { background: rgba(127,127,127,.35); border-radius: 4px; }
+    #settings::-webkit-scrollbar-thumb { background: rgba(127,127,127,.35); border-radius: 4px; }
+    /* 主页版隐秘触发点:左侧栏底部版本小字,样式克制(像普通版本标签),连点 7 下触发访问码 */
+    #appVersionTagHome { margin: 14px 6px 4px; text-align: center; font-size: 10.5px; color: #5a5a5a; opacity: .55; user-select: none; cursor: default; letter-spacing: .03em; }
+    /* 2026-06-11 顶栏统一 + 模型名防挤裁:去掉冗余 Model 文字标签给下拉腾地、控件等高 34/圆角 9、缩小间距,避免窗口偏窄时 select 被压成「DeepSeek V」 */
+    /* 2026-11-10（所有者：顶栏按钮间距不一致）：统一 34px 高度 + 8px 间距 ——
+       旧版 iconbtn 38px、pill/cost 34px 混排，视觉间距一眼不齐。 */
+    #topbar .topbar-inner { align-items: center; gap: 8px; }
+    #topbar .iconbtn { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 9px; }
+    /* 2026-11-10（所有者：访客和模型选择之间距离明显更大）：topbar-spacer-left 是 0 宽度占位，
+       却会吃掉左右各一个 8px gap —— 视觉上变成 16px。它已无布局作用（模型不居中），直接从流里去掉。 */
+    #topbar .topbar-spacer-left { display: none !important; }
+    /* 2026-11-11（所有者：最小状态下设置按钮被挡住）：模型胶囊改「可压缩」。
+       旧 flex:0 0 auto + select min-width:130 —— 中间列变窄时胶囊完全不缩，整行溢出，
+       最右侧 ⚙ 被 topbar-scroll 裁掉。现在胶囊可收缩、select 最低 78px（文字省略号），
+       空间富余时仍按模型名自动取宽，不改变常态视觉。 */
+    #topbar .pill.model-pill { display: inline-flex; align-items: center; height: 34px; padding: 0 8px; border-radius: 9px; flex: 0 1 auto; min-width: 0; }
+    #topbar .model-pill .model-label { display: none; }
+    #topbar .model-pill #modelSel { flex: 0 1 auto; min-width: 78px; max-width: 230px; width: auto; height: 30px; border: none; background: transparent; color: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+    /* 焦点环画在 select 内侧：.model-pill 的 overflow:hidden 会裁掉外扩 outline 的上半圈（模型下拉截图里的断口） */
+    #topbar .model-pill #modelSel:focus { outline: 2px solid var(--focus-ring, rgba(127,164,201,.55)); outline-offset: -2px; border-radius: 8px; }
+    #topbar #costDisplay.topbar-cost-inline { flex: 0 0 auto; height: 34px; white-space: nowrap; }
+    #topbar #modeToggle, #topbar #personaToggle, #topbar #settingsBtn { height: 34px; }
+    /* 2026-06-11 手机端模型名框定宽:免费/快速切换时旧 width:auto 让 select 随模型名长短变宽(两态框大小不一)。手机让 model-pill 占满中段 + select 填满到定宽,切模式不再跳动。此选择器含 #modelSel(2 id)特异性 >= 旧规则,且更靠后 */
+    @media (max-width: 768px) {
+      #topbar .pill.model-pill { flex: 1 1 auto; min-width: 0; justify-content: center; }
+      #topbar .model-pill #modelSel { width: 100%; min-width: 0; max-width: 200px; }
+    }
+    /* 2026-09-12 Android App 专属适配:
+       1) 普通手机网页不再被强行顶下;只有 html.android-app 命中 App 安全区。
+       2) Android WebView 的 env(safe-area-inset-top) 可能为 0,所以用固定 42px 兜底。
+       3) 输入框/聊天底部留白统一走变量；手机壳启用时由 shell/mobile-shell.css 接管。 */
+    @media (max-width: 768px) {
+      :root {
+        /* 2026-10-09: 顶栏本体高度(8+44+8)。Agent 面板上沿与抽屉遮罩上沿都用它 ——
+           两处都必须从顶栏下沿开始,否则会盖住 ☰/齿轮(实测面板 z8/遮罩 z19 均高于顶栏 z5,
+           点上去命中的是面板/遮罩,顶栏两个键同时失效)。 */
+        --topbar-h: 60px;
+      }
+      /* 2026-10-09: 壳内顶栏总高 = 状态栏补白 + 本体 60px(见上 --topbar-h 注释) */
+      html.android-app { --topbar-h: calc(max(env(safe-area-inset-top, 0px), 42px) + 60px); }
+      html.android-app #topbar {
+        padding-top: max(env(safe-area-inset-top), 42px) !important;
+        padding-left: max(8px, env(safe-area-inset-left)) !important;
+        padding-right: max(8px, env(safe-area-inset-right)) !important;
+        box-sizing: border-box !important;
+      }
+      html.android-app #topbar .topbar-inner {
+        min-height: 44px;
+        align-items: center;
+      }
+      /* 手机网页不需要刷新键；App 如需刷新后续走设置页入口，不占顶栏。 */
+      #appRefreshBtn { display: none !important; }
+      #topbar .pill.model-pill {
+        min-width: 0;
+        max-width: min(54vw, 240px);
+      }
+      #topbar .model-pill #modelSel {
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      html.android-app #history {
+        padding-top: 16px !important;
+      }
+      .input-floating {
+        left: 0 !important;
+        right: 0 !important;
+        /* 4.83: --kb = 软键盘遮挡高度(app.js visualViewport 兜底写入)。
+           interactive-widget=resizes-content 生效时 kb≈0 不影响;不生效的旧 WebView 上把输入框顶到键盘上方。
+           手机壳启用时由 shell/mobile-shell.css 提升到 dock 之上；这里只给无壳兜底。 */
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px) + var(--kb, 0px)) !important;
+        padding: 0 max(12px, env(safe-area-inset-left)) 0 max(12px, env(safe-area-inset-right)) !important;
+        box-sizing: border-box !important;
+      }
+      .input-inner {
+        width: 100%;
+        max-width: none;
+        min-height: 58px;
+        padding: 11px 11px 11px 13px;
+        border-radius: 18px;
+        gap: 9px;
+        align-items: center;
+      }
+      textarea#msg {
+        min-height: 34px;
+        max-height: 132px;
+        line-height: 1.42;
+        font-size: 16px;
+        padding: 7px 0;
+      }
+      #sendBtn {
+        width: 44px !important;
+        height: 44px !important;
+        flex: 0 0 44px !important;
+      }
+      html.android-app #bottom-spacer {
+        height: max(var(--shell-chat-space, 96px), calc(112px + env(safe-area-inset-bottom))) !important;
+        min-height: max(var(--shell-chat-space, 96px), calc(112px + env(safe-area-inset-bottom))) !important;
+      }
+      #composer {
+        align-items: center !important;
+      }
+      /* 2026-12-11：三颗按钮的尺寸由全局统一规格（附件 36 / 思考 32 / 发送 40 / 外框 22），
+         android 只保留图标略大与思考 chip 的横向内边距，不再覆盖高度。 */
+      html.android-app #composer #composerAttachBtn svg {
+        width: 22px !important;
+        height: 22px !important;
+      }
+      html.android-app #composer #thinkToggle {
+        padding: 0 10px !important;
+      }
+    }
+    /* 2026-09-12 Android App 即时反馈修复:
+       - 设置页顶部标签不再被状态栏/顶栏覆盖,点击区域整体下移并固定在面板内部。
+       - 极简黑夜输入框改成更克制的 Notion 暗色层级,避免一整块亮灰突兀。
+       - 回形针图标放大并留足呼吸感。 */
+    @media (max-width: 768px) {
+      html.android-app #settingsMask {
+        align-items: flex-start !important;
+        padding-top: calc(max(env(safe-area-inset-top), 42px) + 12px) !important;
+        padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+      }
+      html.android-app #settings {
+        width: min(760px, 94vw) !important;
+      }
+      /* 仅极简夜间生效；日间极简有 data-scheme="light"，不能被这组深色 !important 盖掉。 */
+      html:not([data-theme]):not([data-scheme="light"]) .input-inner {
+        background: rgba(30,30,30,.96);
+        border-color: rgba(255,255,255,.14);
+        box-shadow: 0 10px 30px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.045);
+      }
+      /* 2026-12-11：composer 内部按钮是唯一无边框区；旧灰色填充/描边在这里一并去掉。 */
+      html:not([data-theme]):not([data-scheme="light"]) #composer #composerAttachBtn,
+      html:not([data-theme]):not([data-scheme="light"]) #composer #thinkToggle,
+      html:not([data-theme]):not([data-scheme="light"]) #composer #voiceInputBtn {
+        background: transparent !important;
+        border-color: transparent !important;
+      }
+      html:not([data-theme]):not([data-scheme="light"]) #composer #composerAttachBtn:hover,
+      html:not([data-theme]):not([data-scheme="light"]) #composer #thinkToggle:hover,
+      html:not([data-theme]):not([data-scheme="light"]) #composer #voiceInputBtn:hover {
+        background: rgba(255,255,255,.10) !important;
+      }
+      html:not([data-theme]):not([data-scheme="light"]) textarea#msg::placeholder { color: rgba(255,255,255,.42) !important; }
+      html[data-scheme="light"]:not([data-theme]) .input-inner {
+        background: #ffffff;
+        border-color: #e3e2e0;
+        box-shadow: 0 8px 30px rgba(0,0,0,.12);
+      }
+      html[data-scheme="light"]:not([data-theme]) #composer #composerAttachBtn,
+      html[data-scheme="light"]:not([data-theme]) #composer #thinkToggle,
+      html[data-scheme="light"]:not([data-theme]) #composer #voiceInputBtn {
+        background: transparent !important;
+        border-color: transparent !important;
+        color: var(--ctl-fg) !important;
+      }
+      html[data-scheme="light"]:not([data-theme]) #composer #composerAttachBtn:hover,
+      html[data-scheme="light"]:not([data-theme]) #composer #thinkToggle:hover,
+      html[data-scheme="light"]:not([data-theme]) #composer #voiceInputBtn:hover {
+        background: #e9e9e6 !important;
+        color: #37352f !important;
+      }
+      html[data-scheme="light"]:not([data-theme]) textarea#msg::placeholder { color: #b3b1ac !important; opacity: 1; }
+    }
+    /* 思考强度移动端显示:运行时归一化为单一 data-mobile-effort,避免 CSS 属性包含匹配互相覆盖。 */
+    #composer #thinkToggle.active .think-label { position: relative; }
+    /* ── 2026-10-07 (E-B) App 壳内「低特效」档：默认开启 ──────────────────────
+       Android WebView 对 backdrop-filter（毛玻璃）/ mix-blend-mode / 全屏背景动画的逐帧重采样
+       是「拖动屏幕反馈慢」的主要来源。壳内默认关掉这些最贵的效果（半透明底色保留、观感基本不变，
+       只是不再实时取样模糊）；设置→外观勾「完整特效」加 .fx-rich 类即可整体换回。 */
+    html.android-app:not(.fx-rich) #topbar,
+    html.android-app:not(.fx-rich) .input-inner,
+    html.android-app:not(.fx-rich) .bubble,
+    html.android-app:not(.fx-rich) #settingsMask,
+    html.android-app:not(.fx-rich) :is(#promptEditorMask, #agentControlMask),
+    html.android-app:not(.fx-rich) .sidebar-backdrop,
+    html.android-app:not(.fx-rich) .left-sidebar,
+    html.android-app:not(.fx-rich) .right-sidebar,
+    html.android-app:not(.fx-rich) .pill,
+    html.android-app:not(.fx-rich) .iconbtn,
+    html.android-app:not(.fx-rich) .chip-btn {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    /* 2026-11-10（所有者反馈「输入框太透、没有磨砂」）：低特效档把输入框的模糊也一起关了，
+       只加不透明度看着仍是「半透明板」。输入框是唯一需要磨砂的主表面，单独恢复一档轻模糊
+       （12px，单元素成本可控）；其余表面仍保持低特效。想要全局毛玻璃可在 设置→外观 勾「完整特效」。 */
+    html.android-app:not(.fx-rich) .input-inner {
+      -webkit-backdrop-filter: blur(12px) saturate(130%) !important;
+      backdrop-filter: blur(12px) saturate(130%) !important;
+    }
+    /* 2026-11-10（所有者：手机端左栏毛玻璃没有磨砂）：抽屉是整块覆盖在聊天上的面板，
+       低特效档把它的 backdrop-filter 关了，只剩一块半透明白板、消息文字直接透出来。
+       玻璃主题下给抽屉和遮罩恢复一档轻模糊（只在打开时显示，14px 成本可控）。 */
+    html[data-theme="glass"].android-app:not(.fx-rich) .left-sidebar,
+    html[data-theme="glass"].android-app:not(.fx-rich) .sidebar-backdrop {
+      -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
+      backdrop-filter: blur(14px) saturate(140%) !important;
+    }
+    html.android-app:not(.fx-rich) #candleFxMist,
+    html.android-app:not(.fx-rich) #candleFxVignette { display: none !important; }
+    html.android-app:not(.fx-rich) body {
+      animation: none !important;
+      background-attachment: scroll !important;
+    }
+    html.android-app:not(.fx-rich) .avatar,
+    html.android-app:not(.fx-rich) .bubble { animation: none !important; }
+    html.android-app:not(.fx-rich) #topbar { background: var(--bg) !important; }
+    /* 2026-10-08 补漏 + 动态渲染取舍（用户拍板"直接删"）：
+       ① 逐条气泡的毛玻璃 / ::after 流光**所有档位**都删 —— 成本随消息数线性增长（每条消息一个
+          合成层 + 主线程逐帧重绘），收益只是每气泡一点点磨砂；结构面（顶栏/侧栏/输入框/chip）
+          的毛玻璃在完整特效档保留。
+       ② 背景图整屏 blur 只在低特效档去掉（全屏离屏栅格，任何变化都要重建）。 */
+    html.android-app .bubble {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+    html.android-app .bubble::after { display: none !important; }
+    html.android-app:not(.fx-rich) #ue-bg-layer { filter: none !important; }
+    /* ③ 输入框/AI 气泡「变透明」修复：只在设了聊天背景图（has-bg：html/body 被置成透明，
+       照片直接透上来）且低特效档（blur 已被关）时把底色做实 —— 没设背景图时外观完全不变。
+       这是修可读性（透明没有磨砂时文字对比度不够），不是改观感。 */
+    html.android-app:not(.fx-rich).has-bg[data-theme="candle"] .input-inner { background: rgba(40, 28, 18, .94) !important; }
+    html.android-app:not(.fx-rich).has-bg[data-theme="candle"] .bubble.ai { background: rgba(40, 28, 18, .92) !important; }
+    html.android-app:not(.fx-rich).has-bg[data-theme="glass"] .input-inner { background: rgba(255, 255, 255, .96) !important; }
+    html.android-app:not(.fx-rich).has-bg[data-theme="glass"] .bubble.ai { background: rgba(255, 255, 255, .95) !important; }
+
+/* ===== index.html:500-515 ===== */
+    #ownchatWelcome { display: none; }
+    html.is-desktop.chat-empty:not(.welcome-dismissed) #ownchatWelcome { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 65vh; box-sizing: border-box; padding: 48px 24px; position: relative; }
+    #ownchatWelcome .ow-close { position: absolute; top: 14px; right: 16px; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 8px; background: transparent; color: inherit; opacity: .4; cursor: pointer; transition: opacity .15s, background .15s; }
+    #ownchatWelcome .ow-close:hover { opacity: .9; background: rgba(127,127,127,.14); }
+    #ownchatWelcome .ow-logo { width: 60px; height: 60px; border-radius: 18px; margin-bottom: 16px; display: inline-flex; align-items: center; justify-content: center; background: rgba(127,127,127,.12); color: inherit; opacity: .9; }
+    #ownchatWelcome .ow-logo svg { width: 30px; height: 30px; }
+    #ownchatWelcome .ow-title { font-size: 26px; font-weight: 700; letter-spacing: .01em; margin: 0 0 4px; }
+    #ownchatWelcome .ow-sub { font-size: 14px; opacity: .55; margin: 0 0 24px; }
+    #ownchatWelcome .ow-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 210px)); gap: 12px; width: 100%; max-width: 444px; }
+    #ownchatWelcome .ow-card { display: flex; align-items: center; gap: 10px; text-align: left; padding: 14px 16px; border: 1px solid var(--border, #2a2a2a); border-radius: 14px; background: var(--bubble-ai, rgba(127,127,127,.05)); color: inherit; cursor: pointer; font-size: 13.5px; line-height: 1.4; transition: transform .15s, border-color .15s, box-shadow .15s; }
+    #ownchatWelcome .ow-card:hover { transform: translateY(-2px); border-color: rgba(127,127,127,.55); box-shadow: 0 8px 22px rgba(0,0,0,.18); }
+    #ownchatWelcome .ow-card .ow-card-ico { width: 20px; height: 20px; flex: none; display: inline-flex; align-items: center; justify-content: center; opacity: .8; }
+    #ownchatWelcome .ow-card .ow-card-ico svg { width: 18px; height: 18px; display: block; }
+    @media (max-width: 560px) { #ownchatWelcome .ow-grid { grid-template-columns: 1fr; } }
+
+/* ===== index.html:520-546 ===== */
+    /* ===== 右栏分主题强风格 ===== */
+    /* 2026-11-26: glass / candle 的分段 tab 覆盖已删除 —— 现在读 styles.css 主题块里的
+       --seg-track / --seg-track-shadow / --seg-active-* / --ctl-fg，与顶栏按钮同源。 */
+    html[data-theme=glass] #rightSidebar .rs-build-group { background: rgba(255,255,255,.3); border-color: rgba(255,255,255,.4); }
+    html[data-theme=glass] #rightSidebar .rs-build-group:hover { background: rgba(255,255,255,.45); }
+    html[data-theme=glass] #rightSidebar .rs-build-group .rs-build-group-ico { background: rgba(90,130,160,.22); }
+
+    /* 2026-10-06: 右栏本体的底色/描边/backdrop-filter 一律不再单独写 —— 全部由 styles-2.css 的
+       .left-sidebar,.right-sidebar 主题块统一供给(左右栏同一条规则,结构上保证观感一致)。
+       历史坑:这里曾写 #rightSidebar { background: var(--bubble-ai) },ID 特异性压过后面的主题底,
+       右栏永远比左栏透(自定义背景图下尤其明显)。下面只保留 tabs/按钮/分组等内部件配色。 */
+    /* 2026-11-26: candle 的分段 tab 覆盖已删除 —— 材质走 styles.css 的 --seg-* token。 */
+    html[data-theme=candle] #rightSidebar .rs-build-group { background: rgba(217,168,104,.1); border-color: rgba(217,168,104,.3); }
+    html[data-theme=candle] #rightSidebar .rs-build-group:hover { background: rgba(217,168,104,.2); border-color: rgba(217,168,104,.55); }
+    html[data-theme=candle] #rightSidebar .rs-build-group .rs-build-group-ico { background: rgba(217,168,104,.25); color: #f6eddc; }
+    html[data-theme=candle] #rightSidebar .rs-empty { color: #b7a488; }
+
+    /* ===== 烛夜私语 氛围层(薄雾/暗角,纯 CSS)。旧粒子 / 流体着色器特效层已整体移除(参考 git 历史) ===== */
+    #candleFxMist, #candleFxVignette { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 0; }
+    html[data-theme=candle].unlocked #candleFxMist,
+    html[data-theme=candle].unlocked #candleFxVignette { display: block; }
+    #candleFxMist { background: radial-gradient(60% 50% at 78% 18%, rgba(217,168,104,.14), transparent 70%), radial-gradient(55% 45% at 18% 82%, rgba(242,231,214,.10), transparent 72%); opacity: calc(.4 + var(--pulse, 0) * .45); animation: candleMistDrift 26s ease-in-out infinite alternate; mix-blend-mode: screen; }
+    @keyframes candleMistDrift { from { transform: translate3d(-2%, -1%, 0) scale(1.05); } to { transform: translate3d(2%, 1%, 0) scale(1.12); } }
+    #candleFxVignette { background: radial-gradient(120% 95% at 50% 45%, transparent 56%, rgba(10,6,2,.55) 100%); }
+    @media (prefers-reduced-motion: reduce) { #candleFxMist { animation: none; } }
+
+/* ===== index.html:547-703 ===== */
+    /* === 设置分栏（参考 Proma 左分类 · 桌面左侧竖排 / 移动端顶部横向滚动标签） === */
+    /* 2026-10-04: 顶部补 2px 内边距。横滚容器的 overflow-y:hidden 裁剪边正好压在按钮顶沿,
+       亚像素取整会把按钮最顶 1-2 行削掉 —— 玻璃主题下未激活按钮描边近白、底色极浅,
+       圆角顶端的渐细像素被削后圆角就"消失"成平头(截图放大肉眼可见)。留出余量后裁剪边远离按钮。 */
+    .settings-cat-nav { display: flex; gap: 5px; margin: 4px 0 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 2px 0; }
+    .settings-cat-nav::-webkit-scrollbar { display: none; }
+    .settings-cat-nav .scn-item { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; font-size: var(--ctl-fs, 12.5px); font-weight: 600; line-height: 1; white-space: nowrap; padding: 8px 12px; min-height: var(--ctl-h, 34px); border: 1px solid var(--border, #2a2a2a); border-radius: var(--ctl-r, 9px); background: rgba(127,127,127,.06); color: inherit; opacity: .58; cursor: pointer; transition: background .15s, opacity .15s, border-color .15s, transform .1s; }
+    .settings-cat-nav .scn-item svg { width: 14px; height: 14px; flex: none; display: block; }
+    .settings-cat-nav .scn-item:hover { opacity: .88; background: rgba(127,127,127,.12); transform: translateY(-1px); }
+    .settings-cat-nav .scn-item:active { transform: translateY(0) scale(.97); }
+    .settings-cat-nav .scn-item.active { opacity: 1; background: rgba(127,127,127,.18); border-color: rgba(127,127,127,.48); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+    .set-cat { display: none; }
+    .set-cat.active { display: block; }
+    /* 4.83 面板协调化(手机端): 分类按钮加高到 ≥36px 触摸目标;说明小字 11px 在手机上过小统一 12px;
+       smallbtn 触摸目标同步加高 */
+    /* 2026-12-08 回滚 2026-12-06 的手机设置「全屏化」——它随 6affaa20「产物转 ESM…」
+       一起进线，是所有者手机截图的真正回归源：
+         · #settingsMask 铺满 + #settings width:100%/border-radius:0 把 11/11 的
+           92vw / 18px 圆角悬浮面板清成了贴边平板；
+         · 分类条改成 sticky + margin:0 -16px + padding:8px 16px，nav 通栏到屏幕边，
+           scroll-snap-align:start 于是把活动 pill 吸到 x=0，圆角和左边距被裁掉；
+           （11/11 的 nav 在面板 16px 内边距之内，横滑时活动 pill 始终留在面板内。）
+         · .settings-shell/.settings-cat-body 被改成 overflow:visible，内层滚动也一并丢了。
+       面板/滚动几何已在 styles.css 的 #settings 基础规则恢复；这里只保留 12-06 与
+       全屏化无关的按钮间距/字号统一。 */
+    @media (max-width: 768px) {
+      .settings-cat-nav .scn-item { padding: 10px 14px; }
+      /* ── 按钮断点统一（2026-12-06）────────────────────────────────────────
+         手机上按钮相关的 gap / 高度 / 内边距此前散在 ≤640px 和 ≤768px 两段里，
+         彼此数值不同（640 段给 .btns 6px、基础 .btns 10px、768 段什么都不给），
+         555px 的机器上按钮间距会跟着断点跳一次。现在统一收到这一条：
+           · 三个布局档（.btn-row / .btn-row--end / .btn-grid）与遗留 .btns 一律 8px；
+             8px 也让「换行后的垂直间距」等于水平间距，挤在一起的问题一并解决。
+           · .smallbtn 抬到 36px 高、左右 12px —— 手指触摸目标（WebView 下 34px 偏高，
+             36px 与 settings-cat-nav 的 scn-item 齐平）。
+         新增按钮时不要在这里逐条加特例；要改间距就改这一处。 */
+      .btn-row, .btn-row--end, .btn-grid, .btns { gap: 8px; }
+      #settings .smallbtn { min-height: 36px; padding: 8px 12px; }
+      #settingsHeader .hint, #settings .settings-tip, #settings .settings-tip span, #settings .settings-warn { font-size: 12px; }
+      #settings .card p { font-size: 12.5px; }
+    }
+    /* settingsHeader top row */
+    #settingsHeader .sh-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+    #settingsHeader .sh-close { width: 30px; height: 30px; flex: none; border-radius: 9px; border: none; background: rgba(127,127,127,.1); color: inherit; opacity: .5; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: opacity .15s, background .15s; padding: 0; }
+    #settingsHeader .sh-close:hover { opacity: 1; background: rgba(127,127,127,.22); }
+    /* 2026-11-11 (B6 P0-3/P0-4)：手机设置 Tab 条 —— 可横滑但没有任何提示，
+       "Agent" 被硬切、后 4 项用户不知道能滑；触控目标也普遍 24–28px。
+       这里补右缘渐隐、滚动吸附、44px 热区（≤720 才生效；721+ 是左侧竖排导航）。 */
+    @media (max-width: 720px) {
+      #settings .settings-cat-nav {
+        gap: 8px;
+        padding-right: 28px;
+        scroll-snap-type: x proximity;
+        -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%);
+        mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent 100%);
+      }
+      #settings .settings-cat-nav .scn-item {
+        min-height: 44px;
+        padding: 0 14px;
+        scroll-snap-align: start;
+      }
+      #settingsHeader .sh-close {
+        width: 44px;
+        height: 44px;
+        margin: -7px -7px 0 0;
+      }
+      #settingsFooter .smallbtn { min-height: 44px; }
+      /* 手机上不画桌面式细滚动条（它压住卡片圆角）；滚动本身不变 */
+      #settings .settings-shell { scrollbar-width: none; }
+      #settings .settings-shell::-webkit-scrollbar { width: 0; height: 0; }
+    }
+
+    @media (min-width: 721px) {
+      .settings-shell { display: flex; align-items: flex-start; gap: 20px; }
+      /* 2026-11-11 (B6 P0-2)：滚动区底部留白 + 12px 渐隐 —— 旧版内容在 footer 上沿被硬切，像面板断了；
+         留白保证滚到底时最后一张卡完整，渐隐提示"下面还有"。 */
+      #settings .settings-shell {
+        padding-bottom: 16px;
+        -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent 100%);
+        mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent 100%);
+      }
+      .settings-cat-nav { flex: 0 0 152px; flex-direction: column; gap: 3px; overflow-x: visible; margin: 0; position: sticky; top: 0; align-self: flex-start; padding-right: 4px; border-right: 1px solid rgba(127,127,127,.1); }
+      .settings-cat-nav .scn-item { width: 100%; justify-content: flex-start; }
+      .settings-cat-body { flex: 1 1 auto; min-width: 0; }
+    }
+    /* 2026-09-12 / 4.70: 设置面板布局补强。给动态注入卡提供统一的双列表单、小型列表和按钮行样式；
+       主要服务「模型 API」里的候选池 / 自定义直连 / 自定义定价，避免新增卡片各自写内联布局。 */
+    #settings .settings-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 12px;
+      margin-top: 10px;
+    }
+    #settings .settings-grid-2 label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+    }
+    #settings .settings-grid-2 label > span {
+      font-size: 11px;
+      color: var(--muted, #888);
+      line-height: 1.35;
+    }
+    #settings .settings-grid-2 input,
+    #settings .settings-grid-2 select,
+    #settings .settings-grid-2 textarea {
+      width: 100%;
+      box-sizing: border-box;
+    }
+    /* 2026-10-04: 网格输入框补统一观感。旁卡(自定义直连/生成参数)的输入框都带内联样式,
+       定价卡漏了 → 裸渲染成浏览器默认白底方角 Arial 灰框,和周围卡片画风不一致。
+       观感对齐生成参数卡(浅灰底,玻璃主题下 --border 是近白色,不能只靠描边区分输入框);
+       几何值对齐下方 #settings .card input[type="number"] 规则(8px 圆角/6-10 内边距/13px),
+       保证同卡内 text 与 number 输入框观感一致。 */
+    #settings .settings-grid-2 input,
+    #settings .settings-grid-2 select,
+    #settings .settings-grid-2 textarea {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border, #333);
+      background: rgba(127, 127, 127, .08);
+      color: inherit;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    #settings .settings-mini-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 10px;
+      max-height: 180px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    #settings .settings-mini-list button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid rgba(127,127,127,.16);
+      border-radius: 8px;
+      background: rgba(127,127,127,.055);
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    #settings .settings-mini-list button:hover {
+      background: rgba(127,127,127,.11);
+      border-color: rgba(127,127,127,.28);
+    }
+    #settings .settings-mini-list button span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+    }
+    #settings .settings-mini-list button small {
+      flex: 0 0 auto;
+      color: var(--muted, #888);
+      font-size: 10.5px;
+      white-space: nowrap;
+    }
+    #settings #setModelApiSlot .card {
+      margin-bottom: 12px;
+    }
+    @media (max-width: 640px) {
+      #settings .settings-grid-2 { grid-template-columns: 1fr; gap: 8px; }
+      #settings .settings-mini-list { max-height: 140px; }
+      #settings .settings-mini-list button { align-items: flex-start; flex-direction: column; gap: 3px; }
+      #settings .settings-mini-list button small { white-space: normal; }
+    }
+
+/* ===== index.html:705-914 ===== */
+    /* —— Pill 开关 · 全主题覆盖 —— */
+    #settings .toggle { align-items: center; gap: 10px; }
+    #settings .toggle input[type="checkbox"] {
+      appearance: none; -webkit-appearance: none; transform: none;
+      width: 34px; height: 19px; border-radius: 10px; flex: 0 0 34px;
+      cursor: pointer; position: relative; vertical-align: middle;
+      background: rgba(127,127,127,.18); border: 1.5px solid rgba(127,127,127,.28);
+      transition: background .22s, border-color .22s, box-shadow .22s;
+    }
+    #settings .toggle input[type="checkbox"]::after {
+      content: ""; position: absolute; left: 2.5px; top: 2.5px;
+      width: 12px; height: 12px; border-radius: 50%;
+      background: rgba(255,255,255,.4); box-shadow: 0 1px 3px rgba(0,0,0,.3);
+      transition: transform .22s cubic-bezier(.34,1.56,.64,1), background .22s;
+    }
+    #settings .toggle input[type="checkbox"]:checked {
+      background: rgba(255,255,255,.24); border-color: rgba(255,255,255,.6);
+    }
+    #settings .toggle input[type="checkbox"]:checked::after {
+      transform: translateX(15px); background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.4);
+    }
+    #settings .toggle input[type="checkbox"]:focus-visible { outline: 2px solid rgba(127,127,127,.55); outline-offset: 2px; }
+    /* glass */
+    html[data-theme="glass"] #settings .toggle input[type="checkbox"] { background: rgba(15,30,60,.1); border-color: rgba(15,30,60,.22); }
+    html[data-theme="glass"] #settings .toggle input[type="checkbox"]::after { background: #a0adbc; }
+    html[data-theme="glass"] #settings .toggle input[type="checkbox"]:checked { background: #3f6f8f; border-color: #3f6f8f; }
+    html[data-theme="glass"] #settings .toggle input[type="checkbox"]:checked::after { background: #fff; transform: translateX(15px); }
+    /* candle */
+    html[data-theme="candle"] #settings .toggle input[type="checkbox"] { background: rgba(217,168,104,.15); border-color: rgba(217,168,104,.28); }
+    html[data-theme="candle"] #settings .toggle input[type="checkbox"]::after { background: rgba(242,231,214,.55); }
+    html[data-theme="candle"] #settings .toggle input[type="checkbox"]:checked { background: #d9a868; border-color: #d9a868; }
+    html[data-theme="candle"] #settings .toggle input[type="checkbox"]:checked::after { background: #f6eddc; transform: translateX(15px); }
+    /* light */
+    html[data-scheme="light"]:not([data-theme]) #settings .toggle input[type="checkbox"] { background: #e8e6e1; border-color: #d0ceca; }
+    html[data-scheme="light"]:not([data-theme]) #settings .toggle input[type="checkbox"]::after { background: #9b9a97; }
+    html[data-scheme="light"]:not([data-theme]) #settings .toggle input[type="checkbox"]:checked { background: #37352f; border-color: #37352f; }
+    html[data-scheme="light"]:not([data-theme]) #settings .toggle input[type="checkbox"]:checked::after { background: #fff; transform: translateX(15px); }
+    /* —— toggle label 可点 —— */
+    #settings .toggle label { cursor: pointer; line-height: 1.4; }
+    /* —— Card h4 去全大写 + 增大字号 —— */
+    #settings .card h4 {
+      text-transform: none !important; letter-spacing: .01em !important;
+      font-size: 14px !important; color: #ddd !important;
+      margin-bottom: 6px; font-weight: 600;
+    }
+    html[data-theme="glass"] #settings .card h4 { color: #1a1f2e !important; }
+    html[data-theme="candle"] #settings .card h4 { color: #f2e7d6 !important; }
+    html[data-scheme="light"]:not([data-theme]) #settings .card h4 { color: #37352f !important; }
+    /* —— smallbtn 交互精修 —— */
+    #settings .smallbtn {
+      transition: background .15s, border-color .15s, transform .1s, box-shadow .15s, color .15s;
+      font-weight: 500;
+    }
+    #settings .smallbtn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 3px 10px rgba(0,0,0,.22); }
+    #settings .smallbtn:active:not(:disabled) { transform: scale(.96) translateY(0); box-shadow: none; }
+    /* 卡片悬停背景暗化已移除:设置面板的卡是展示容器而非按钮,hover 变色没必要 */
+    /* —— 面板 open 动画 —— */
+    @keyframes settingsFadeIn { from { opacity: 0; transform: scale(.97) translateY(8px); } to { opacity: 1; transform: none; } }
+    #settings { animation: settingsFadeIn .22s cubic-bezier(.22,1,.36,1); }
+    /* 2026-12-02 S4：这里原有两组声明（单选圆点本体 + ::after 白点）丢失了选择器行，
+       从 S1 搬迁前（index.html 内联块时代）起就已失衡，从未在任何元素上生效；
+       连同两个无法配对的右花括号一并删除，使文件净深度回到 0。 */
+    /* —— settings 桌面竖排分隔线颜色跟主题 —— */
+    html[data-theme="glass"] .settings-cat-nav { border-right-color: rgba(15,30,60,.1); }
+    html[data-theme="candle"] .settings-cat-nav { border-right-color: rgba(217,168,104,.18); }
+    html[data-scheme="light"]:not([data-theme]) .settings-cat-nav { border-right-color: #ececea; }
+    /* —— 孤儿卡 emoji h4 降级：image-embed/portrait/quota 注入的卡 h4 若含 emoji 前缀，强制 emoji 字体走系统 emoji —— */
+    #settingsImageSlot .card h4 { font-family: inherit; }
+
+    /* ───────────────────────────────────────
+       设置面板深度精修——行分隔 / 卡片 / 输入框 / 标题语法
+       ─────────────────────────────────────── */
+    /* rowline: 去掉虚线改实线分隔 + 减少上下间距 */
+    #settings .rowline {
+      border-top: 1px solid rgba(127,127,127,.1) !important;
+      padding: 9px 0 3px;
+    }
+    #settings .rowline:first-of-type { border-top: none !important; padding-top: 3px; }
+    /* 2026-10-04: 行内多项(长标签+下拉+按钮)在任意宽度都允许换行 —— 窄宽度时改为折行,
+       不再把中文标签挤压成竖排字(原先只有手机端 ≤640px 有同规则,这里提升为全局兜底) */
+    #settings .rowline { flex-wrap: wrap; }
+    html[data-theme="glass"] #settings .rowline { border-top-color: rgba(15,30,60,.07) !important; }
+    html[data-theme="candle"] #settings .rowline { border-top-color: rgba(217,168,104,.1) !important; }
+    html[data-scheme="light"]:not([data-theme]) #settings .rowline { border-top-color: #ededeb !important; }
+
+    /* 卡片左侧强调色条（hover 时出现）*/
+    #settings .card { position: relative; overflow: hidden; }
+    #settings .card::before {
+      content: ""; position: absolute; left: 0; top: 0; bottom: 0;
+      width: 3px; border-radius: 0 2px 2px 0;
+      background: rgba(127,127,127,.3); opacity: 0;
+      transition: opacity .2s;
+    }
+    /* 左侧色条 hover 出现已移除 */
+
+    /* 2026-10-04: 输入类控件统一底色 + 字体。各卡(自定义直连/候选池/自驱叙事/Agent/发图/技能/图像…)的
+       内联样式普遍只写 background:transparent,玻璃主题下描边又是近白色 → 输入框整体"隐形"只剩裸文字。
+       统一补浅灰底(所有主题都可见,与生成参数卡/定价卡一致),并让字体继承面板字体(此前落回 Arial)。
+       !important 用于压过各卡内联的 transparent;不动 checkbox/radio/range/file(各有专用样式)。 */
+    #settings input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+    #settings select,
+    #settings textarea {
+      background: rgba(127, 127, 127, .08) !important;
+      font-family: inherit;
+      color: inherit;
+    }
+    /* 说明框(.settings-tip)用的是同一种灰底,只靠底色输入框会和它"撞色"分不清 →
+       给输入框一条固定中灰描边(所有主题都可见,明暗通吃),说明框保持无边框色块。
+       描边只在非聚焦态生效(:not(:focus)) —— 聚焦高亮交还给上面的 focus 规则,
+       本规则的 !important 不会把它压掉。 */
+    #settings input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(:focus),
+    #settings select:not(:focus),
+    #settings textarea:not(:focus) {
+      border-color: rgba(127, 127, 127, .45) !important;
+    }
+
+    /* 输入框 focus 状态 */
+    #settings input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
+    #settings select:focus,
+    #settings textarea:focus {
+      outline: none;
+      border-color: rgba(127,127,127,.55) !important;
+      box-shadow: 0 0 0 3px rgba(127,127,127,.1) !important;
+    }
+    html[data-theme="glass"] #settings input:focus, html[data-theme="glass"] #settings select:focus, html[data-theme="glass"] #settings textarea:focus {
+      border-color: #3f6f8f !important; box-shadow: 0 0 0 3px rgba(63,111,143,.14) !important;
+    }
+    html[data-theme="candle"] #settings input:focus, html[data-theme="candle"] #settings select:focus, html[data-theme="candle"] #settings textarea:focus {
+      border-color: #d9a868 !important; box-shadow: 0 0 0 3px rgba(217,168,104,.15) !important;
+    }
+
+    /* 卡片内 select/number 输入框统一圈圆角 */
+    #settings .card select,
+    #settings .card input[type="number"] {
+      border-radius: 8px; font-size: 13px;
+      padding: 6px 10px; outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+
+    /* settings 标题 h3 美化 */
+    #settingsHeader h3 {
+      font-size: 16px !important; font-weight: 700 !important;
+      letter-spacing: -.01em !important;
+    }
+
+    /* 分组标题左色条颜色跟主题绑定 */
+    html[data-theme="glass"] #settings .settings-group-title::before { background: #3f6f8f; }
+    html[data-theme="candle"] #settings .settings-group-title::before { background: #d9a868; }
+
+    /* btns 排列 wrap 对齐 */
+    #settings .btns { align-items: center; flex-wrap: wrap; }
+
+    /* 最终关闭按鈕简洁化 */
+    #settingsFooter { margin-top: 14px !important; padding-top: 12px !important; }
+
+    /* 2026-09-12 Android App 设置面板滚动终版兜底：
+       Android WebView 对「遮罩内固定面板 + 内层滚动」容易吞手势；网页端已正常，所以 App 端改成最稳的遮罩层滚动。
+       #settingsMask 负责整页上下滚动，#settings 不再自己截断/嵌套滚动；分类栏继续 sticky 在面板顶部。 */
+    @media (max-width: 768px) {
+      html.android-app #settingsMask {
+        position: fixed !important;
+        inset: 0 !important;
+        align-items: flex-start !important;
+        justify-content: center !important;
+        box-sizing: border-box !important;
+        padding-top: calc(max(env(safe-area-inset-top), 42px) + 12px) !important;
+        padding-bottom: calc(env(safe-area-inset-bottom) + 18px) !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch !important;
+        overscroll-behavior: contain !important;
+        touch-action: pan-y pan-x !important;
+      }
+      html.android-app #settings {
+        display: block !important;
+        width: min(760px, 94vw) !important;
+        height: auto !important;
+        max-height: none !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        box-sizing: border-box !important;
+        margin: 0 auto !important;
+      }
+      html.android-app #settings .settings-shell,
+      html.android-app #settings .settings-cat-body {
+        display: block !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+      }
+      html.android-app #settings .settings-cat-nav {
+        position: static !important;
+        top: auto !important;
+        z-index: auto !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        -webkit-overflow-scrolling: touch !important;
+        touch-action: pan-x pan-y !important;
+      }
+      html.android-app #settings .set-cat.active {
+        min-height: 0 !important;
+      }
+    }
+
+    /* 2026-12-08 手机端两项与「全屏化」无关的必要修补（11/11 面板/分类条几何已随上面回滚）：
+       ① 手机壳底栏 .sh-dock 是 z-index 40 的固定层（实高 --shell-dock-h + safe-area）。
+          Android 走「遮罩滚动」老兜底时最后一行会压在底栏下面，只给 Android 遮罩补底部空间；
+          网页手机端面板自身内滚，85vh 在 850 高度下已落在底栏上方，另加一个矮屏上限。
+       ② 左抽屉原本 100dvh 会伸进底栏，缩到底栏上沿；内部滚动区保持 20px + safe 垫底。
+       桌面与普通窄屏浏览器（无手机壳）零影响。 */
+    @media (max-width: 768px) {
+      html.shell-mobile.android-app #settingsMask {
+        padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px) + var(--shell-dock-h, 55px)) !important;
+      }
+      html.shell-mobile:not(.android-app) #settings {
+        max-height: min(85vh, calc(100dvh - 140px)) !important;
+      }
+    }
+    /* 2026-12-09 回退：昨天把 #leftSidebar 的高度缩到底栏上沿，改变了抽屉原有高度
+       几何（不同 WebView 的 100dvh/safe-area 组合下会出现底部空隙或被截）。抽屉恢复
+       原来的 100dvh 高度，只给内部滚动区补出底栏高度，让「对话工具」能滚到底栏上方。 */
+    @media (max-width: 1023px) {
+      html.shell-mobile #leftSidebar .sidebar-nav {
+        padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px) + var(--shell-dock-h, 55px)) !important;
+      }
+    }
+

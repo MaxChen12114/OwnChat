@@ -57,13 +57,8 @@ export function build(): void {
       '<section class="sh-page" data-page="work" aria-label="沙盘">' +
         head("沙盘", "内容台面") +
         '<div class="sh-body-in" id="shWorkBody">' +
-          '<div class="sh-seg" id="shWorkSeg">' +
-            '<button data-seg="all" class="on">全部</button>' +
-            '<button data-seg="mount">挂载</button>' +
-            '<button data-seg="map">地图</button>' +
-            '<button data-seg="image">图片</button>' +
-            '<button data-seg="doc">文档</button>' +
-          '</div>' +
+          /* 分段按钮由 renderWork() 按「有卡片的分段」重建：图片/文档空着就不出现。 */
+          '<div class="sh-seg" id="shWorkSeg" role="tablist" aria-label="内容分段"></div>' +
           '<div class="sh-panes" id="shWorkPanes"></div>' +
         '</div>' +
         /* 内容舞台：覆盖在沙盘页之上，返回即回收藏起来的 iframe（不重载） */
@@ -81,8 +76,10 @@ export function build(): void {
          注意：它不是沙盘 —— 沙盘摆 agent 的内容，控制台看过程与状态。 */
       '<div class="sh-scrim" data-close-console="1" aria-hidden="true"></div>' +
       '<section class="sh-console" id="shConsole" role="dialog" aria-label="控制台（桌面右栏：活动 / 群聊 / 状态）" aria-hidden="true">' +
+        /* 只留标题 + 关闭；「活动 / 群聊 / 状态」由下面搬进来的 .rs-header 分段条表达，
+           不再写两行标题、留两条下边框。 */
         '<div class="sh-head">' +
-          '<h2>控制台</h2><span class="sh-sub">活动 / 群聊 / 状态</span>' +
+          '<h2>控制台</h2>' +
           '<button class="sh-close" data-close-console="1" aria-label="收起控制台">' + CLOSE_ICON + '</button>' +
         '</div>' +
         '<div class="sh-body-in" id="shConsoleBody"></div>' +
@@ -120,14 +117,8 @@ export function build(): void {
     if (t.closest("[data-back]")) { go("chat"); return; }
     const seg = t.closest("[data-seg]");
     if (seg instanceof HTMLElement) {
-      const which = seg.dataset.seg;
-      const box = document.getElementById("shWorkBody");
-      if (!box) return;
-      box.querySelectorAll("[data-seg]").forEach(function (b) {
-        if (!(b instanceof HTMLElement)) return;
-        b.classList.toggle("on", b.dataset.seg === which);
-      });
-      renderWork(which);
+      /* renderWork 会重建分段条与卡片，选中态在重建时一起写，不再先手工 toggle 一遍。 */
+      renderWork(seg.dataset.seg || "all");
     }
   });
 

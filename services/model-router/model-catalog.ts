@@ -63,6 +63,8 @@ export interface ModelCatalogPorts {
   openSettingsCat(cat: string): void;
   doc(): CatalogDoc | null;
   alertMsg(msg: string): void;
+  /** Render a `{ key, params }` descriptor; this module is the picker's presentation half. */
+  tCopy(copy: unknown): string;
 }
 
 /** Host hooks from the historical `create(host)` contract; every field is optional. */
@@ -219,7 +221,7 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
       if (au && typeof au.getToken === "function" && noToken) {
         const cp = (customProvider && typeof customProvider === "object") ? toRec(customProvider) : {};
         if (cp.endpoint && cp.model) return true;
-        ports.alertMsg("访客模式：请先在 设置 → 模型 API 新增自己的渠道并填写 Key。");
+        ports.alertMsg(ports.tCopy({ key: "modelRouter.catalog.guestKey" }));
         return false;
       }
     } catch (e) { swallow("model-router.model-catalog", e); }
@@ -227,7 +229,7 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
     if (cp.endpoint && cp.model) return true;
     if (model && !isPlaceholderModel(model)) return true;
     setTimeout(function () { autoFetchModelsForMode(mode); }, 0);
-    ports.alertMsg("当前还是模型占位符。已尝试自动拉取模型列表；如果下拉仍为空，请到「设置 → 模型 API → 渠道管理」拉取并勾选模型，或配置「自定义直连」。");
+    ports.alertMsg(ports.tCopy({ key: "modelRouter.catalog.placeholder" }));
     return false;
   }
 
@@ -273,7 +275,8 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
       const wrap = doc.createElement("div");
       wrap.style.cssText = "margin-top:6px;";
       const btn = doc.createElement("button");
-      btn.type = "button"; btn.className = "smallbtn model-reselect-btn"; btn.textContent = "选择新模型";
+      btn.type = "button"; btn.className = "smallbtn model-reselect-btn";
+      btn.textContent = ports.tCopy({ key: "modelRouter.catalog.pickModel" });
       btn.addEventListener("click", async function () {
         try { ports.openSettingsCat("modelapi"); } catch (e) { swallow("model-router.model-catalog", e); }
         try {
@@ -281,12 +284,12 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
           const key = (pv && typeof pv.effectiveKey === "function") ? pv.effectiveKey(getMode()) : null;
           if (key && typeof pv.fetchModels === "function") await pv.fetchModels(String(key));
         } catch (e) { swallow("model-router.model-catalog", e); }
-        toast("已刷新当前渠道的模型列表 · 在「渠道管理」里勾选新模型", 3600);
+        toast(ports.tCopy({ key: "modelRouter.catalog.refreshed" }), 3600);
       });
       wrap.appendChild(btn);
       const hint = doc.createElement("div");
       hint.style.cssText = "font-size:11px;color:var(--muted);margin-top:4px;";
-      hint.textContent = "这个模型在当前渠道里可能已下线/改名。";
+      hint.textContent = ports.tCopy({ key: "modelRouter.catalog.mayBeRetired" });
       wrap.appendChild(hint);
       bubble.appendChild(doc.createElement("br"));
       bubble.appendChild(wrap);

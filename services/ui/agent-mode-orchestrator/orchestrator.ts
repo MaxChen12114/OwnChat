@@ -59,11 +59,8 @@ export function startAgentModeOrchestrator(deps: AgentModeDeps): void {
     function applyAgentMode(on: boolean): void {
       deps.lsSet(AM_LS_AGENT, amAgentOnValue(on));
       panel.syncClass(on);
-      if (on) {
-        panel.mount();
-      } else {
-        panel.unmount();
-      }
+      if (on) panel.mount();
+      else panel.unmount();
       updateBtnUI();
     }
 
@@ -111,6 +108,8 @@ export function startAgentModeOrchestrator(deps: AgentModeDeps): void {
       });
     }
     updateBtnUI();
+    // The two mode cards are independent switches: a session restored with both flags on stays
+    // that way (the two features are designed to run together). No startup convergence.
     const startup = amStartupPlan(isAgentOn());
     if (startup.syncClass) panel.syncClass(true);
     if (startup.delayedMount) deps.setTimeout(function () { panel.mount(); }, 600);

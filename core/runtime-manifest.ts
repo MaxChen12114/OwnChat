@@ -607,22 +607,45 @@ export function createCapabilityKernel(options: CapabilityKernelOptions): Capabi
   };
 }
 
-/** Host identity inputs: origin is the page's origin, adapter is the selected DbPort name. */
+/**
+ * Host identity input. Only the page origin identifies a host.
+ *
+ * The selected DbPort adapter (`d1` / `node` / `tauri`) used to be part of the key. That was wrong:
+ * the adapter is a transport choice over the *same* store (the desktop sidecar proxies the same
+ * worker; the shell probe can flip d1 ↔ node), and a single failed adapter module reads as
+ * `unknown`. Any of those flips made a stable site look like "a new host" on the next launch and
+ * popped the three-way choice again. `adapter` stays in the shape only so old callers still type-check.
+ */
 export interface HostIdentity {
   readonly origin: string;
-  readonly adapter: string;
+  /** Deprecated and ignored: keeping it must not change the host. */
+  readonly adapter?: string;
+}
+
+/** Lowercase an origin and drop trailing slashes; makes URL spellings compare equal. */
+function normalizeOrigin(raw: string): string {
+  return raw.trim().replace(/\/+$/, "").toLowerCase();
 }
 
 /**
- * Stable host key (`origin|adapter`). Profile is deliberately NOT part of it: logging in flips
- * guest→account and must not look like "a new host, choose what to keep".
+ * The origin half of a host value, old or new. Before 2026-12-10 the value was `origin|adapter`;
+ * stored copies from that format must keep comparing equal to the current origin-only key so an
+ * upgrade does not look like a host switch.
+ */
+export function hostOrigin(raw: unknown): string {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!text) return "";
+  return normalizeOrigin(text.split("|")[0]);
+}
+
+/**
+ * Stable host key: the normalized page origin. Profile is deliberately NOT part of it: logging in
+ * flips guest→account and must not look like "a new host, choose what to keep".
  */
 export function hostKey(input: unknown): string {
   const o = recOf(input);
-  const origin = typeof o.origin === "string" ? o.origin.trim().replace(/\/+$/, "").toLowerCase() : "";
-  const adapter = typeof o.adapter === "string" ? o.adapter.trim().toLowerCase() : "";
-  if (!origin) return "";
-  return origin + "|" + (adapter || "unknown");
+  const origin = typeof o.origin === "string" ? normalizeOrigin(o.origin) : "";
+  return origin;
 }
 
 export type FirstConnectChoice = "local" | "host" | "merge";
@@ -662,8 +685,8 @@ const FIRST_CONNECT_OPTIONS: readonly FirstConnectOption[] = [
  * its host; the plan then refuses to claim "new host" instead of inventing one.
  */
 export function planFirstConnect(currentRaw: unknown, previousRaw: unknown, backupAvailable: unknown): FirstConnectPlan {
-  const current = typeof currentRaw === "string" ? currentRaw.trim() : "";
-  const previous = typeof previousRaw === "string" ? previousRaw.trim() : "";
+  const current = hostOrigin(currentRaw);
+  const previous = hostOrigin(previousRaw);
   const backup = backupAvailable === true;
   if (!current) {
     return {

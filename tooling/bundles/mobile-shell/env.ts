@@ -20,11 +20,22 @@ export const win: ShellWindow = window;
 /** 根元素：壳的所有模式类（shell-mobile / shell-chat / shell-console-open / shell-cap-open）都挂在这里。 */
 export const html = document.documentElement;
 
-/** CDN/主站版本号：同时是壳样式 URL 的缓存键与 __shell.version。 */
-export const VERSION = "0.6.0";
+/** 壳版本号：对外是 __shell.version，与 `?v=` 无关（那是内容哈希，见下）。 */
+export const VERSION = "0.7.0";
 
-/** 壳样式的兜底 URL：index.html 已静态加载；单独分发 bundle 时 injectCss 用它补一份。 */
-export const CSS_HREF = "/shell/mobile-shell.css?v=" + VERSION;
+/**
+ * 壳样式的兜底 URL：index.html 已静态加载；单独分发 bundle 时 injectCss 用它补一份。
+ *
+ * 2026-12-06：这里曾经是 `?v=VERSION`，而 VERSION 是手写的语义化版本。壳 CSS 改了三次
+ * （含 12-02 令牌化整批替换）版本号却一直停着，缓存键因此从不变化 —— 部署之后手机
+ * 仍然命中旧样式。现在 index.html 与这里都用**内容哈希**：前者由
+ * `tooling/scripts/check-css-versions.mjs` 强制等式，后者由 `tooling/l0/bundle.mjs`
+ * 在打包时把下面这个占位符换成目标文件的真实哈希。
+ *
+ * 占位符而不是运行时 fetch：bundle 是静态产物，运行时算哈希要么多一次请求、要么
+ * 逼壳自己去读文件。构建期替换的代价是零，且与 index.html 用的是同一口径。
+ */
+export const CSS_HREF = "/shell/mobile-shell.css?v=__SHELL_CSS_HASH__";
 
 /** 沙盘 / GEO 地图根地址的存储键（与桌面内容面板共用同一份设置）。 */
 export const MAP_URL_KEY = "cfw_panel_map_url_v1";

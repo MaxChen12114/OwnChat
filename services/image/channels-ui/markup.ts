@@ -24,10 +24,12 @@ export function modelOptionsHtml(ch: unknown, esc: (value: unknown) => string): 
 }
 
 /** The card shell: title, description and the two panes. */
-export function cardShell(): string {
+export function cardShell(t: (key: string) => string): string {
   return '<h4>图像模型 · 渠道管理</h4>' +
-    '<p>图像走哪个渠道，这里说了算。左侧选渠道（点击即切换），右侧看详情：填端点 / Key、模型列表，点「使用此渠道」后，图像工坊、角色立绘、聊天发图和创作工坊页都跟着它走。' +
-    '内置 Gitee 预设走站点代理；自定义渠道由浏览器直连（服务商需允许 CORS，本机 ComfyUI 也需允许 CORS），<b>API Key 随账号同步</b>（存在你自己的 Cloudflare KV）。</p>' +
+    // 2026-12-07 文案治理：只陈述功能与约束。"都跟着它走"这类口语已删除。
+    '<details class="settings-tip"><summary>' + t("settings.imageChannels.requirementsTitle") + '</summary>' +
+    t("settings.imageChannels.requirementsBody") +
+    '</details>' +
     '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;align-items:flex-start;">' +
       '<div id="imgChList" style="flex:0 0 190px;min-width:158px;display:flex;flex-direction:column;gap:4px;"></div>' +
       '<div id="imgChDetail" style="flex:1;min-width:230px;border-left:1px solid var(--border,#333);padding-left:12px;"></div>' +
@@ -92,7 +94,7 @@ export function detailHtml(ch: ImageChannel, activeId: string, esc: (value: unkn
     html += field("模型列表（逗号分隔）", '<input id="imgChModels" placeholder="z-image-turbo, Qwen-Image-Edit-2511" class="field-input field-input--fluid" value="' + esc((ch.models || []).join(", ")) + '">');
     html += field("默认模型", '<select id="imgChModel" class="field-input field-input--fluid">' + modelOptionsHtml(ch, esc) + "</select>");
     html += field("改图模型", '<input id="imgChEditModel" placeholder="Qwen-Image-Edit-2511" class="field-input field-input--fluid" value="' + esc(ch.editModel) + '">');
-    html += '<div class="btns" style="margin-top:12px;">' + useBtn
+    html += '<div class="btn-row" style="margin-top:12px;">' + useBtn
       + '<button class="smallbtn" type="button" data-act="save">保存</button>'
       + '<button class="smallbtn" type="button" data-act="test">测试</button></div>';
   } else {
@@ -110,7 +112,7 @@ export function detailHtml(ch: ImageChannel, activeId: string, esc: (value: unkn
     html += field("ckpt 文件名", '<input id="imgChCkpt" placeholder="z-image-turbo-fp8-aio.safetensors" class="field-input field-input--fluid" value="' + esc(ch.ckpt) + '">');
     html += field("steps", '<input id="imgChSteps" type="number" min="1" max="80" value="' + (ch.steps || 9) + '" class="field-input field-input--fluid">');
     html += "</div>";
-    html += '<div class="btns" style="margin-top:12px;">' + useBtn
+    html += '<div class="btn-row" style="margin-top:12px;">' + useBtn
       + '<button class="smallbtn" type="button" data-act="save">保存此渠道</button>'
       + '<button class="smallbtn" type="button" data-act="test">测试</button>'
       + '<button class="smallbtn danger" type="button" data-act="delete">删除</button></div>';

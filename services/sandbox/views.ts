@@ -16,6 +16,12 @@
  * @module services/sandbox/views
  */
 
+/** A user-facing message addressed by catalog key; params may nest another descriptor. */
+export interface Copy {
+  readonly key: string;
+  readonly params?: Record<string, unknown>;
+}
+
 /** localStorage key holding the sandbox root URL (no trailing `/demo/...`). */
 export const SANDBOX_BASE_KEY = "cfw_panel_sandbox_url_v1";
 
@@ -62,7 +68,7 @@ export interface SandboxViewPlan {
   readonly url: string;
   readonly params: string;
   readonly warnings: readonly string[];
-  readonly reason?: string;
+  readonly reason?: Copy | null;
 }
 
 export interface SandboxConfig {
@@ -71,7 +77,7 @@ export interface SandboxConfig {
   readonly origin: string | null;
   readonly loopback: boolean;
   readonly crossOrigin: boolean;
-  readonly reason?: string;
+  readonly reason?: Copy | null;
 }
 
 export interface SandboxGuidance {
@@ -87,19 +93,19 @@ interface ParsedBase {
   readonly base: string;
   readonly origin: string;
   readonly loopback: boolean;
-  readonly reason: string;
+  readonly reason: Copy | null;
 }
 
 interface ParsedNumber {
   readonly ok: boolean;
   readonly value: number | null;
-  readonly reason: string;
+  readonly reason: Copy | null;
 }
 
 interface ParsedAuto {
   readonly ok: boolean;
   readonly value: SandboxAutoMode | null;
-  readonly reason: string;
+  readonly reason: Copy | null;
 }
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
@@ -130,20 +136,32 @@ export function isLoopbackHost(hostname: string): boolean {
 export function normalizeSandboxBase(input: unknown): ParsedBase {
   const raw = strOf(input).trim();
   if (!raw) {
-    return { ok: false, base: "", origin: "", loopback: false, reason: "沙盘根地址为空：设置 " + SANDBOX_BASE_KEY };
+    return {
+      ok: false,
+      base: "",
+      origin: "",
+      loopback: false,
+      reason: { key: "sandbox.base.empty", params: { storageKey: SANDBOX_BASE_KEY } },
+    };
   }
   const candidate = raw.startsWith("//") ? "https:" + raw : raw;
   let url: URL;
   try {
     url = new URL(candidate);
   } catch (e) {
-    return { ok: false, base: "", origin: "", loopback: false, reason: "沙盘根地址不是合法 URL（需以 http:// 或 https:// 开头）" };
+    return { ok: false, base: "", origin: "", loopback: false, reason: { key: "sandbox.base.invalidUrl" } };
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return { ok: false, base: "", origin: "", loopback: false, reason: `沙盘根地址只接受 http/https，得到 ${url.protocol}` };
+    return {
+      ok: false,
+      base: "",
+      origin: "",
+      loopback: false,
+      reason: { key: "sandbox.base.scheme", params: { protocol: url.protocol } },
+    };
   }
   if (url.username || url.password) {
-    return { ok: false, base: "", origin: "", loopback: false, reason: "沙盘根地址不得带用户名/密码" };
+    return { ok: false, base: "", origin: "", loopback: false, reason: { key: "sandbox.base.credentials" } };
   }
   let path = url.pathname.replace(/\/+$/, "");
   const lower = path.toLowerCase();
@@ -159,42 +177,42 @@ export function normalizeSandboxBase(input: unknown): ParsedBase {
     base,
     origin: url.protocol + "//" + url.host,
     loopback: isLoopbackHost(url.hostname),
-    reason: "",
+    reason: null,
   };
 }
 
 /** Seed: omitted/blank = null; otherwise a base-10 integer in [0, 2^31-1]. */
 export function parseSeed(value: unknown): ParsedNumber {
-  if (value === undefined || value === null) return { ok: true, value: null, reason: "" };
+  if (value === undefined || value === null) return { ok: true, value: null, reason: null };
   if (typeof value === "number") {
     if (!Number.isInteger(value) || value < 0 || value > MAX_SEED) {
-      return { ok: false, value: null, reason: `seed 必须是 0..${MAX_SEED} 的整数` };
+      return { ok: false, value: null, reason: { key: "sandbox.seed.range", params: { max: MAX_SEED } } };
     }
-    return { ok: true, value, reason: "" };
+    return { ok: true, value, reason: null };
   }
-  if (typeof value !== "string") return { ok: false, value: null, reason: "seed 只接受数字或十进制字符串" };
+  if (typeof value !== "string") return { ok: false, value: null, reason: { key: "sandbox.seed.type" } };
   const text = value.trim();
-  if (!text) return { ok: true, value: null, reason: "" };
-  if (!/^\d+$/.test(text)) return { ok: false, value: null, reason: "seed 只接受十进制数字" };
+  if (!text) return { ok: true, value: null, reason: null };
+  if (!/^\d+$/.test(text)) return { ok: false, value: null, reason: { key: "sandbox.seed.decimal" } };
   const n = Number(text);
   if (!Number.isSafeInteger(n) || n < 0 || n > MAX_SEED) {
-    return { ok: false, value: null, reason: `seed 必须是 0..${MAX_SEED} 的整数` };
+    return { ok: false, value: null, reason: { key: "sandbox.seed.range", params: { max: MAX_SEED } } };
   }
-  return { ok: true, value: n, reason: "" };
+  return { ok: true, value: n, reason: null };
 }
 
 /** Planet index: omitted = null; otherwise an integer in [0, 64]. */
 export function parseBody(value: unknown): ParsedNumber {
-  if (value === undefined || value === null) return { ok: true, value: null, reason: "" };
-  if (typeof value === "string" && value.trim() === "") return { ok: true, value: null, reason: "" };
+  if (value === undefined || value === null) return { ok: true, value: null, reason: null };
+  if (typeof value === "string" && value.trim() === "") return { ok: true, value: null, reason: null };
   if (typeof value !== "number" && typeof value !== "string") {
-    return { ok: false, value: null, reason: "body 只接受数字或十进制字符串" };
+    return { ok: false, value: null, reason: { key: "sandbox.body.type" } };
   }
   const n = typeof value === "number" ? value : Number(value.trim());
   if (!Number.isInteger(n) || n < 0 || n > MAX_BODY) {
-    return { ok: false, value: null, reason: `body 必须是 0..${MAX_BODY} 的整数` };
+    return { ok: false, value: null, reason: { key: "sandbox.body.range", params: { max: MAX_BODY } } };
   }
-  return { ok: true, value: n, reason: "" };
+  return { ok: true, value: n, reason: null };
 }
 
 /**
@@ -203,21 +221,21 @@ export function parseBody(value: unknown): ParsedNumber {
  * of becoming a silent random run.
  */
 export function parseAuto(value: unknown): ParsedAuto {
-  if (value === undefined || value === null) return { ok: true, value: null, reason: "" };
-  if (typeof value === "boolean") return { ok: true, value: value ? "on" : null, reason: "" };
+  if (value === undefined || value === null) return { ok: true, value: null, reason: null };
+  if (typeof value === "boolean") return { ok: true, value: value ? "on" : null, reason: null };
   if (typeof value === "number") {
-    if (value === 0) return { ok: true, value: null, reason: "" };
-    if (value === 1) return { ok: true, value: "on", reason: "" };
-    return { ok: false, value: null, reason: "auto 只接受布尔值 / 0 / 1 / on / land / off" };
+    if (value === 0) return { ok: true, value: null, reason: null };
+    if (value === 1) return { ok: true, value: "on", reason: null };
+    return { ok: false, value: null, reason: { key: "sandbox.auto.invalid" } };
   }
   if (typeof value !== "string") {
-    return { ok: false, value: null, reason: "auto 只接受布尔值 / 0 / 1 / on / land / off" };
+    return { ok: false, value: null, reason: { key: "sandbox.auto.invalid" } };
   }
   const text = value.trim().toLowerCase();
-  if (!text || text === "0" || text === "false" || text === "off") return { ok: true, value: null, reason: "" };
-  if (text === "1" || text === "true" || text === "on" || text === "yes") return { ok: true, value: "on", reason: "" };
-  if (text === "land" || text === "landing") return { ok: true, value: "land", reason: "" };
-  return { ok: false, value: null, reason: "auto 只接受布尔值 / 0 / 1 / on / land / off" };
+  if (!text || text === "0" || text === "false" || text === "off") return { ok: true, value: null, reason: null };
+  if (text === "1" || text === "true" || text === "on" || text === "yes") return { ok: true, value: "on", reason: null };
+  if (text === "land" || text === "landing") return { ok: true, value: "land", reason: null };
+  return { ok: false, value: null, reason: { key: "sandbox.auto.invalid" } };
 }
 
 export function describeView(kind: unknown): SandboxViewDescriptor | null {
@@ -259,10 +277,10 @@ export function sandboxConfig(ports: SandboxViewsPorts): SandboxConfig {
   try {
     raw = ports.getBaseUrl();
   } catch (e) {
-    return { configured: false, base: null, origin: null, loopback: false, crossOrigin: false, reason: "读取沙盘配置失败" };
+    return { configured: false, base: null, origin: null, loopback: false, crossOrigin: false, reason: { key: "sandbox.config.readFailed" } };
   }
   if (raw === null || raw === undefined || strOf(raw).trim() === "") {
-    return { configured: false, base: null, origin: null, loopback: false, crossOrigin: false, reason: "未配置沙盘根地址" };
+    return { configured: false, base: null, origin: null, loopback: false, crossOrigin: false, reason: { key: "sandbox.config.notConfigured" } };
   }
   const parsed = normalizeSandboxBase(raw);
   if (!parsed.ok) {
@@ -275,7 +293,7 @@ export function sandboxConfig(ports: SandboxViewsPorts): SandboxConfig {
     origin: parsed.origin,
     loopback: parsed.loopback,
     crossOrigin: pageOrigin !== "" && pageOrigin.toLowerCase() !== parsed.origin.toLowerCase(),
-    reason: "",
+    reason: null,
   };
 }
 
@@ -306,7 +324,7 @@ export function guidance(ports: SandboxViewsPorts): SandboxGuidance {
   };
 }
 
-function fail(kind: string, reason: string, warnings: readonly string[]): SandboxViewPlan {
+function fail(kind: string, reason: Copy | null, warnings: readonly string[]): SandboxViewPlan {
   return { ok: false, kind, title: "", path: "", url: "", params: "", warnings, reason };
 }
 
@@ -317,14 +335,14 @@ function fail(kind: string, reason: string, warnings: readonly string[]): Sandbo
  */
 export function planView(ports: SandboxViewsPorts, request: SandboxViewRequest): SandboxViewPlan {
   const rec = recOf(request);
-  if (rec === null) return fail("", "视图请求必须是对象", []);
+  if (rec === null) return fail("", { key: "sandbox.plan.requestNotObject" }, []);
   const kindRaw = rec["view"];
   const desc = describeView(kindRaw);
-  if (desc === null) return fail(strOf(kindRaw), "未知视图：只支持 starmap / play", []);
+  if (desc === null) return fail(strOf(kindRaw), { key: "sandbox.plan.unknownView" }, []);
   const cfg = sandboxConfig(ports);
   const guide = guidance(ports);
   if (!cfg.configured || cfg.base === null) {
-    return fail(desc.kind, guide.text, guide.warnings);
+    return fail(desc.kind, { key: "sandbox.plan.notConfigured" }, guide.warnings);
   }
 
   const seed = parseSeed(rec["seed"]);
@@ -337,7 +355,7 @@ export function planView(ports: SandboxViewsPorts, request: SandboxViewRequest):
   if (!auto.ok) return fail(desc.kind, auto.reason, warnings);
 
   if (desc.kind === "starmap" && (body.value !== null || auto.value !== null)) {
-    return fail(desc.kind, "星图只接受 seed（body/auto 属于 play 页）", warnings);
+    return fail(desc.kind, { key: "sandbox.plan.starmapSeedOnly" }, warnings);
   }
   if (desc.kind === "play") {
     if (seed.value !== null) warnings.push("当前 play 页只读 auto/body；seed 已写入 URL，供后续支持种子的版本消费。");

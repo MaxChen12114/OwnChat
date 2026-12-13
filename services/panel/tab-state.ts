@@ -129,6 +129,23 @@ function text(value: unknown): string {
   return value == null ? "" : typeof value === "string" ? value : String(value);
 }
 
+/**
+ * Render a service copy descriptor (`{ key, params }`). The panel slice shares the page i18n
+ * engine; a missing engine keeps the key visible instead of `[object Object]`.
+ */
+function copyText(value: unknown): string {
+  if (typeof value === "string") return value;
+  const rec = recOf(value);
+  if (rec === null || typeof rec["key"] !== "string") return "";
+  const key = rec["key"];
+  try {
+    const i18n = window.hostApi && window.hostApi.get ? window.hostApi.get("i18n") : null;
+    return i18n && typeof i18n.tCopy === "function" ? String(i18n.tCopy(value)) : key;
+  } catch (e) {
+    return key;
+  }
+}
+
 function num(value: unknown, fallback: number): number {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
@@ -655,7 +672,7 @@ function pagesFromCatalog(entries: unknown, caps?: unknown): PanelPage[] {
 interface SandboxViewPlanLike {
   readonly ok: boolean;
   readonly url: string;
-  readonly reason: string;
+  readonly reason: unknown;
   readonly warnings: readonly string[];
 }
 
@@ -792,7 +809,7 @@ function endpointDefault(name: EndpointName): string {
 
 /** The standalone sandbox's setup page, shown when the views port has no usable source. */
 function sandboxGuideHtml(plan: SandboxViewPlanLike | null): string {
-  const reason = plan !== null && plan.reason ? plan.reason : "未配置沙盘根地址";
+  const reason = plan !== null && plan.reason ? copyText(plan.reason) : copyText({ key: "sandbox.config.notConfigured" });
   const warnings = plan !== null ? plan.warnings : [];
   const warningHtml = warnings.length
     ? '<ul style="margin:0 0 12px;padding-left:18px;color:#8595a6">' + warnings.map((w) => '<li>' + escapeHtml(w) + '</li>').join('') + '</ul>'

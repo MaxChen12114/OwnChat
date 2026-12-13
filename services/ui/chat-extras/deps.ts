@@ -76,6 +76,8 @@ export interface ChatExtrasDeps {
   filesOf(files: unknown): File[];
   readyState(): string;
   onDoc(type: string, listener: () => void): void;
+  /** `__i18n.t`, falling back to the key when the catalog has not loaded. */
+  t(key: string, params?: Record<string, unknown>): string;
 }
 
 /** A handle is an element when it is a non-null object; the vm harnesses build plain objects. */
@@ -271,6 +273,17 @@ export function resolveChatExtrasDeps(): ChatExtrasDeps {
       const length = Number(files.length) || 0;
       for (let i = 0; i < length; i++) out.push(files[i]);
       return out;
+    },
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api: unknown = window.hostApi.get("i18n");
+        if (api && typeof api === "object" && "t" in api && typeof api.t === "function") {
+          return String(api.t.call(api, key, params));
+        }
+      } catch (e) {
+        // a page without the engine shows the key instead of a blank notice
+      }
+      return key;
     },
   };
 }

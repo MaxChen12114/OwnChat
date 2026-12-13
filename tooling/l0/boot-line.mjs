@@ -42,13 +42,30 @@ export function renderBootLine(items) {
  * Manifest item + on-disk content → render item. A missing file throws here: the fail-closed point.
  * `absOf` lets the production generator resolve an item's bytes from the minified overlay instead of
  * `public/`; the default path hashes `public/` exactly as before (no second code path).
+ *
+ * WHITELIST, NOT SPREAD — this is the contract that keeps authoring metadata out of the product.
+ * A manifest entry may carry `role` / `provide` / `inject` (the runtime plugin graph, added
+ * 2026-12-04) and `w` (the load-order archaeology note). None of them is a boot-line concern: every
+ * branch below builds a fresh object naming exactly the fields a loader needs, so a new metadata
+ * field is inert by construction — adding one cannot change a single byte of the rendered line, and
+ * no future field can leak by being "in the object already". Do not rewrite these returns as
+ * `{ ...it }` or `Object.assign({}, it, {...})`; that would silently publish every note into the
+ * page. test/l0-manifest.test.mjs asserts the rendered field set equals this whitelist.
  */
 export function toRenderItems(manifest, root, absOf) {
   return manifest.map((it) => {
     if (it.c === "cdn") {
+      // 2026-12-06：CDN 条目不再排进 defer 队列。defer 保证「解析完成后、按文档顺序」执行，
+      // 这对本地文件是对的，但第三方 CDN 一旦慢就拖住 load 事件 —— 实测本机访问 jsdelivr
+      // 每个约 13s，四个把 load 拖到 18.5s，手机上只会更糟（国内访问 jsdelivr 常态超时）。
+      // 这四个库（marked / highlight / dompurify / marked-highlight）的消费方
+      // services/chat/markdown.js 本来就是「每次调用现查、查不到就降级渲染器」，
+      // 缺失只会让富文本暂时走 legacy，不会白屏也不会报错。所以改成 async：
+      // 下载完就跑，不阻塞任何东西；晚到时候 markdown 自己会升到富文本路径。
       const o = { s: it.s };
       if (it.x) o.x = it.x;
       if (it.o) o.o = it.o;
+      o.a = 1;
       return o;
     }
     if (it.c === "route") return { s: it.s };

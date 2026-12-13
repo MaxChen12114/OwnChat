@@ -1,12 +1,12 @@
 {
-  "date": "2026-11-30T10:33:24Z",
+  "date": "2026-12-07T18:05:28Z",
   "scope": "public/** + tooling/scripts/** + src/** + test/** 下的 .js/.mjs/.cjs/.html",
   "frozen": true,
-  "total": 7,
+  "total": 8,
   "names": {
     "__stage": {
-      "uses": 41,
-      "consumeFiles": 9,
+      "uses": 43,
+      "consumeFiles": 10,
       "assignFiles": [
         "public/services/ui/stage-tools.js",
         "public/shared/panel/stage-call-client.js",
@@ -14,6 +14,14 @@
         "public/tools/sandbox/index.html",
         "services/ui/stage-tools.ts",
         "test/load-order.test.mjs"
+      ]
+    },
+    "__ModuleLoader__": {
+      "uses": 15,
+      "consumeFiles": 7,
+      "assignFiles": [
+        "test/dsh-client-host.test.mjs",
+        "test/dsh-client-mount.test.mjs"
       ]
     },
     "__sim": {
@@ -24,8 +32,8 @@
       ]
     },
     "__stageCall": {
-      "uses": 9,
-      "consumeFiles": 5,
+      "uses": 10,
+      "consumeFiles": 6,
       "assignFiles": [
         "public/services/panel/panel-frame.js",
         "public/shared/panel/stage-call-client.js",
@@ -65,5 +73,5 @@
       ]
     }
   },
-  "note": "L1a 契约冻结名单。frozen=true 表示新出现的 window.__* 一律判红；每个名字的 uses 是冻结时刻的快照，用于观察归零趋势，降到 0 且确认无引用后才允许用 --update-contracts 移除（计数到 0 才准删）。计数上升只提示不判红。contract-allowlist.json 里的名字（IPC + transitional）即使归零也保留：--update-contracts 会自动续存它们。"
+  "note": "L1a 契约冻结名单。frozen=true 表示新出现的 window.__* 一律判红；每个名字的 uses 是冻结时刻的快照，用于观察归零趋势，降到 0 且确认无引用后才允许用 --update-contracts 移除（计数到 0 才准删）。计数上升只提示不判红。contract-allowlist.json 里的名字（IPC + transitional）即使归零也保留：--update-contracts 会自动续存它们。 2026-12-08 补登 __i18n / __chatAppearance：两者是 HOST_CONTRACTS 已声明的现行契约（i18n 引擎与聊天外观引擎的唯一入口），赋值点在 tooling/l0/wiring/*.ts 且用 g. 别名发布，门禁赋值计数因此为 0——属于计量口径而非新增契约面。同日 13 处直读已全部迁到 hostApi.get(\"i18n\")，两者用量归零，已随 --update-contracts 从本用量基线出列；契约声明仍在 core/host-api.compat.ts 的 HOST_CONTRACTS 表内。"
 }

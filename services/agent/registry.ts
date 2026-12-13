@@ -80,6 +80,14 @@ function isToolShell(v: unknown): v is ToolShell {
   return typeof v.defineTools === "function";
 }
 
+/** A published factory (`{ create() }`) whose product is a tool shell. */
+function isToolFactory(v: unknown): v is { create(): unknown } {
+  if (!v) return false;
+  if (typeof v !== "object" && typeof v !== "function") return false;
+  if (!("create" in v)) return false;
+  return typeof v.create === "function";
+}
+
 function hasSnapshot(v: unknown): v is SnapshotShell {
   if (!v || typeof v !== "object") return false;
   if (!("snapshotText" in v)) return false;
@@ -91,7 +99,17 @@ function errText(e: unknown): string {
   return String(e);
 }
 
-interface ShellSpec { key: string; label: string; part?: boolean }
+interface ShellSpec {
+  key: string;
+  label: string;
+  part?: boolean;
+  /**
+   * The global is a FACTORY (`{ create(): {defineTools} }`), not a ready-made tool shell. The
+   * cross-conversation module publishes this way because its per-call ports need the assembled app
+   * facade, which does not exist when the global is first published.
+   */
+  factory?: boolean;
+}
 
 // Do not reorder: name shadowing and duplicate-define throws both depend on this sequence.
 const SHELLS: ShellSpec[] = [
@@ -106,6 +124,14 @@ const SHELLS: ShellSpec[] = [
   { key: "__localExecTools", label: "[LocalExecTools] defineTools 失败:" },
   { key: "__pcTools", label: "[PcTools] defineTools 失败:" },
   { key: "AmbientTools", label: "[AmbientTools] defineTools 失败:" },
+  // Cross-conversation tools (2026-12-06). This entry is the only thing that installs them: the
+  // wiring publishes a FACTORY under `__crossConvTools`, so the shell resolves through the factory
+  // path below rather than being called directly.
+  { key: "__crossConvTools", label: "[CrossConvTools] create/defineTools 失败:", factory: true },
+  // Reporting-chain execution (2026-12-10, phase 3): `run_agent_flow`. Appended last on purpose:
+  // the earlier order is a frozen shadowing contract, and this bundle clashing with none means the
+  // only safe place for a new entry is the tail (before the snapshot).
+  { key: "__agentFlow", label: "[AgentFlow] defineTools 失败:" },
 ];
 
 // Work modes. `confirm` asks before anything with a side effect; `auto` lets file edits through
@@ -128,12 +154,38 @@ export function createAgentRegistry(env: RegistryEnv): AgentRegistryApi {
     for (let i = 0; i < SHELLS.length; i++) {
       const s = SHELLS[i];
       const mod = env.shell(s.key);
-      if (!isToolShell(mod)) {
+      // A factory global is `{ create() }`: call it once here, then treat the result like any
+      // other shell. Doing this in the registry (not at publish time) is what makes the ports
+      // resolve against a fully assembled app facade.
+      let shell: unknown = mod;
+      if (s.factory) {
+        // Absent global and a failing create() are different diagnoses: one means the module did
+        // not load, the other means it loaded but its factory threw. Report them apart.
+        if (!isToolFactory(mod)) {
+          report.push({ name: s.key, ok: false, err: "absent" });
+          continue;
+        }
+        let created: unknown = null;
+        try {
+          created = mod.create();
+        } catch (e) {
+          // A factory that throws is one broken bundle, not the end of the turn.
+          try { console.warn(s.label, e); } catch (e2) { swallow("agent.registry", e2); }
+          report.push({ name: s.key, ok: false, err: "factory-create-failed" });
+          continue;
+        }
+        if (!isToolShell(created)) {
+          report.push({ name: s.key, ok: false, err: "factory-create-failed" });
+          continue;
+        }
+        shell = created;
+      }
+      if (!isToolShell(shell)) {
         report.push({ name: s.key, ok: false, err: "absent" });
         continue;
       }
       try {
-        mod.defineTools(registry);
+        shell.defineTools(registry);
         report.push({ name: s.key, ok: true });
       } catch (e) {
         // One bundle failing must not take the others down; a single duplicate-define throw once

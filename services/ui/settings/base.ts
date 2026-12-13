@@ -42,6 +42,10 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
    * no space and the visible one is always first.
    */
   function mountNeutralCard(): void {
+    deps.copyReady(mountNeutralCardNow);
+  }
+
+  function mountNeutralCardNow(): void {
     services.slotRegistry.declareCard({
       id: "neutralCard",
       slotId: "setChatSlot",
@@ -51,9 +55,7 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
         const shell = services.cardShell.createCardShell({
           id: "neutralCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>基础行为准则',
-          desc: "给助手定的 system 行为准则——语言口吻、事实与诚实、扮演与创作、代码与技术、排版格式。",
           extra: '<div style="margin-top:10px;"><select id="neutralIdSel" style="width:100%;box-sizing:border-box;padding:7px 9px;border-radius:8px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"></select></div>',
-          tip: "文件放在 <code>src/prompts/bases/locked/</code>（规则与 <code>bases/unlocked/</code> 一致：任意 <code>.md</code>/<code>.txt</code>/子目录，id = 文件名）。<b>默认</b> = 排序第一份。切换后<b>下一轮</b>生效。往那里放一个新文件、部署，这里自动多一项。",
         });
         const card = dom.of(shell.card);
         const q = function (id: string): El | null {
@@ -95,6 +97,10 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
    * locked state hides it entirely rather than greying it out.
    */
   function mountBaseIdCard(): void {
+    deps.copyReady(mountBaseIdCardNow);
+  }
+
+  function mountBaseIdCardNow(): void {
     services.slotRegistry.declareCard({
       id: "baseIdCard",
       slotId: "setChatSlot",
@@ -104,9 +110,7 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
         const shell = services.cardShell.createCardShell({
           id: "baseIdCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>基座提示词',
-          desc: "基座提示词是 system 提示词的第一段，所有聊天都吃它——内置模型与自定义直连一样。这里选的是它的版本。",
           extra: '<div style="margin-top:10px;"><select id="baseIdSel" style="width:100%;box-sizing:border-box;padding:7px 9px;border-radius:8px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"></select></div>',
-          tip: "选项就是 <code>src/prompts/bases/unlocked/</code> 里的文件名（<b>默认</b> = 排序第一份；想让某份当默认，就在它名字最前面加个数字）。切换后<b>下一轮</b>生效。往那里放一个新 <code>.md</code>，部署后这里自动多一项。锁定态走的是另一套「基础行为准则」（<code>bases/locked/</code>），与本卡互斥显示。",
         });
         const card = dom.of(shell.card);
         const q = function (id: string): El | null {
@@ -148,14 +152,14 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
           wrap.style.cssText = "margin-top:12px;";
           const lab = dom.make("div");
           lab.style.cssText = "font-size:12px;opacity:.65;margin-bottom:5px;";
-          lab.textContent = "自定义目录（src/prompts/custom/）";
+          lab.textContent = "自定义目录";
           wrap.appendChild(lab);
           const cs = dom.make("select");
           cs.id = "customBaseIdSel";
           cs.style.cssText = "width:100%;box-sizing:border-box;padding:7px 9px;border-radius:8px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;";
           const cids = constants.customIds;
           if (!cids.length) {
-            domSvc.setHtml(cs, domSvc.htmlRaw('<option value="">（目录为空 —— 把 .md / .txt 放进去并部署）</option>'));
+            domSvc.setHtml(cs, domSvc.htmlRaw('<option value="">目录为空</option>'));
             cs.disabled = true;
           } else {
             cs.innerHTML =
@@ -199,6 +203,10 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
    */
   function mountBaseRegistryCard(): void {
     if (!constants.baseSwitchMode) return;
+    deps.copyReady(mountBaseRegistryCardNow);
+  }
+
+  function mountBaseRegistryCardNow(): void {
     services.slotRegistry.declareCard({
       id: "baseRegistryCard",
       slotId: "setChatSlot",
@@ -207,9 +215,7 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
         const shell = services.cardShell.createCardShell({
           id: "baseRegistryCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5h6l1.6 2h9.4v9a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 18.5v-11z"/><path d="M3.5 7.5V6a1.5 1.5 0 0 1 1.5-1.5h4"/></svg>基座目录',
-          desc: "两套目录，二选一：<b>内置</b>读 <code>src/prompts/bases/</code>，<b>自定义</b>读 <code>src/prompts/custom/</code>。选定目录后再到下面「基座提示词」卡里挑具体哪一份。",
-          extra: '<div style="margin-top:10px;"><select id="baseRegistrySel" style="width:100%;box-sizing:border-box;padding:7px 9px;border-radius:8px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"><option value="">内置（src/prompts/bases/）</option><option value="custom">自定义（src/prompts/custom/）</option></select></div>',
-          tip: "切换后<b>下一轮</b>生效。两套目录各自记住选择，来回切不会丢；目录为空时使用默认档。",
+          extra: '<div style="margin-top:10px;"><select id="baseRegistrySel" style="width:100%;box-sizing:border-box;padding:7px 9px;border-radius:8px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"><option value="">内置</option><option value="custom">自定义</option></select></div>',
         });
         const card = dom.of(shell.card);
         const q = function (id: string): El | null {
@@ -241,6 +247,10 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
    * card must not silently forward queries. Ordinary chat only; Agent mode already has web_search.
    */
   function mountWebSearchCard(): void {
+    deps.copyReady(mountWebSearchCardNow);
+  }
+
+  function mountWebSearchCardNow(): void {
     services.slotRegistry.declareCard({
       id: "webSearchCard",
       slotId: "setChatSlot",
@@ -249,11 +259,9 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
         const shell = services.cardShell.createCardShell({
           id: "webSearchCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>联网搜索',
-          desc: "开启后，普通聊天遇到需要实时信息的问题（新闻、价格、版本、赛事…）时会自己搜索再回答，并在引用处附来源链接。搜索由<b>你自己的 Worker</b> 执行 —— 官方 API 里没有内置搜索，这里是把搜索工具挂在聊天请求上、由 Worker 侧跑。",
           extra: '<div class="rowline"><div class="toggle"><input type="checkbox" id="webSearchToggle"><label for="webSearchToggle">启用联网搜索</label></div>'
-            + '<div class="toggle" style="margin-top:6px;"><input type="checkbox" id="webSearchDeepToggle"><label for="webSearchDeepToggle">深度搜索（DeepSeek / Exa，按次计费；DeepSeek ≈¥0.005/次）</label></div></div>'
-            + '<div id="webSearchStatus" style="font-size:11px;color:var(--muted);margin-top:8px;"></div>',
-          tip: "默认走免费的 DuckDuckGo,它不通时自动改用 <b>Bing</b>(同样免费);勾了「深度搜索」且 Worker 侧配了 <code>DEEPSEEK_SEARCH_API_KEY</code>（或复用 <code>DEEPSEEK_API_KEY</code>）时优先走 DeepSeek 搜索（<code>wrangler secret put DEEPSEEK_SEARCH_API_KEY</code>）；否则配了 <code>EXA_API_KEY</code> 走 Exa；都没配或调用失败则自动降级。开了联网的回复会比平时慢一些——要多 1~2 轮「搜索 + 复述结果」。查询词会发到你自己的 Worker 再转给搜索服务;Agent 模式的 <code>web_search</code> 工具不受此开关影响。",
+            + '<div class="toggle" style="margin-top:6px;"><input type="checkbox" id="webSearchDeepToggle"><label for="webSearchDeepToggle">深度搜索</label></div></div>'
+            + '<div id="webSearchStatus" class="field-hint field-hint--mt8"></div>',
         });
         const card = dom.of(shell.card);
         const q = function (id: string): El | null {
@@ -303,6 +311,10 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
    * remaining entry for that ability now that the topbar button means work/roleplay.
    */
   function mountPersonaCard(): void {
+    deps.copyReady(mountPersonaCardNow);
+  }
+
+  function mountPersonaCardNow(): void {
     // The card body order is h4 → toggle row → p → textarea → tip, which the fixed h4/p/extra/tip
     // order cannot express; `lead` is the pre-desc fragment slot. The textarea keeps id
     // customPrompt (app.js wires it by that id) and the toggle keeps useBuiltinToggle.
@@ -315,9 +327,7 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
           id: "personaTemplateCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>网页自定义人物模板',
           lead: '<div class="rowline" style="margin-bottom:8px;"><div class="toggle"><input type="checkbox" id="useBuiltinToggle"><label for="useBuiltinToggle">注入内置角色提示词</label></div></div>',
-          desc: "关掉上面的开关 = 不发送内置的角色提示词，只发下面这段（当前会话有角色卡时，角色卡仍然优先）。适合你想完全接管人设的场合。仅本设备。",
           extra: '<textarea id="customPrompt" rows="5" placeholder="输入自定义人物设定或全局指令…" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;resize:vertical;"></textarea>',
-          tip: "这段只在上面开关关掉时发送；留空 = 不追加任何内容。",
         });
         const card = dom.of(shell.card);
         host.appendChild(card);

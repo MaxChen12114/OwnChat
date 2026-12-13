@@ -19,14 +19,18 @@
 
 ## 当前边界
 
-### 1. `WIRING_PARTS` 已为空
+### 1. `WIRING_PARTS` 只有文件夹知识库一条
 
-`tooling/l0/wiring-parts.mjs` 的 `WIRING_PARTS = {}` 是当前事实：不再有「一个接线由多个 classic
-片段拼成」的登记。三个最早的超大接线——`chat/app.ts → app.js`、`ui/settings.ts → settings.js`、
+`tooling/l0/wiring-parts.mjs` 的 `WIRING_PARTS` 当前只登记 `services/memory/kb-library.ts`：
+`kb/00-core.ts`（存储与引擎端口）→ `kb/10-sources.ts`（三种文件夹源）→ `kb/20-ui.ts`（管理器
+浮层）→ `kb-library.ts`（宿主）。四段共享一个 IIFE，**拼完再剥类型**（每段自己不是可解析文件：
+首段只开 IIFE、宿主只关）；每段首行的 `l0-wiring-part:` 让逐文件语法门跳过，产物整体照常解析。
+
+三个最早的超大接线——`chat/app.ts → app.js`、`ui/settings.ts → settings.js`、
 `tools/agent/tools.ts → tools.js`——改走 `emit.mjs` 的 `SOURCE_PARTS`：宿主只做装配，域工厂按
 目录拆成独立 TS 文件（`services/chat/app/`、`services/ui/settings/`、
-`services/tools/agent/tools/`），接线壳只剩平台端口与冻结名发布。`WIRING_PARTS` 保留为将来
-classic 片段拆分的扩展点，不是历史残留。
+`services/tools/agent/tools/`），接线壳只剩平台端口与冻结名发布。`WIRING_PARTS` 保留为
+classic 接线拆分的扩展点，不是历史残留。
 
 ### 2. 大接线统一成「`deps.ts` + TS 域工厂 + <100 行接线壳」
 

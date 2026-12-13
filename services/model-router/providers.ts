@@ -86,6 +86,12 @@ export interface CustomProvider {
   supportsThinking: boolean;
   thinkingStyle: string;
   needsReasoningHistory: boolean;
+  /**
+   * 上游协议（2026-12-07）。缺省 "chat" = OpenAI Chat Completions，走 Worker 的逐字节透传，
+   * 零 CPU 开销。"anthropic" / "gemini" 走 services/gateway/relay 的编解码中继。
+   * 与 Worker 侧 src/model/providers.ts 的 normalizeWire 同口径：只认这三个值。
+   */
+  wire?: string;
   models: ModelEntry[];
   disabled: { [modelId: string]: unknown };
   updatedAt: number;
@@ -201,6 +207,10 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
       supportsThinking: thinkStyle !== "none",
       thinkingStyle: thinkStyle,
       needsReasoningHistory: !!rec.needsReasoningHistory,
+      // 上游协议：只认三个值，其余落回 chat（与 Worker 的 normalizeWire 同口径）。
+      // 漏了这一步的话 normalizeCustom 是逐字段重建的，wire 会被静默丢掉——
+      // 用户在设置里选了 anthropic，存盘后就变回 chat，症状是「选了但没生效」。
+      wire: rec.wire === "anthropic" || rec.wire === "gemini" ? rec.wire : "chat",
       models: normModelList(rec.models),
       disabled: (function () {
         const din = rec.disabled;

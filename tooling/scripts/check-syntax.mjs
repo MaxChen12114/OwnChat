@@ -2,7 +2,8 @@
 //
 // Why `node --check` is not enough here: it under-reports. Measured against a positive control, a
 // file holding `export default {...}` plus one extra `}` exits 0 under `node --check xxx.js` while
-// executing or bundling it reports `Unexpected "}"`. With no package.json, Node guesses ESM vs CJS
+// executing or bundling it reports `Unexpected "}"`. With no package.json at the repo root (the only
+// manifest here is tooling/typecheck/package.json, home of the type ratchet), Node guesses ESM vs CJS
 // and that probe path swallows the error — a check that goes green for the wrong reason is worse
 // than none. That is how a stray `}` reached src/worker.js (now .ts) on 2026-10-05 and was caught only by
 // wrangler's esbuild. Renaming the same file to .mjs does make `--check` fail, so ESM sources are
@@ -27,8 +28,8 @@ import path from "node:path";
 import vm from "node:vm";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
-// Type stripping is the Node 22.13+ built-in. CI runs Node 20, so the skip is explicit and
-// counted, never silent.
+// Type stripping is the Node 22.13+ built-in. CI runs Node 24 (verify.yml's setup-node), so the
+// skip below only fires on an older local runtime; it is explicit and counted, never silent.
 import * as nodeModule from "node:module";
 
 const HERE = import.meta.dirname;
@@ -141,11 +142,16 @@ try {
       if (ext === ".mjs" || isEsm(code)) checkModule(rel, code);
       else checkClassic(rel, code);
     } else if (ext === ".ts") {
-      // Node 22.13+ ships type stripping. Environments without the API (CI runs Node 20) skip the
-      // file and count it in `tsSkipped`; a skip is reported, never passed off as a pass.
+      // 2026-12-08 接线片段也是 .ts：00-core 只开 IIFE、宿主只关，单独剥离是语法错误。标记与 .js
+      // 片段同一口径：跳过并计数，整体产物由 public/ 分支解析。
+      const source = fs.readFileSync(abs, "utf8");
+      if (source.startsWith("/* l0-wiring-part:")) { wiringPartsSkipped++; continue; }
+      // Node 22.13+ ships type stripping. CI runs Node 24, so the skip here normally only fires on an
+      // older local runtime; either way the file is counted in `tsSkipped` and reported, never passed
+      // off as a pass.
       let stripped;
       try {
-        stripped = stripTypes(fs.readFileSync(abs, "utf8"));
+        stripped = stripTypes(source);
       } catch (e) {
         // The stripper doubles as the TS parser, so syntax errors surface here. Record per file
         // instead of aborting the whole sweep on the first one.

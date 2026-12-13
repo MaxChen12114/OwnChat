@@ -91,10 +91,10 @@ export function createConvListRows(deps: ConvListDeps, state: ConvListState, mou
     el.textContent = "";
     const nb = deps.make("button");
     nb.type = "button";
-    nb.className = "conv-new";
+    nb.className = "sb-row conv-new";
     domSvc.setHtml(
       nb,
-      domSvc.frag(domSvc.htmlTrusted(CL_ICON_NEW, "icon:repository-table"), domSvc.el("span", {}, "新建会话")),
+      domSvc.frag(domSvc.htmlTrusted(CL_ICON_NEW, "icon:repository-table"), domSvc.el("span", {}, deps.t("convList.new"))),
     );
     nb.addEventListener("click", () => {
       deps.appCreate("");
@@ -106,7 +106,7 @@ export function createConvListRows(deps: ConvListDeps, state: ConvListState, mou
     if (!list.length) {
       const em = deps.make("div");
       em.className = "conv-empty";
-      em.textContent = "还没有会话。点上方「新建会话」开始。";
+      em.textContent = deps.t("convList.empty");
       el.appendChild(em);
       return;
     }
@@ -121,12 +121,12 @@ export function createConvListRows(deps: ConvListDeps, state: ConvListState, mou
       const main = domSvc.el("span", { class: "conv-main" });
       const top = domSvc.el("span", { class: "conv-top" });
       top.appendChild(domSvc.el("span", { class: "conv-name" }, String(c.name == null ? "" : c.name)));
-      if (c.running) top.appendChild(domSvc.el("span", { class: "conv-run", attrs: { title: "后台生成中" } }));
+      if (c.running) top.appendChild(domSvc.el("span", { class: "conv-run", attrs: { title: deps.t("convList.running") } }));
       top.appendChild(domSvc.el("span", { class: "conv-time" }, String(clFmtAgo(c.updatedAt || c.createdAt, deps.now()))));
       main.appendChild(top);
       main.appendChild(domSvc.el("span", { class: "conv-prev" }, clPreviewOf(c.count, c.preview)));
       row.appendChild(main);
-      row.appendChild(domSvc.el("button", { attrs: { type: "button", class: "conv-more", title: "更多" } }, "⋯"));
+      row.appendChild(domSvc.el("button", { attrs: { type: "button", class: "conv-more", title: deps.t("convList.more") } }, "⋯"));
       row.addEventListener("click", (e) => {
         const target = e.target;
         const closest =
@@ -160,7 +160,7 @@ export function createConvListRows(deps: ConvListDeps, state: ConvListState, mou
     menu.className = "conv-menu";
     const rn = deps.make("button");
     rn.type = "button";
-    rn.textContent = "重命名";
+    rn.textContent = deps.t("convList.rename");
     rn.addEventListener("click", () => {
       closeMenu();
       startRename(row, c);
@@ -168,7 +168,7 @@ export function createConvListRows(deps: ConvListDeps, state: ConvListState, mou
     const del = deps.make("button");
     del.type = "button";
     del.className = "danger";
-    del.textContent = "删除会话";
+    del.textContent = deps.t("convList.delete");
     del.addEventListener("click", () => {
       closeMenu();
       doDelete(c);
@@ -248,15 +248,17 @@ export function createConvListRows(deps: ConvListDeps, state: ConvListState, mou
     };
     if (fb && hasFn(fb, "confirm")) {
       fb.confirm({
-        title: "删除会话",
-        message: "确定删除「" + c.name + "」吗?" + (c.count ? "该会话的 " + c.count + " 条消息将被删除," : "") + "此操作不可撤销(云端备份同时删除)。",
-        okText: "删除",
-        cancelText: "取消",
+        title: deps.t("convList.deleteTitle"),
+        message: c.count
+          ? deps.t("convList.deleteMessageWithCount", { name: c.name, count: c.count })
+          : deps.t("convList.deleteMessage", { name: c.name }),
+        okText: deps.t("convList.delete"),
+        cancelText: deps.t("common.cancel"),
         danger: true,
       }).then((ok) => {
         if (ok) go();
       });
-    } else if (deps.confirmDialog("确定删除「" + c.name + "」吗?")) {
+    } else if (deps.confirmDialog(deps.t("convList.deleteShort", { name: c.name }))) {
       go();
     }
   }

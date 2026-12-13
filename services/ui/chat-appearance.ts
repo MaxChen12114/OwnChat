@@ -16,6 +16,8 @@
  * @module services/ui/chat-appearance
  */
 
+import { chatFontFamilyRule, chatTextFxRule } from "./chat-appearance-rules";
+
 export interface AppearanceRoot {
   style?: { setProperty(name: string, value: string): void; removeProperty(name: string): void };
   setAttribute?(name: string, value: string): void;
@@ -57,18 +59,40 @@ export interface ChatAppearanceApi {
   applyAll(doc?: AppearanceDoc | null): void;
 }
 
-const APPEARANCE_LS_FONT = "cfw_chat_font_family_v1";
-const APPEARANCE_LS_FX = "cfw_chat_text_fx_v1";
+// 2026-12-06：key、字长上限、特效白名单都改读 chat-appearance-rules.ts 的单一权威。
+// 这里曾各自写死一份（key 两处、白名单三处），设置面板换一处值就会与本模块读的形态不一致。
+//
+// 为什么用 getter 而不是 `const X = chatFontFamilyRule().key`：本文件是宿主，权威是它的
+// SOURCE_PARTS 片段，发射器把片段拼在宿主**之后**。宿主在装载时立刻 createChatAppearance()，
+// 那一刻片段里的 const 还在 TDZ —— 模块顶层的求值同样是「装载时」，所以顶层 const 一样会炸
+// （实测：Cannot access 'CHAT_FONT_FAMILY' before initialization）。
+// getter 把读取推迟到属性被访问时，那时整个 IIFE 早已求值完毕。
 const APPEARANCE_FX: Record<string, string> = { off: "无", soft: "轻", strong: "强" };
-const APPEARANCE_MAX_FONT_LEN = 200;
+
+/** 见上方说明：这三个值必须延迟到访问时读，不能写成顶层 const。 */
+const appearanceKeys = {
+  get font(): string { return chatFontFamilyRule().key; },
+  get fx(): string { return chatTextFxRule().key; },
+  get maxFontLen(): number { return chatFontFamilyRule().maxLen; },
+};
+
+/** The same list the settings dropdown renders, so the two never drift. */
+/**
+ * The default sans stack every preset must end with. A preset that ends in the bare generic
+ * `serif` makes a phone without the named CJK face fall back to Times, which is why the old
+ * serif presets turned into an unreadable Latin serif on mobile. The stack below is the same one
+ * `--chat-font-family` falls back to in styles.css (`:root`), duplicated here because the preset
+ * has to be a complete, self-contained `font-family` value.
+ */
+const DEFAULT_SANS_STACK = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 
 /** The same list the settings dropdown renders, so the two never drift. */
 const APPEARANCE_PRESETS: FontPreset[] = [
   { value: "", label: "系统默认（苹方/微软雅黑）" },
-  { value: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif', label: "圆体（PingFang）" },
-  { value: '"Noto Serif SC", "Source Han Serif SC", "SimSun", serif', label: "宋体（Noto Serif）" },
-  { value: '"Kaiti SC", "STKaiti", KaiTi, serif', label: "楷体（Kaiti）" },
-  { value: "FangSong, STFangsong, serif", label: "仿宋（FangSong）" },
+  { value: DEFAULT_SANS_STACK, label: "圆体（PingFang）" },
+  { value: '"Noto Serif SC", "Source Han Serif SC", "SimSun", "Songti SC", ' + DEFAULT_SANS_STACK, label: "宋体（Noto Serif）" },
+  { value: '"Kaiti SC", "STKaiti", KaiTi, ' + DEFAULT_SANS_STACK, label: "楷体（Kaiti）" },
+  { value: "FangSong, STFangsong, " + DEFAULT_SANS_STACK, label: "仿宋（FangSong）" },
   { value: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", label: "等宽（Monospace）" },
 ];
 
@@ -81,22 +105,42 @@ export function createChatAppearance(env: AppearanceEnv): ChatAppearanceApi {
   function sanitizeFont(value: unknown): string {
     let s = text(value).trim();
     if (!s) return "";
-    s = s.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[;{}<>]/g, "").slice(0, APPEARANCE_MAX_FONT_LEN).trim();
+    s = s.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[;{}<>]/g, "").slice(0, appearanceKeys.maxFontLen).trim();
     return s;
   }
 
+  /**
+   * Read the stored family, sanitise it, and heal the stored value when it is not the sanitised
+   * shape. Empty or illegal-only input means "default sans" and the key is removed, so the
+   * generated head guard and the runtime cannot disagree about what the user picked. A storage
+   * failure keeps the session usable: the clean value is still applied.
+   */
   function readFont(): string {
+    let raw = "";
     try {
-      return sanitizeFont(env.storage.getItem(APPEARANCE_LS_FONT) || "");
+      raw = env.storage.getItem(appearanceKeys.font) || "";
     } catch (e) {
       return "";
     }
+    const clean = sanitizeFont(raw);
+    if (clean !== raw) {
+      try {
+        if (clean) env.storage.setItem(appearanceKeys.font, clean);
+        else env.storage.removeItem(appearanceKeys.font);
+      } catch (e) {
+        // Storage can be blocked; the sanitised value is still applied below.
+      }
+    }
+    return clean;
   }
 
   function readFx(): string {
     try {
-      const v = env.storage.getItem(APPEARANCE_LS_FX) || "off";
-      return APPEARANCE_FX[v] ? v : "off";
+      // 权威白名单：chatTextFxRule().values。APPEARANCE_FX 只负责中文标签，不参与判定，
+      // 所以两者不可能再分叉（原来白名单分别写在这里和 settings/page.ts 里）。
+      const rule = chatTextFxRule();
+      const v = env.storage.getItem(appearanceKeys.fx) || rule.fallback;
+      return (rule.values as readonly string[]).indexOf(v) >= 0 ? v : rule.fallback;
     } catch (e) {
       return "off";
     }
@@ -140,8 +184,8 @@ export function createChatAppearance(env: AppearanceEnv): ChatAppearanceApi {
   function setFont(font: unknown): string {
     const s = sanitizeFont(font);
     try {
-      if (s) env.storage.setItem(APPEARANCE_LS_FONT, s);
-      else env.storage.removeItem(APPEARANCE_LS_FONT);
+      if (s) env.storage.setItem(appearanceKeys.font, s);
+      else env.storage.removeItem(appearanceKeys.font);
     } catch (e) {
       // Storage can be blocked; the value is still applied for this session.
     }
@@ -152,7 +196,7 @@ export function createChatAppearance(env: AppearanceEnv): ChatAppearanceApi {
   function setFx(fx: unknown): string {
     const v = APPEARANCE_FX[text(fx)] ? text(fx) : "off";
     try {
-      env.storage.setItem(APPEARANCE_LS_FX, v);
+      env.storage.setItem(appearanceKeys.fx, v);
     } catch (e) {
       // Same as setFont.
     }
@@ -166,11 +210,14 @@ export function createChatAppearance(env: AppearanceEnv): ChatAppearanceApi {
   }
 
   return {
-    LS_FONT: APPEARANCE_LS_FONT,
-    LS_FX: APPEARANCE_LS_FX,
+    // 这三个也是 getter：createChatAppearance 在**装载时**就被调用（模块顶层那句
+    // `createChatAppearance(...)`），那时片段里的 const 还在 TDZ。属性改成 getter 后，
+    // 读取发生在外部真正用到 LS_FONT / MAX_FONT_LEN 的时候。
+    get LS_FONT() { return appearanceKeys.font; },
+    get LS_FX() { return appearanceKeys.fx; },
     FX: APPEARANCE_FX,
     PRESETS: APPEARANCE_PRESETS,
-    MAX_FONT_LEN: APPEARANCE_MAX_FONT_LEN,
+    get MAX_FONT_LEN() { return appearanceKeys.maxFontLen; },
     sanitizeFont: sanitizeFont,
     readFont: readFont,
     readFx: readFx,

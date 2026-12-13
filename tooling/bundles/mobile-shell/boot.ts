@@ -13,7 +13,7 @@ import { html, win } from "./env";
 import { homeCapsule, placeCapsule, setCapsule } from "./capsule";
 import { homeStage, setConsole } from "./console-drawer";
 import { go } from "./nav";
-import { patchPanel, unpatchPanel } from "./panel";
+import { patchPanelWhenReady, unpatchPanel } from "./panel";
 import { build } from "./shell-dom";
 import { showTab } from "./stage";
 import { renderWork } from "./work";
@@ -48,7 +48,7 @@ export function apply(): void {
   html.classList.add("shell-mobile");
   go(state.current);
   placeCapsule();
-  patchPanel();             // 手机端 panel-host 未起，补齐内容画布契约
+  patchPanelWhenReady();     // 手机端 panelSvc 由 runtimeCore 晚挂载：补契约定时重试到出现为止
   if (bootConsole) { setConsole(true); bootConsole = false; }
   if (bootCap) { setCapsule(true); bootCap = false; }
 }

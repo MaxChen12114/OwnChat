@@ -134,6 +134,11 @@ export function resolveBackupDeps(): BackupDeps {
       }
       const el = doc.createElement("script");
       el.src = src;
+      // 2026-12-07：按需加载的产物（zip-read / zip-write）已改为 ESM 形态，顶层带 `export`。
+      // 经典 <script> 遇到 export 直接 SyntaxError（实测：备份导出会整体失效）。
+      // 统一按 module 加载：ESM 产物必须如此；经典 IIFE 产物作为 module 执行同样合法
+      // （无 export、window 赋值照旧），所以这里不需要按 URL 分流。
+      el.type = "module";
       el.onload = function () {
         resolve();
       };
@@ -189,6 +194,8 @@ export function resolveBackupDeps(): BackupDeps {
 
   return {
     dom: dom,
+    // 2026-12-07 回退：曾尝试直接 import createEscape()，但 services/** 产物是经典脚本
+    // （IIFE），emit 会把值导入原样带进拼接结果，导致产物语法错误。运行期仍走注册表。
     get escapeSvc() {
       return window.hostApi.service("escapeSvc");
     },

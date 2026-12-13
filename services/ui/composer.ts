@@ -22,10 +22,12 @@
  * @module services/ui/composer
  */
 import type { ComposerDeps, El } from "./composer/deps";
+import { elOf } from "./composer/deps";
 import { mountSendButton } from "./composer/send-button";
 import { mountKeyboard } from "./composer/keyboard";
 import { mountMention } from "./composer/mention";
 import type { MentionKeyEvent } from "./composer/mention";
+import { mountPhone } from "./composer/phone";
 import { mountVoice } from "./composer/voice";
 
 /** What the send button means right now. */
@@ -173,6 +175,8 @@ export interface ComposerHost {
 /** The instance `create` returns; the key set is frozen (page code destructures it). */
 export interface ComposerApi {
   updateSendBtnState(): void;
+  /** The app accepted the turn and cleared the box; collapse the empty phone card. */
+  noteSendCommitted(): void;
   wireInput(): void;
   setupResizeObserver(): void;
   setupViewportListener(): void;
@@ -225,7 +229,38 @@ function createComposer(deps: ComposerDeps): ComposerProduct {
     });
     const keyboard = mountKeyboard(deps, { composer: composerEl, onLayoutChange: onLayoutChange });
     const mention = mountMention(deps, { input: inputEl, isGroupChatActive: isGroupChatActive, getSceneCards: getSceneCards });
-    const voice = mountVoice(deps, { input: inputEl, composer: composerEl });
+    // The phone presentation (collapsed bar / expanded card / voice panel) owns the mobile order
+    // and the state attribute; voice.ts reports its panel transitions into it.
+    const doc = deps.doc;
+    const byId = (id: string): El | null => {
+      try {
+        return doc && typeof doc.getElementById === "function" ? doc.getElementById(id) : null;
+      } catch (e) {
+        return null;
+      }
+    };
+    const phone = mountPhone(deps, {
+      input: inputEl,
+      composer: composerEl,
+      attach: byId("composerAttachBtn"),
+      file: byId("composerAttachInput"),
+      think: byId("thinkToggle"),
+      send: sendBtn,
+      panelNode: () => {
+        if (!composerEl) return null;
+        if (typeof composerEl.querySelector === "function") {
+          return elOf(composerEl.querySelector(".voice-panel"));
+        }
+        const kids = composerEl.children;
+        const len = kids ? kids.length : 0;
+        for (let i = 0; i < len; i++) {
+          const kid = elOf(kids[i]);
+          if (kid && kid.className === "voice-panel") return kid;
+        }
+        return null;
+      },
+    });
+    const voice = mountVoice(deps, { input: inputEl, composer: composerEl, send: sendBtn, phone: phone });
 
     // Mounted at boot: every app shell calls create() early, and index.html stays free of a
     // control most platforms cannot honour. Failure is contained — a missing media query or a
@@ -233,9 +268,14 @@ function createComposer(deps: ComposerDeps): ComposerProduct {
     try {
       voice.setupVoiceInput();
     } catch (e) { swallow("ui.composer", e); }
+    // Even a host without Web Speech gets the collapsed phone bar (attach + placeholder).
+    try {
+      phone.applyLayout();
+    } catch (e) { swallow("ui.composer", e); }
 
     return {
       updateSendBtnState: send.updateSendBtnState,
+      noteSendCommitted: phone.noteSendCommitted,
       wireInput: send.wireInput,
       setupResizeObserver: keyboard.setupResizeObserver,
       setupViewportListener: keyboard.setupViewportListener,

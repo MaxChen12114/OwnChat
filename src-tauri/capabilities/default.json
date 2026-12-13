@@ -1,7 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "内置页面（main / panel）的能力集。T4-B 固定 origin 后这是唯一被授权的源：页面永远从随包 public/ 加载，宿主只通过 HTTP 基址参与，所以这里给的是整个应用真正可调用的命令面（旧 remote.json 已删除，不再有远端源授权）。",
+  "description": "内置页面（main / panel）的能力集。页面可以从两个 origin 加载：随包兜底页（tauri://localhost / http://tauri.localhost）与本地 sidecar 托管的下载版 UI（http://127.0.0.1:8787）。两者是同一份应用、同一套命令面，所以本 capability 同时声明 local 与 remote，避免维护第二份权限清单。远端只限回环地址的固定端口（services.rs 的 host 服务），不是任意远端源。",
+  "local": true,
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:8787"
+    ]
+  },
   "windows": [
     "main",
     "panel"

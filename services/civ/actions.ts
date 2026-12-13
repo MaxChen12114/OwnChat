@@ -11,6 +11,7 @@
 
 import type {
   ActionApi,
+  Copy,
   ActionDeps,
   CasusBelliContext,
   ChannelKind,
@@ -75,17 +76,18 @@ export function createActions(deps: ActionDeps): ActionApi {
 
   function reject(
     intent: CivIntent,
-    reason: string,
+    reason: Copy | null,
     tick: number,
     events: CivEvent[],
     rejected: RejectedIntent[],
   ): void {
-    rejected.push({ type: intent.type, faction: intent.faction, reason });
+    const copy = reason === null ? { key: "civ.actions.unknownFailure" } : reason;
+    rejected.push({ type: intent.type, faction: intent.faction, reason: copy });
     events.push({
       type: "intent_rejected",
       tick,
       faction: intent.faction,
-      reason,
+      reason: copy,
       data: { intentType: intent.type },
     });
   }
@@ -132,8 +134,9 @@ export function createActions(deps: ActionDeps): ActionApi {
   ): void {
     const kindRule = findProposalRule(rules, kind);
     if (kindRule === null) {
-      rejected.push({ type: intentType, faction: from, reason: "未知提案类型: " + kind });
-      events.push({ type: "intent_rejected", tick, faction: from, reason: "未知提案类型: " + kind });
+      const unknown = { key: "civ.diplomacy.unknownProposal", params: { kind } };
+      rejected.push({ type: intentType, faction: from, reason: unknown });
+      events.push({ type: "intent_rejected", tick, faction: from, reason: unknown });
       return;
     }
     const proposed = diplomacy.propose(diploState, { from, to, kind, terms, messageRefs: refs }, tick);
@@ -147,7 +150,7 @@ export function createActions(deps: ActionDeps): ActionApi {
       const active = war.find(warState, from, to);
       if (active === null) {
         diplomacy.withdraw(diploState, proposal.id, tick);
-        const reason = "当前没有可结束的战争";
+        const reason = { key: "civ.actions.noWarToEnd" };
         rejected.push({ type: intentType, faction: from, reason });
         events.push({ type: "intent_rejected", tick, faction: from, reason });
         return;
@@ -204,7 +207,7 @@ export function createActions(deps: ActionDeps): ActionApi {
           effect.resource === undefined ||
           effect.amount === undefined
         ) {
-          events.push({ type: "settlement_failed", tick, reason: "资源条款字段不完整" });
+          events.push({ type: "settlement_failed", tick, reason: { key: "civ.actions.settlementIncomplete" } });
           continue;
         }
         const cost: ResourceMap = {};
@@ -214,7 +217,7 @@ export function createActions(deps: ActionDeps): ActionApi {
             type: "settlement_failed",
             tick,
             faction: effect.from,
-            reason: "赔款方资源不足: " + effect.resource,
+            reason: { key: "civ.actions.payerShort", params: { resource: effect.resource } },
           });
           continue;
         }
@@ -284,18 +287,18 @@ export function createActions(deps: ActionDeps): ActionApi {
     const actor = state.faction(world, from);
     const target = state.faction(world, to);
     if (actor === null || target === null) {
-      rejected.push({ type: intentType, faction: from, reason: "派系不存在" });
+      rejected.push({ type: intentType, faction: from, reason: { key: "civ.actions.factionMissing" } });
       return;
     }
     const status = diplomacy.status(diploState, from, to);
     if (status === "war") {
-      rejected.push({ type: intentType, faction: from, reason: "双方已经在战争中" });
-      events.push({ type: "intent_rejected", tick, faction: from, reason: "双方已经在战争中" });
+      rejected.push({ type: intentType, faction: from, reason: { key: "civ.war.alreadyAtWar" } });
+      events.push({ type: "intent_rejected", tick, faction: from, reason: { key: "civ.war.alreadyAtWar" } });
       return;
     }
     if (status === "ceasefire") {
-      rejected.push({ type: intentType, faction: from, reason: "停火期内不能宣战" });
-      events.push({ type: "intent_rejected", tick, faction: from, reason: "停火期内不能宣战" });
+      rejected.push({ type: intentType, faction: from, reason: { key: "civ.actions.ceasefireDeclare" } });
+      events.push({ type: "intent_rejected", tick, faction: from, reason: { key: "civ.actions.ceasefireDeclare" } });
       return;
     }
     const obligation = diplomacy.findObligation(diploState, from, to, "no_attack");
@@ -395,18 +398,18 @@ export function createActions(deps: ActionDeps): ActionApi {
   ): void {
     const active = war.find(warState, from, to);
     if (active === null) {
-      rejected.push({ type: intentType, faction: from, reason: "双方不在战争中" });
-      events.push({ type: "intent_rejected", tick, faction: from, reason: "双方不在战争中" });
+      rejected.push({ type: intentType, faction: from, reason: { key: "civ.actions.notAtWar" } });
+      events.push({ type: "intent_rejected", tick, faction: from, reason: { key: "civ.actions.notAtWar" } });
       return;
     }
     if (active.status !== "active") {
-      rejected.push({ type: intentType, faction: from, reason: "战争不在交战状态" });
-      events.push({ type: "intent_rejected", tick, faction: from, reason: "战争不在交战状态" });
+      rejected.push({ type: intentType, faction: from, reason: { key: "civ.war.notActive" } });
+      events.push({ type: "intent_rejected", tick, faction: from, reason: { key: "civ.war.notActive" } });
       return;
     }
     if (active.lastBattleTick === tick) {
-      rejected.push({ type: intentType, faction: from, reason: "本回合已经打过一场" });
-      events.push({ type: "intent_rejected", tick, faction: from, reason: "本回合已经打过一场" });
+      rejected.push({ type: intentType, faction: from, reason: { key: "civ.war.battleThisTurn" } });
+      events.push({ type: "intent_rejected", tick, faction: from, reason: { key: "civ.war.battleThisTurn" } });
       return;
     }
     const rng = state.rng(world.seed, "battle", tick, active.id);
@@ -462,8 +465,8 @@ export function createActions(deps: ActionDeps): ActionApi {
         if (candidate !== null && (candidate.mode === "peace" || candidate.mode === "ceasefire")) {
           const active = war.find(warState, known.from, known.to);
           if (active === null) {
-            rejected.push({ type: intentType, faction: responder, reason: "当前没有可结束的战争" });
-            events.push({ type: "intent_rejected", tick, faction: responder, reason: "当前没有可结束的战争" });
+            rejected.push({ type: intentType, faction: responder, reason: { key: "civ.actions.noWarToEnd" } });
+            events.push({ type: "intent_rejected", tick, faction: responder, reason: { key: "civ.actions.noWarToEnd" } });
             return;
           }
           if (candidate.mode === "peace") {
@@ -516,7 +519,7 @@ export function createActions(deps: ActionDeps): ActionApi {
       } else if (kindRule.mode === "peace") {
         const active = war.find(warState, proposal.from, responder);
         if (active === null) {
-          events.push({ type: "peace_failed", tick, faction: responder, reason: "战争已不存在" });
+          events.push({ type: "peace_failed", tick, faction: responder, reason: { key: "civ.actions.warGone" } });
         } else {
           const check = war.validatePeace(warState, active.id, proposal.terms, rules.war, world, proposal.from);
           if (!check.ok) {
@@ -584,12 +587,12 @@ export function createActions(deps: ActionDeps): ActionApi {
     intentType: string,
   ): void {
     if (!Number.isInteger(amount) || amount <= 0) {
-      rejected.push({ type: intentType, faction: from, reason: "招募人数必须是正整数" });
-      events.push({ type: "intent_rejected", tick, faction: from, reason: "招募人数必须是正整数" });
+      rejected.push({ type: intentType, faction: from, reason: { key: "civ.actions.recruitPositive" } });
+      events.push({ type: "intent_rejected", tick, faction: from, reason: { key: "civ.actions.recruitPositive" } });
       return;
     }
     if (amount > rules.economy.maxRecruitPerTurn) {
-      const reason = "单回合招募上限 " + rules.economy.maxRecruitPerTurn;
+      const reason = { key: "civ.actions.recruitLimit", params: { max: rules.economy.maxRecruitPerTurn } };
       rejected.push({ type: intentType, faction: from, reason });
       events.push({ type: "intent_rejected", tick, faction: from, reason });
       return;
@@ -599,7 +602,7 @@ export function createActions(deps: ActionDeps): ActionApi {
       cost[key] = rules.economy.recruitCostPerSoldier[key] * amount;
     }
     if (!state.canAfford(world, from, cost)) {
-      const reason = "资源不足以招募 " + amount + " 兵";
+      const reason = { key: "civ.actions.recruitCost", params: { amount } };
       rejected.push({ type: intentType, faction: from, reason });
       events.push({ type: "intent_rejected", tick, faction: from, reason });
       return;

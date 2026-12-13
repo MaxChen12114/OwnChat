@@ -91,20 +91,20 @@ export function createScenePanel(deps: SceneDeps, api: Scene): ScenePanel {
    */
   function stateLabelMap(): Record<string, string> {
     return {
-      idle: fbSvg('<circle cx="12" cy="12" r="7"/>') + " 待启动",
-      running: fbSvg('<path d="M8 6l9 6-9 6z" fill="currentColor" stroke="none"/>') + " 进行中",
-      paused: fbSvg('<rect x="7" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.6" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none"/>') + " 已暂停",
-      ended: fbSvg('<path d="M6 21V4"/><path d="M6 5h11l-2 3 2 3H6"/>') + " 已结束",
+      idle: fbSvg('<circle cx="12" cy="12" r="7"/>') + " " + deps.t("scene.panel.state.idle"),
+      running: fbSvg('<path d="M8 6l9 6-9 6z" fill="currentColor" stroke="none"/>') + " " + deps.t("scene.panel.state.running"),
+      paused: fbSvg('<rect x="7" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.6" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none"/>') + " " + deps.t("scene.panel.state.paused"),
+      ended: fbSvg('<path d="M6 21V4"/><path d="M6 5h11l-2 3 2 3H6"/>') + " " + deps.t("scene.panel.state.ended"),
     };
   }
 
   /** The end-reason table; unknown reasons fall back through the escaper. */
   function endReasonMap(): Record<string, string> {
     return {
-      max: "达到最大轮数",
-      "end-tag": "AI 触发 [end] 标签",
-      stop: "手动终止",
-      error: "运行出错",
+      max: deps.t("scene.panel.end.maxRounds"),
+      "end-tag": deps.t("scene.panel.end.tag"),
+      stop: deps.t("scene.panel.end.stopped"),
+      error: deps.t("scene.panel.end.error"),
     };
   }
 
@@ -121,7 +121,7 @@ export function createScenePanel(deps: SceneDeps, api: Scene): ScenePanel {
 
   // Group chat and relay share the left/right bubble split; roast alternates sides instead.
   function syncChatMode(mode: string): void {
-    const isRoast = mode === "relay" || mode === "discuss";
+    const isRoast = mode === "relay";
     const body = deps.dom.body();
     if (body) body.setAttribute("data-chat-mode", isRoast ? "roast" : "group");
   }
@@ -143,7 +143,7 @@ export function createScenePanel(deps: SceneDeps, api: Scene): ScenePanel {
   async function handleFbModeChip(next: string): Promise<void> {
     const fb = deps.services.fishbowl();
     if (!fb) {
-      deps.win.alert("鱼缸引擎未加载(fishbowl-engine.js)");
+      deps.win.alert(deps.t("scene.panel.engineMissing"));
       return;
     }
     const cur = fb.getMode();
@@ -152,16 +152,7 @@ export function createScenePanel(deps: SceneDeps, api: Scene): ScenePanel {
     if (st.state === "running" || st.state === "paused") fb.stop();
     if (st.state === "ended" && fb.resetEnded) fb.resetEnded();
     fb.setMode(next);
-    if (next === "discuss") {
-      const topic = await uiPrompt("请输入议题（必填）", { title: "讨论议题", okText: "开始讨论", input: { value: fb.getTopic() || "", placeholder: "例如：今晚谁洗碗" } });
-      if (!topic || !String(topic).trim()) {
-        fb.setMode(cur);
-        renderAll();
-        return;
-      }
-      fb.setTopic(String(topic).trim());
-    }
-    if (next === "relay" || next === "discuss") {
+    if (next === "relay") {
       // Developer mode skips the round cap: the run ends on the model's [end] tag or a manual stop.
       if (deps.win.storageRead(KEY_DEV) === "1") {
         fb.start();
@@ -209,19 +200,39 @@ export function createScenePanel(deps: SceneDeps, api: Scene): ScenePanel {
     updateSpacer();
   }
 
+  /**
+   * The one-time hint shown after the first switch. Each line is its own catalog key, so a
+   * translation can change one step without retyping the whole block.
+   */
+  function multiHintText(): string {
+    const steps = [
+      deps.t("scene.panel.multiHint.howto"),
+      deps.t("scene.panel.multiHint.step1"),
+      deps.t("scene.panel.multiHint.step2"),
+      deps.t("scene.panel.multiHint.step3"),
+      deps.t("scene.panel.multiHint.step4"),
+      deps.t("scene.panel.multiHint.step5"),
+    ].join("\n");
+    return deps.t("scene.panel.multiHint.title") + "\n\n" + steps;
+  }
+
   function wireTopbarToggle(): void {
     const btn = deps.dom.byId("multiAgentToggle");
     if (!btn) return;
+    // The mode card owns its own switch: each card's aria-pressed is independent and two modes can
+    // be on at the same time. The label stays fixed ("多智能体"); swapping it to 单智能体 and
+    // replacing the icon would fight the card's switch.
     function refresh(): void {
       const on = api.isMulti();
-      // Cards built from the sidebar template carry an icon span; the flat button does not.
-      const iconEl = deps.dom.q(btn, ".sidebar-btn-icon");
-      if (iconEl) iconEl.textContent = on ? "👥" : "🧑";
-      else btn.textContent = on ? "👥" : "🧑";
-      const labelEl = deps.dom.q(btn, ".sidebar-btn-label");
-      if (labelEl) labelEl.textContent = on ? "多智能体" : "单智能体";
       btn.classList.toggle("active", on);
       btn.setAttribute("aria-pressed", on ? "true" : "false");
+      const labelEl = deps.dom.q(btn, ".sb-row-label");
+      if (labelEl) {
+        const label = deps.t("scene.panel.multiOn");
+        // The catalog can still be loading on the first paint; writing the raw key would leak
+        // "scene.panel.multiOn" into the drawer. Keep the static HTML copy until t() resolves.
+        if (label && label !== "scene.panel.multiOn" && labelEl.textContent !== label) labelEl.textContent = label;
+      }
     }
     refresh();
     deps.dom.on(btn, "click", function () {
@@ -235,7 +246,7 @@ export function createScenePanel(deps: SceneDeps, api: Scene): ScenePanel {
           // private mode: the hint simply reappears next time
         }
         deps.win.setTimeout(function () {
-          deps.win.alert("已切换为多人场景模式。\n\n玩法：\n① 点 🎭 打开角色面板 →「我的」标签 → 点多张卡的「+场景」加成员\n② 群聊(orchestrate)模式由智能编排自动接力：AI 喊名字让对应角色发言\n③ 吐槽姬/接龙/讨论模式：点输入框上方的群聊控制台切换发言者\n④ 好感度 / 指令模块都按当前发言者处理\n⑤ 与 Agent 模式同开时：多智能体是「给 agent 开的能力」—— 私下小会 / 派子 agent / 请角色上台（设置→Agent 里有开关），时间线仍由主 agent 说话");
+          deps.win.alert(multiHintText());
         }, 100);
       }
     });
@@ -298,21 +309,20 @@ export function createScenePanel(deps: SceneDeps, api: Scene): ScenePanel {
 
     const modes = [
       { id: "orchestrate", label: fbSvg('<path d="M14 5l5 5"/><path d="M4 20l1-4L16 5l3 3L8 19z"/>') + " 编排", title: "你手选下一句由谁说(群聊视觉)" },
-      { id: "relay", label: fbSvg('<path d="M4 12a8 8 0 0 1 13.7-5.7L20 8"/><path d="M20 4v4h-4"/><path d="M20 12a8 8 0 0 1-13.7 5.7L4 16"/><path d="M4 20v-4h4"/>') + " 接龙", title: "AI 轮流自动接龙(吐槽姬视觉)" },
-      { id: "discuss", label: fbSvg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><path d="M12 17v3"/>') + " 讨论", title: "围绕议题自由讨论(吐槽姬视觉)" },
+      { id: "relay", label: fbSvg('<path d="M4 12a8 8 0 0 1 13.7-5.7L20 8"/><path d="M20 4v4h-4"/><path d="M20 12a8 8 0 0 1-13.7 5.7L4 16"/><path d="M4 20v-4h4"/>') + " 接龙", title: "AI 轮流自动接龙，可设议题(吐槽姬视觉)" },
     ];
     const chipsHtml = modes.map(function (m) {
       return '<button class="chip-btn fishbowl-chip' + (m.id === mode ? " active" : "") + '" data-fbmode="' + m.id + '" title="' + safe(m.title) + '">' + m.label + '</button>';
     }).join("");
 
     let statusHtml = "";
-    if (mode === "relay" || mode === "discuss") {
+    if (mode === "relay") {
       if (s.state === "ended" && s.endStats) {
         const e = s.endStats;
-        statusHtml = '<div class="fb-side-ended"><div class="fb-ended-title">' + fbSvg('<path d="M6 21V4"/><path d="M6 5h11l-2 3 2 3H6"/>') + ' 已结束</div><div class="fb-ended-line">共 <b>' + e.totalRounds + '</b> 轮，用时 <b>' + e.durationSec + '</b> 秒</div>' + (mode === "discuss" && e.topic ? '<div class="fb-ended-line">议题:' + safe(e.topic) + '</div>' : "") + '<div class="fb-ended-reason">' + endReasonLabel(e.endReason) + '</div></div>';
+        statusHtml = '<div class="fb-side-ended"><div class="fb-ended-title">' + fbSvg('<path d="M6 21V4"/><path d="M6 5h11l-2 3 2 3H6"/>') + ' 已结束</div><div class="fb-ended-line">共 <b>' + e.totalRounds + '</b> 轮，用时 <b>' + e.durationSec + '</b> 秒</div>' + (e.topic ? '<div class="fb-ended-line">议题:' + safe(e.topic) + '</div>' : "") + '<div class="fb-ended-reason">' + endReasonLabel(e.endReason) + '</div></div>';
       } else {
         const round = deps.win.storageRead(KEY_DEV) === "1" ? (s.round || 0) + "（不限轮，开发者）" : (s.round || 0) + "/" + fb.getMaxRounds();
-        const topic = mode === "discuss" ? fb.getTopic() || "(未设置)" : "";
+        const topic = fb.getTopic();
         const speaker = s.speakerName || "—";
         // Running cost replaces a hard round cap: the user decides when to stop.
         let costLine = "";
@@ -332,7 +342,7 @@ export function createScenePanel(deps: SceneDeps, api: Scene): ScenePanel {
     }
 
     const btns: string[] = [];
-    if (mode === "relay" || mode === "discuss") {
+    if (mode === "relay") {
       const _play = fbSvg('<path d="M8 6l9 6-9 6z" fill="currentColor" stroke="none"/>', { size: 12 });
       const _pause = fbSvg('<rect x="7" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.6" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none"/>', { size: 12 });
       const _stop = fbSvg('<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>', { size: 12 });
@@ -343,7 +353,7 @@ export function createScenePanel(deps: SceneDeps, api: Scene): ScenePanel {
       if (s.state === "running") btns.push('<button class="chip-btn fb-cmd-btn" data-fbcmd="pause">' + _pause + ' 暂停</button>');
       if (s.state === "paused") btns.push('<button class="chip-btn fb-cmd-btn" data-fbcmd="resume">' + _play + ' 继续</button>');
       if (s.state === "running" || s.state === "paused") btns.push('<button class="chip-btn fb-cmd-btn" data-fbcmd="stop">' + _stop + ' 终止</button>');
-      if (mode === "discuss" && s.state !== "ended") btns.push('<button class="chip-btn fb-cmd-btn" data-fbcmd="topic">' + _edit + ' 改议题</button>');
+      if (s.state !== "ended") btns.push('<button class="chip-btn fb-cmd-btn" data-fbcmd="topic">' + _edit + ' 议题</button>');
       if (s.state === "ended") {
         btns.push('<button class="chip-btn fb-cmd-btn fb-primary" data-fbcmd="restart">' + _spark + ' 新一轮</button>');
         btns.push('<button class="chip-btn fb-cmd-btn" data-fbcmd="close">' + _close + ' 关闭</button>');
@@ -449,10 +459,13 @@ export function createScenePanel(deps: SceneDeps, api: Scene): ScenePanel {
   }
 
   function start(): void {
-    deps.dom.onDoc("DOMContentLoaded", function () {
+    // Boot scripts are injected dynamically (async=false), so a late-loading artifact can run
+    // after DOMContentLoaded. Registering the listener unconditionally would then never bind the
+    // mode button; the readyState check makes both timings equivalent.
+    const onReady = function (): void {
       wireTopbarToggle();
       // Deferred once so app.js has laid out the floating input bar the panel measures against.
-      deps.win.setTimeout(renderAll, 80);
+      if (typeof deps.win.setTimeout === "function") deps.win.setTimeout(renderAll, 80);
       deps.dom.onWin("character:changed", renderAll);
       deps.dom.onWin("multi-agent:changed", renderAll);
       deps.dom.onWin("fishbowl:tick", renderAll);
@@ -461,7 +474,9 @@ export function createScenePanel(deps: SceneDeps, api: Scene): ScenePanel {
         if (resizeTimer) deps.win.clearTimeout(resizeTimer);
         resizeTimer = deps.win.setTimeout(renderAll, 200);
       });
-    });
+    };
+    if (deps.dom.readyState() === "loading") deps.dom.onDoc("DOMContentLoaded", onReady);
+    else onReady();
   }
 
   return { renderAll: renderAll, start: start };

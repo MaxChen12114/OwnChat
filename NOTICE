@@ -1,0 +1,16 @@
+NOTICE
+
+本项目中包含移植自 yetone/magpie（https://github.com/yetone/magpie）的代码，
+上游以 MIT 许可发布，Copyright (c) 2026 yetone。
+
+移植代码位于：
+  - services/gateway/         （协议层、脱敏、路由策略、会话粘性、网关钩子）
+  - services/gateway/redact/  （脱敏子模块）
+  - services/gateway/routes/  （路由策略子模块）
+
+上游提交基线、逐目录映射、未移植清单、以及逐字移植与语义重建的区分，
+详见 services/gateway/THIRD_PARTY.md。
+
+上游 MIT 许可全文与本项目 MIT 许可全文，同样载于该文件。
+
+本项目自身许可见仓库根 LICENSE（MIT, Copyright (c) 2026 MaxChen12114）。

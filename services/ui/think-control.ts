@@ -217,7 +217,7 @@ export function thinkToggleView(table: ThinkTable, cap: ThinkCap, thinkingOn: bo
   const level = resolveThinkLevel(stored, cap);
   const text = !cap.available
     ? "思考不可用"
-    : (on ? (cap.levels.length ? "思考:" + thinkLevelLabel(table, level) : "思考开") : "思考关");
+    : (on ? (cap.levels.length ? "思考 " + thinkLevelLabel(table, level) : "思考开") : "思考关");
   const tail = cap.mustOn
     ? (cap.levels.length ? "；该模型固定开启思考，点击可改强度" : "；该模型固定开启思考")
     : ("；点击可改开关" + (cap.levels.length ? "/强度" : ""));

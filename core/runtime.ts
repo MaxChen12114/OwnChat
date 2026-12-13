@@ -149,6 +149,26 @@ export class RuntimeContext {
     this.notify(name);
   }
 
+  /**
+   * Unregister a service this scope provided, then re-evaluate dependents.
+   *
+   * Why the kernel needs this at all: our own plugins never unprovide — a service lives as long as
+   * its scope. A Cordis package does: `ctx.reflect.provide()` returns a disposer and a plugin is
+   * expected to be re-mountable after dispose (dsh-mobile-plugin reloads its whole "generation" this
+   * way). Without a real removal, the second mount hits the duplicate guard above and fails.
+   *
+   * Only the OWNING scope can do this: removing a parent's service would silently break siblings,
+   * and the attempt is a bug worth reporting rather than a request to satisfy.
+   *
+   * @returns true when a service was removed, false when this scope never provided it.
+   */
+  unprovide(name: string): boolean {
+    if (!this.services.has(name)) return false;
+    this.services.delete(name);
+    this.notify(name);
+    return true;
+  }
+
   /** Read a service; missing returns undefined (PENDING is the injector's business, not a throw). */
   get(name: string): unknown {
     const entry = this.lookup(name);

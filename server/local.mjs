@@ -2,7 +2,8 @@
 //
 // This is the supported self-hosted entry (the Tauri shell spawns it as the `host` service on port
 // 8787; a developer can also run it by hand). Every binding the worker reads is emulated here:
-//   env.ASSETS.fetch(request)   static files from public/, GET/HEAD only, no SPA fallback
+//   env.ASSETS.fetch(request)   static files from the active UI root (the verified downloaded bundle,
+//                               or the installer's public/), GET/HEAD only, with SPA fallback
 //   env.TAVERN_SYNC             get/put/delete over a SQLite `sync_kv` table (no list, no TTL)
 //   env.TAVERN_EVENTS           D1-ish prepare/bind/all/first/run/batch over the unified schema
 //   ctx.waitUntil(promise)      fire-and-forget with error logging
@@ -18,10 +19,11 @@
 // The sidecar owns the `sync_kv` table (the /sync blob) and the migration ledger; `native_kv` belongs
 // to the shell's kv_* commands. A legacy `ownchat.sqlite` is renamed into place on first start.
 //
-// CORS: the desktop page is served from the app protocol (`tauri://localhost` / `http://tauri.localhost`),
-// which is a different origin from this server, so browser calls need CORS headers. Origins are
-// reflected because the access gate is a Bearer token, never a cookie: a hostile page can send a
-// request but cannot read the answer without the password.
+// CORS: the page is served either from the app protocol (`tauri://localhost` / `http://tauri.localhost`,
+// the installer fallback) or from this server (`http://127.0.0.1:<port>`, the downloaded UI). A
+// remote host configured by the user is another origin. Browser calls therefore need CORS headers.
+// Origins are reflected because the access gate is a Bearer token, never a cookie: a hostile page can
+// send a request but cannot read the answer without the password.
 //
 // Deliberate limits (fail loud instead of pretending):
 //   · no Range requests on static files (Cloudflare assets supports them)
@@ -40,6 +42,8 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { Readable } from "node:stream";
 import { DatabaseSync } from "node:sqlite";
+import { createUiBundleManager, loadHostInfo } from "./ui-bundle.mjs";
+import { loadUiBundleConfig } from "./ui-manifest.mjs";
 
 const HERE = import.meta.dirname;
 const DEFAULT_APP_ROOT = path.resolve(HERE, "..");
@@ -48,7 +52,7 @@ const QUIET = process.env.LOCAL_QUIET === "1";
 const HOST_NAME = "node-sidecar";
 const ADMIN_PASSWORD_FILE = "admin-password.txt";
 /** API prefixes that a cross-origin page may call; the static tree is same-origin only. */
-const CORS_PATHS = ["/api/", "/sync", "/img/"];
+const CORS_PATHS = ["/api/", "/sync", "/img/", "/__ui/"];
 
 // ─────────────────────────── CLI / env ───────────────────────────
 
@@ -83,11 +87,16 @@ const HOST = String(args.host || process.env.HOST || "127.0.0.1");
 // services.rs passes `--root <dir>` to every sidecar; for the main server that directory is the
 // writable data home, not the app root (assets come from this script's own location).
 const DATA_DIR = path.resolve(String(args["data-dir"] || args.root || process.env.DATA_DIR || path.join(APP_ROOT, ".local-data")));
-const PUBLIC_DIR = path.join(APP_ROOT, "public");
+// The static root is owned by server/ui-bundle.mjs: it returns the verified downloaded version, or
+// the installer's public/ as the fallback. There is deliberately no `PUBLIC_DIR` copy here.
 // One file for the unified store, shared with src-tauri's rusqlite adapter (same directory, same
 // ledger). `ownchat.sqlite` is the spike-era name and is renamed on first start.
 const DB_FILE = path.join(DATA_DIR, "ownchat.db");
 const LEGACY_DB_FILE = path.join(DATA_DIR, "ownchat.sqlite");
+// `--no-plugins` disables the Node-side plugin host for this run. It exists so a plugin that wedges
+// its own route (or floods the log) can be bypassed without moving files out of the data dir, which
+// is the only other lever an operator has on a headless box.
+const NO_PLUGINS = args["no-plugins"] === true || args["no-plugins"] === "" || process.env.NO_PLUGINS === "1";
 
 // ─────────────────────────── .dev.vars ───────────────────────────
 
@@ -234,15 +243,20 @@ function plain(status, text, extraHeaders = {}) {
 }
 
 /**
- * Static-asset shim. Contract: `fetch(request) -> Response`, GET/HEAD only, path confined to
- * public/. Unknown files are 404 (Cloudflare's `not_found_handling` default is "none"; serving
- * index.html for anything would hide broken links and change app behaviour).
+ * Static-asset shim. Contract: `fetch(request) -> Response`, GET/HEAD only, path confined to the
+ * served tree. The tree is resolved per request because the desktop serves the currently verified
+ * UI bundle (server/ui-bundle.mjs) and falls back to the installer's public/ — the Worker itself is
+ * unchanged, it just sees env.ASSETS answer from whichever root is active.
+ *
+ * `options.entry` + `options.spaFallback` implement the desktop static contract: HTML is no-store
+ * (a navigation must never reuse a previous shell), everything else is no-cache + ETag, and an
+ * unknown extension-less navigation falls back to the entry file. Cloudflare's production assets
+ * binding is untouched by this shim.
  */
-export function makeAssets(publicDir) {
-  if (!fs.existsSync(publicDir) || !fs.statSync(publicDir).isDirectory()) {
-    throw new Error(`public/ not found at ${publicDir}`);
-  }
-  const realRoot = fs.realpathSync.native(publicDir);
+export function makeAssets(publicDir, options = {}) {
+  const resolveDir = typeof publicDir === "function" ? publicDir : () => publicDir;
+  const entry = options.entry || "index.html";
+  const spaFallback = options.spaFallback !== false;
 
   return {
     async fetch(request) {
@@ -261,21 +275,39 @@ export function makeAssets(publicDir) {
       if (pathname.includes("\0") || pathname.includes("\\") || pathname.includes(":")) {
         return plain(400, "Bad Request");
       }
+      let realRoot;
+      try {
+        const dir = resolveDir();
+        if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return plain(503, "UI Unavailable");
+        realRoot = fs.realpathSync.native(dir);
+      } catch (e) {
+        return plain(503, "UI Unavailable");
+      }
       const abs = path.resolve(realRoot, "." + pathname);
       if (!isInside(realRoot, abs)) return plain(404, "Not Found");
 
       let stat;
-      try { stat = fs.statSync(abs); } catch { return plain(404, "Not Found"); }
+      try { stat = fs.statSync(abs); } catch { stat = null; }
 
-      if (stat.isDirectory()) {
+      if (stat && stat.isDirectory()) {
         if (!pathname.endsWith("/")) {
           const location = pathname + "/" + url.search;
           return new Response(null, { status: 308, headers: { Location: location, "Cache-Control": "no-cache" } });
         }
         return fileResponse(path.join(abs, "index.html"), realRoot, request);
       }
-      if (!stat.isFile()) return plain(404, "Not Found");
-      return fileResponse(abs, realRoot, request);
+      if (stat && stat.isFile()) return fileResponse(abs, realRoot, request);
+
+      // SPA fallback: a navigation-shaped GET (no file extension, HTML accepted) gets the entry
+      // file. A missing .js/.css is still a 404 — hiding a broken asset is worse than showing it.
+      if (spaFallback && !pathname.endsWith("/")) {
+        const accept = String(request.headers.get("accept") || "");
+        const last = pathname.split("/").pop() || "";
+        if (accept.includes("text/html") && path.posix.extname(last) === "") {
+          return fileResponse(path.join(realRoot, entry), realRoot, request);
+        }
+      }
+      return plain(404, "Not Found");
     },
   };
 }
@@ -291,15 +323,19 @@ function fileResponse(absPath, realRoot, request) {
   } catch { return plain(404, "Not Found"); }
   if (!stat.isFile()) return plain(404, "Not Found");
   const ext = path.extname(real).toLowerCase();
+  const isHtml = ext === ".html" || ext === ".htm";
   const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
   const headers = {
     "Content-Type": MIME[ext] || "application/octet-stream",
     "Content-Length": String(stat.size),
-    "Cache-Control": "no-cache",
-    ETag: etag,
+    // HTML must never be reused: the shell is versioned by the bundle pointer, not by HTTP cache.
+    "Cache-Control": isHtml ? "no-store" : "no-cache",
   };
-  if (request.headers.get("if-none-match") === etag) {
-    return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "no-cache" } });
+  if (!isHtml) {
+    headers.ETag = etag;
+    if (request.headers.get("if-none-match") === etag) {
+      return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "no-cache" } });
+    }
   }
   if (request.method === "HEAD") return new Response(null, { status: 200, headers });
   const stream = Readable.toWeb(fs.createReadStream(real));
@@ -553,7 +589,45 @@ async function main() {
   // still opt into CHAT_MODE=byo/open explicitly.
   const mode = String(env.CHAT_MODE || "").trim().toLowerCase();
   if (!mode) env.CHAT_MODE = "private";
-  env.ASSETS = makeAssets(PUBLIC_DIR);
+
+  // ── Downloadable UI bundle ───────────────────────────────────────────────────────────────────
+  //
+  // The desktop serves the currently verified UI bundle; the installer's public/ is the fallback.
+  // All state lives in server/ui-bundle.mjs; this file only wires the HTTP surface and points the
+  // Worker's ASSETS binding at whatever root is active, so /api, /sync, /config.js and the old-path
+  // redirects keep flowing through the Worker exactly as before.
+  let uiConfig = null;
+  try {
+    uiConfig = loadUiBundleConfig(APP_ROOT);
+  } catch (e) {
+    console.error(`[local] UI 包契约配置不可用（继续以安装包内页面运行）：${(e && e.message) || e}`);
+  }
+  const hostInfo = loadHostInfo(APP_ROOT, uiConfig);
+  if (hostInfo.error) console.warn(`[local] UI 包宿主信息：${hostInfo.error}`);
+  if (hostInfo.uiSourceError) console.warn(`[local] UI 包渠道：${hostInfo.uiSourceError}`);
+  const uiBundle = createUiBundleManager({
+    appRoot: APP_ROOT,
+    dataDir: DATA_DIR,
+    config: uiConfig,
+    hostInfo,
+    manifestUrl: String(args["ui-manifest-url"] || process.env.OWNCHAT_UI_MANIFEST_URL || "").trim() || undefined,
+    log: {
+      info: (m) => console.log(m),
+      warn: (m) => console.warn(m),
+      error: (m) => console.error(m),
+    },
+  });
+  try {
+    const uiStatus = await uiBundle.init();
+    console.log(`[local] ui bundle: source=${uiStatus.source || "-"} version=${uiStatus.version || "-"} origin=${uiStatus.origin} ready=${uiStatus.ready} seed=${uiStatus.seedVersion || "-"}`);
+  } catch (e) {
+    console.error(`[local] UI 包初始化失败（继续以安装包内页面运行）：${(e && e.stack) || e}`);
+  }
+
+  env.ASSETS = makeAssets(() => uiBundle.currentRoot(), {
+    entry: (uiConfig && uiConfig.entry) || uiBundle.entryName(),
+    spaFallback: true,
+  });
   env.TAVERN_SYNC = makeKv(db);
   env.TAVERN_EVENTS = makeD1(db);
 
@@ -569,6 +643,151 @@ async function main() {
 
   const worker = (await import("../src/worker.ts")).default;
   if (!worker || typeof worker.fetch !== "function") throw new Error("src/worker.ts has no fetch handler");
+
+  // ── Node-side plugin host (2026-12-05) ────────────────────────────────────────────────────────
+  //
+  // Opt-in by directory existence, never by a feature flag being on. The plugins dir lives under the
+  // DATA dir (not the app tree) so an installed plugin survives an app update; `--no-plugins` turns
+  // the subsystem off for a run. With no directory the host mounts nothing and matchPluginRoute()
+  // answers null for every path, which is why an install that has never installed a plugin behaves
+  // exactly as it did before this batch.
+  //
+  // Failure policy: boot() never throws, and a throw around it is caught here too. A plugin must not
+  // be able to take the desktop host down; a broken package is reported and the server keeps serving.
+  let pluginHost = null;
+  // Declared beside pluginHost, not inside the try: the request handler below needs it, and the
+  // handler is defined in the outer scope. A `const` inside the try would make both /api/plugins/tools
+  // branches a TDZ error rather than a working route.
+  let pluginTools = null;
+  if (!NO_PLUGINS) {
+    try {
+      const { createNodePluginHost } = await import("../services/plugin/node-host.ts");
+      const { createDshServices } = await import("../services/plugin/dsh-services.ts");
+      const { createLocalLlmStream } = await import("../services/plugin/llm-local.ts");
+      const { createHostSettings } = await import("../services/plugin/host-settings.ts");
+      const { createHostTools } = await import("../services/plugin/host-tools.ts");
+      // The shim's home resolution reads this, so a plugin's files land under OUR data dir next to
+      // ownchat.db instead of ~/.dsh (which belongs to a real DSH install, not to us).
+      process.env.OWNCHAT_DATA_DIR = DATA_DIR;
+      // Credential lookup delegates to the host's own secret store: a plugin asking for an API key
+      // gets the same value the Worker would use, from the same .dev.vars / process env.
+      const dshServices = createDshServices({
+        credentials: { lookup: (name) => { const v = env[name]; return typeof v === "string" && v !== "" ? v : undefined; } },
+        // The `llm` backend is this host's OWN /api/chat — the same path the page uses, with the same
+        // prompt assembly and the same channel resolution. A plugin that asks for a completion gets
+        // an answer produced by our Worker, not by a second, divergent model path.
+        llm: {
+          stream: createLocalLlmStream({
+            baseUrl: () => `http://${HOST}:${PORT}`,
+            password: () => String(env.CHAT_PASSWORD || ""),
+            // There is no separate unlock token on the desktop host: the access gate IS the password,
+            // and the content-tier unlock is a page concept. Leaving this absent keeps the request on
+            // the locked tier, which is the correct default (no persona base is injected).
+            selection: () => ({ provider: "", model: "" }),
+          }),
+        },
+        defaultModel: () => ({ provider: "", model: "" }),
+      });
+      // ── tools / settings: the two stateful services ─────────────────────────────────────────
+      //
+      // They are NOT part of createDshServices because each needs configuration this host owns:
+      //
+      //   settings  → a directory. One JSON file per plugin namespace under <dataDir>/plugin-settings/,
+      //               deliberately beside ownchat.db rather than in it: a plugin's config must survive a
+      //               schema migration, and a plugin that corrupts its own namespace must not reach the
+      //               conversation store. Three sampled packages inject this service (mobile ×41 update
+      //               calls, workbuddy, perm-gate) and none of them activates without it.
+      //
+      //   tools     → the app's real tool registry. `register` is left unset here on purpose: the
+      //               agent's ToolRegistry lives in the PAGE bundle (services/tools/agent/), not in this
+      //               Node sidecar, so wiring it from here would be a lie. The page pulls this service's
+      //               tool list over HTTP and forwards the call back (see /api/plugins/tools/*).
+      //
+      //               `waterfall` IS wired, and it is not optional: without it every call is allowed,
+      //               so a permission plugin like dsh-perm-gate would install itself, subscribe to
+      //               `tools/pre-execute`, and never be asked. The bus below is the SAME instance the
+      //               plugin host hands to every plugin view — a second bus would recreate that bug
+      //               from the other side, and the failure would again be silence rather than an error.
+      const { createEventBus } = await import("../core/cordis-compat.ts");
+      const { waterfallFromBus } = await import("../services/plugin/host-tools.ts");
+      const pluginBus = createEventBus();
+      const pluginSettings = createHostSettings({
+        dir: path.join(DATA_DIR, "plugin-settings"),
+        onError: (ns, e) => console.error("[local] 插件设置 " + ns + " 出错：" + ((e && e.message) || e)),
+      });
+      const pluginToolsCreated = createHostTools({
+        waterfall: waterfallFromBus(pluginBus),
+        onError: (name, e) => console.error("[local] 工具 " + name + " 出错：" + ((e && e.message) || e)),
+      });
+      // Hand the request handler the same instance the plugins registered into.
+      pluginTools = pluginToolsCreated;
+      const pluginServices = {
+        ...dshServices,
+        settings: pluginSettings,
+        tools: pluginTools,
+      };
+      pluginHost = createNodePluginHost({
+        pluginsDir: path.join(DATA_DIR, "plugins"),
+        port: () => PORT,
+        origin: () => `http://${HOST}:${PORT}`,
+        services: pluginServices,
+        bus: pluginBus,
+        // A real DSH plugin declares real dependencies (`yaml`, `@deepseek-ai/schemastery`,
+        // `chokidar`) and expects them in the profile's node_modules. Our layout has no pnpm, so the
+        // host installs them once per boot. `--ignore-scripts` because a plugin's postinstall is
+        // arbitrary code from an untrusted package.
+        installDependencies: process.env.OWNCHAT_PLUGIN_INSTALL !== "0",
+        runProgram: (command, args, cwd) => {
+          const result = spawnSync(command, [...args], {
+            cwd: cwd,
+            encoding: "utf8",
+            // npm on Windows is a .cmd shim, which spawnSync cannot exec directly.
+            shell: process.platform === "win32",
+            timeout: 180000,
+          });
+          return {
+            status: result.status,
+            stderr: String(result.stderr || "") + (result.error ? String(result.error.message || result.error) : ""),
+          };
+        },
+        log: (level, message) => {
+          if (level === "error") console.error("[local] " + message);
+          else if (!QUIET) console.log("[local] " + message);
+        },
+      });
+      const pluginStatus = await pluginHost.boot();
+      if (pluginStatus.plugins.length > 0) {
+        console.log(`[local] plugins: ${pluginStatus.plugins.length} 个已挂载 · ${pluginStatus.routes} 条路由 · ${pluginStatus.commands.length} 条命令`);
+        for (const p of pluginStatus.plugins) {
+          if (p.status === "error" || p.status === "skipped" || p.missingInject.length > 0) {
+            const why = p.error === null ? "" : "（" + p.error + "）";
+            const gap = p.missingInject.length === 0 ? "" : " 缺 " + p.missingInject.join(", ");
+            console.log(`[local]   · ${p.id}: ${p.status}${why}${gap}`);
+          }
+        }
+      }
+    } catch (e) {
+      console.error("[local] 插件宿主启动失败（继续以无插件模式运行）：", (e && e.message) || e);
+      pluginHost = null;
+    }
+  }
+
+  /** Resolve a request to a plugin route, or null. Consulted BEFORE the Worker forward so a plugin
+   *  prefix never falls through to the Worker's router (which would 404 it). */
+  function matchPluginRoute(pathname) {
+    if (pluginHost === null) return null;
+    return pluginHost.webServer.match(pathname);
+  }
+
+  /** Run one matched plugin route. The invoker is imported lazily with the host so this file does
+   *  not carry the plugin service's code when plugins are off. */
+  let invokePluginRoute = async () => {};
+  if (pluginHost !== null) {
+    const webServerModule = await import("../services/plugin/host-web-server.ts");
+    invokePluginRoute = (route, req, res) => webServerModule.invokeRoute(route, req, res, (routePath, e) => {
+      console.error("[local] 插件路由 " + routePath + " 抛错：", (e && e.message) || e);
+    });
+  }
 
   const server = http.createServer(async (req, res) => {
     const started = Date.now();
@@ -588,6 +807,52 @@ async function main() {
         res.writeHead(204, headers);
         res.end();
         status = 204;
+        return;
+      }
+
+      // ── UI bundle control surface ──────────────────────────────────────────────────────────
+      //
+      // Local-loopback-only by construction (the server binds 127.0.0.1), but still CORS-reflected
+      // because the bundled fallback page lives on the tauri scheme: it asks /__ui/status before
+      // deciding whether to navigate to the downloaded UI. These routes are matched BEFORE static
+      // assets and before the Worker so a UI file can never shadow them.
+      //
+      // Responses are always HTTP 200 with an `ok` field: the gate needs to read *why* an update
+      // failed, and a 500 would make it treat a version refusal as a transport error.
+      if (url.pathname === "/__ui/status" || url.pathname.startsWith("/__ui/")) {
+        const sendJson = (payload, code = 200) => {
+          const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+          addCors(headers, origin);
+          res.writeHead(code, headers);
+          res.end(JSON.stringify(payload));
+          status = code;
+        };
+        if (req.method === "GET" && url.pathname === "/__ui/status") {
+          sendJson(uiBundle.status());
+          return;
+        }
+        if (req.method === "POST" && (url.pathname === "/__ui/update" || url.pathname === "/__ui/rollback")) {
+          let force = url.searchParams.get("force") === "1" || url.searchParams.get("force") === "true";
+          let body = null;
+          try { body = await readRequestBody(req); } catch (e) {
+            sendJson({ ok: false, error: "读取请求体失败" }, 413);
+            return;
+          }
+          if (body && body.length) {
+            try {
+              const parsed = JSON.parse(body.toString("utf8"));
+              if (parsed && typeof parsed === "object" && parsed.force === true) force = true;
+            } catch (e) {
+              /* an empty/invalid body is the common case; force stays from the query string */
+            }
+          }
+          const result = url.pathname === "/__ui/update"
+            ? await uiBundle.update({ force })
+            : await uiBundle.rollback();
+          sendJson({ ...uiBundle.status(), update: result });
+          return;
+        }
+        sendJson({ ok: false, error: `未知的 UI 端点：${url.pathname}` }, 404);
         return;
       }
 
@@ -611,6 +876,158 @@ async function main() {
         res.writeHead(200, headers);
         res.end(body);
         status = 200;
+        return;
+      }
+
+      // ── Plugin routes ──────────────────────────────────────────────────────────────────────
+      //
+      // Consulted AFTER the sidecar's own /api/host (a plugin must not be able to shadow the
+      // capability probe) and BEFORE the Worker forward (a plugin prefix must never reach the
+      // Worker's router, which would 404 it).
+      //
+      // The body is NOT pre-read here: a plugin handler is written against raw Node req/res and
+      // reads its own body (dsh-pet's readBody does exactly that, including its own size cap). Pre-
+      // reading it would leave the stream consumed and the handler would hang waiting for "end".
+      //
+      // `/api/plugins/catalog` is a SIDECAR route, not a plugin route: it answers "which installed
+      // packages have a browser half", which is the one question the page needs to mount a DSH
+      // client plugin with no configuration. It sits here rather than behind a plugin prefix because
+      // the page must be able to ask before it knows any plugin ids.
+      if (req.method === "GET" && url.pathname === "/api/plugins/catalog") {
+        const catalog = pluginHost === null ? { v: 1, plugins: [] } : pluginHost.clientCatalog();
+        const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+        addCors(headers, origin);
+        res.writeHead(200, headers);
+        res.end(JSON.stringify(catalog));
+        status = 200;
+        return;
+      }
+
+      // ── Plugin tools: the model-facing list, and execution ─────────────────────────────────
+      //
+      // Why these live in the sidecar rather than in the plugin packages: a DSH package registers
+      // tools on the HOST (`ctx.tools.register`), because in real DSH the host owns the agent loop.
+      // Here the agent loop is the page, so the sidecar is the only place that holds the registry —
+      // the page asks for the list and calls back to execute. Two endpoints, both under /api/ so the
+      // page's global fetch wrapper attaches its Bearer token automatically.
+      //
+      // The list is the RESTRICTED projection (`schemas()`), not `get()`: a tool a permission plugin
+      // has hidden must not be advertised to the model at all. A hidden name that the model remembers
+      // from an earlier turn is stopped by dispatch's own restriction layer, which is the second half
+      // of the same rule.
+      if (req.method === "GET" && url.pathname === "/api/plugins/tools") {
+        const tools = pluginTools === null
+          ? { v: 1, tools: [] }
+          : { v: 1, tools: pluginTools.schemas() };
+        const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+        addCors(headers, origin);
+        res.writeHead(200, headers);
+        res.end(JSON.stringify(tools));
+        status = 200;
+        return;
+      }
+
+      // `POST /api/plugins/tools/<name>` with `{ arguments: {...} }`. The response is always a
+      // dispatch outcome (`ok` / `deny` / `ask` / `cancel`), never an HTTP error: a denied call is a
+      // NORMAL answer the model has to read and react to, and turning it into 403 would make the
+      // agent loop treat a policy decision as a transport failure and retry it.
+      if (req.method === "POST" && url.pathname.startsWith("/api/plugins/tools/")) {
+        const name = decodeURIComponent(url.pathname.slice("/api/plugins/tools/".length));
+        let outcome;
+        if (pluginTools === null) {
+          outcome = { kind: "deny", reason: "插件宿主未启用（--no-plugins）" };
+        } else if (name === "") {
+          outcome = { kind: "deny", reason: "缺少工具名" };
+        } else {
+          let payload = null;
+          try { payload = await readRequestBody(req); } catch (e) { payload = null; }
+          let args = {};
+          if (payload !== null && payload.length > 0) {
+            try {
+              const parsed = JSON.parse(payload.toString("utf8"));
+              const given = parsed === null || typeof parsed !== "object" ? undefined : parsed["arguments"];
+              if (given !== null && typeof given === "object" && !Array.isArray(given)) {
+                args = Object.fromEntries(Object.entries(given));
+              }
+            } catch (e) {
+              outcome = { kind: "deny", reason: "请求体不是合法 JSON" };
+            }
+          }
+          if (outcome === undefined) {
+            try {
+              outcome = await pluginTools.dispatch(name, args, { sessionId: undefined, cwd: process.cwd() });
+            } catch (e) {
+              // A throwing tool body is reported to the model as a failed call, not as a 500: the
+              // agent loop can only recover from an outcome it can read.
+              outcome = { kind: "deny", reason: "工具执行抛错：" + ((e && e.message) || String(e)) };
+            }
+          }
+        }
+        const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+        addCors(headers, origin);
+        res.writeHead(200, headers);
+        res.end(JSON.stringify(outcome));
+        status = 200;
+        return;
+      }
+
+      // ── Plugin static files (`/plugins/<dir>/<rel>`) ───────────────────────────────────────
+      //
+      // The browser half of a DSH plugin is a SCRIPT the page appends: `<base>/<clientEntry>`, where
+      // base is `/plugins/<dir>`. Nothing else in the host serves that path — the Worker's assets root
+      // is `public/` — so without this branch every admitted client half 404s and the one-key mount
+      // cannot work in a real install.
+      //
+      // The host resolves the path (containment, extension allowlist, realpath check are all in
+      // `resolvePluginFile`); this branch only moves bytes. GET/HEAD only, because this route must not
+      // become a way to write into a plugin directory.
+      if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/plugins/")) {
+        const resolved = pluginHost === null
+          ? { kind: "reject", reason: "插件宿主未启用" }
+          : pluginHost.resolveFile(url.pathname);
+        if (resolved.kind !== "file") {
+          // A 404 with the reason in a header, not in the body: the body of a script request is
+          // parsed by the browser, and an error string there produces a confusing syntax error.
+          const headers = { "Content-Type": "text/plain; charset=utf-8", "X-Plugin-File-Reject": resolved.reason };
+          addCors(headers, origin);
+          res.writeHead(404, headers);
+          res.end("Not Found");
+          status = 404;
+          return;
+        }
+        let payload;
+        try {
+          payload = fs.readFileSync(resolved.path);
+        } catch (e) {
+          const headers = { "Content-Type": "text/plain; charset=utf-8" };
+          addCors(headers, origin);
+          res.writeHead(500, headers);
+          res.end("Read Failed");
+          status = 500;
+          return;
+        }
+        const headers = {
+          "Content-Type": resolved.contentType,
+          "Content-Length": String(payload.length),
+          // No caching beyond the session: a plugin is replaced by re-installing, and a stale client
+          // half against a new server half is the one mismatch that produces silent UI breakage.
+          "Cache-Control": "no-cache",
+          // A client half is a script from an untrusted package. `nosniff` stops the browser from
+          // reinterpreting a .txt/.json as executable, which is the classic upload-to-XSS trick.
+          "X-Content-Type-Options": "nosniff",
+        };
+        addCors(headers, origin);
+        res.writeHead(200, headers);
+        if (req.method === "HEAD") res.end();
+        else res.end(payload);
+        status = 200;
+        return;
+      }
+
+      const pluginRoute = matchPluginRoute(url.pathname);
+      if (pluginRoute !== null) {
+        status = 200;
+        await invokePluginRoute(pluginRoute, req, res);
         return;
       }
 
@@ -671,6 +1088,17 @@ async function main() {
     console.log(`[local]            enter it in the app's first-run step (it is never printed here)`);
   }
 
+  // Background UI update. Only in the packaged host (host-info.json exists): a developer running
+  // `node server/local.mjs` must not have .local-data silently populated from the public site.
+  // The check is throttled to once per process start and its failure is non-fatal — the current
+  // version stays served, and the next launch retries.
+  if (uiConfig && hostInfo.version && fs.existsSync(path.join(APP_ROOT, "host-info.json")) && process.env.OWNCHAT_UI_AUTOUPDATE !== "0") {
+    const timer = setTimeout(() => {
+      uiBundle.update({ reason: "boot" }).catch((e) => console.warn(`[local] UI 后台更新失败：${(e && e.message) || e}`));
+    }, 4000);
+    timer.unref?.();
+  }
+
   let closing = false;
   const shutdown = async (signal, code = 0) => {
     if (closing) return;
@@ -682,6 +1110,9 @@ async function main() {
       process.exit(code);
     }, 3000);
     hard.unref?.();
+    // Unmount plugins first: their effects own timers and open handles, and closing the HTTP server
+    // while a plugin interval is still running would let it fire into a half-dead host.
+    try { pluginHost?.dispose(); } catch (e) { console.error("[local] 插件宿主关闭失败：", (e && e.message) || e); }
     try { server.close(); } catch (e) {}
     try { server.closeIdleConnections?.(); } catch (e) {}
     await Promise.allSettled([...pending]);

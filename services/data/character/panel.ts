@@ -119,17 +119,22 @@ export function createCharacterPanel(deps: CharacterDeps, api: CharacterApi): Ch
   function applyAvatarEl(el: El | null, c: CardView | null): void {
     if (!el || !c) return;
     const url = avatarUrlFor(c["id"]);
+    // Chat rows carry a .bot-face span (the emoji fallback for the animated blob); card-panel
+    // avatars do not. Write the face when present so the blob's SVG sibling is never wiped.
+    const face = el.querySelector(".bot-face");
     el.title = str(c, "name");
     if (url) {
       el.style.backgroundImage = 'url("' + url + '")';
       el.style.backgroundSize = "cover";
       el.style.backgroundPosition = "center";
       el.classList.add("has-avatar-img");
-      el.textContent = "";
+      if (face) face.textContent = "";
+      else el.textContent = "";
     } else {
       el.style.backgroundImage = "";
       el.classList.remove("has-avatar-img");
-      el.textContent = str(c, "icon") || "🙂";
+      if (face) face.textContent = str(c, "icon") || "🙂";
+      else el.textContent = str(c, "icon") || "🙂";
     }
   }
 
@@ -192,7 +197,6 @@ export function createCharacterPanel(deps: CharacterDeps, api: CharacterApi): Ch
     if (!root) return;
     const a = elOf(root.querySelector(".avatar.bot"));
     if (a) {
-      a.textContent = str(c, "icon") || "🙂";
       a.title = str(c, "name");
       a.dataset.charId = str(c, "id");
       applyAvatarEl(a, c);
@@ -385,6 +389,35 @@ export function createCharacterPanel(deps: CharacterDeps, api: CharacterApi): Ch
         : "") +
       '<label class="char-label">性格关键词</label><input class="char-input" data-f="personality" value="' + esc(str(c, "personality")) + '" placeholder="如：包容、耐心">' +
       '<label class="char-label">说话方式</label><input class="char-input" data-f="speakingStyle" value="' + esc(str(c, "speakingStyle")) + '" placeholder="如：轻声细语">' +
+      // Role-play model binding: a side map keyed by character id, NOT a card field. The card
+      // format is the Tavern standard, and a private field would break import/export elsewhere.
+      // Empty = follow the top-bar pickup, which is also what every existing card does today.
+      (function () {
+        const at = deps.services.agentTools;
+        if (!at) return "";
+        const bound = !isN ? at.readCharModel(str(c, "id")) : "";
+        const pool: string[] = [];
+        try {
+          // The pool the top bar published; one authority means this picker can never offer a
+          // model the send path would refuse.
+          const held = deps.services.modelPool;
+          const rows = held && Array.isArray(held.ids) ? held.ids : [];
+          for (let i = 0; i < rows.length; i++) {
+            const id = typeof rows[i] === "string" ? rows[i].trim() : "";
+            if (id && pool.indexOf(id) < 0) pool.push(id);
+          }
+        } catch (e) { /* the pool is a convenience; without it the inherit row still works */ }
+        let opts = '<option value="">跟随顶栏（默认）</option>';
+        pool.forEach(function (id) {
+          opts += '<option value="' + escAttr(id) + '"' + (id === bound ? " selected" : "") + ">" + escHtml(id, true) + "</option>";
+        });
+        // A stale binding (its model left the pool) must stay visible, or opening the card would
+        // silently rewrite the choice to "inherit" on the next save.
+        if (bound && pool.indexOf(bound) < 0) {
+          opts += '<option value="' + escAttr(bound) + '" selected>' + escHtml(bound, true) + "（已不在列表）</option>";
+        }
+        return '<label class="char-label">这个角色用的模型</label><select class="char-input" data-char-model>' + opts + "</select>";
+      })() +
       '<label class="char-label">行为铁则（3 条）</label>' +
       '<input class="char-input" data-f="r0" value="' + esc(rules[0]) + '" placeholder="铁则 1">' +
       '<input class="char-input" data-f="r1" value="' + esc(rules[1]) + '" placeholder="铁则 2">' +
@@ -532,6 +565,13 @@ export function createCharacterPanel(deps: CharacterDeps, api: CharacterApi): Ch
       // The store is remote now (D1 / sidecar), so a save can fail where IndexedDB almost never
       // did — a swallowed rejection would look like "the button does nothing".
       api.saveCard(s).then(function (saved) {
+        // The model rides the side map, not the card, so it is written after the id exists — a new
+        // card's id is minted during save. A failed write must not fail a card that already saved.
+        try {
+          const at = deps.services.agentTools;
+          const sel = elOf(b.querySelector("[data-char-model]"));
+          if (at && sel && saved && saved.id) at.writeCharModel(String(saved.id), sel.value);
+        } catch (e) { swallow("data.character.panel", e); }
         api.setActiveId(saved.id);
         tab = "mine";
         setTimeout(render, 30);
@@ -672,7 +712,9 @@ export function createCharacterPanel(deps: CharacterDeps, api: CharacterApi): Ch
         const list = api.listAllCards();
         for (let j = 0; j < list.length; j++) if (str(cardOf(list[j]), "id") === cid) card = cardOf(list[j]);
       }
-      applyAvatarEl(a, card || { id: cid, icon: a.textContent, name: a.title });
+      const face = a.querySelector(".bot-face");
+      const fallbackIcon = face ? face.textContent : a.textContent;
+      applyAvatarEl(a, card || { id: cid, icon: fallbackIcon, name: a.title });
     }
     if (mask && mask.style.display !== "none") render();
   }

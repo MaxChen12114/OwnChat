@@ -405,11 +405,13 @@ export function createDeployCard(
       return;
     }
     const slot = deps.slot();
-    const picked = slot ? slot.pick("setAccountSlot") : null;
+    // 2026-12-07 UI 瘦身：部署向导有 7 个输入框 + 3 个按钮，原来是「账号」页首屏最重的一块，
+    // 把「访问码 / 对话数据 / 云同步」全挤到下面。它属于宿主级一次性操作，挪到「高级」页。
+    const picked = slot ? slot.pick("setCostSlot") : null;
     if (!picked || byId("deployCard")) return;
     if (slot) {
       try {
-        slot.claim({ cardId: "deployCard", slotId: "setAccountSlot" });
+        slot.claim({ cardId: "deployCard", slotId: "setCostSlot" });
       } catch (e) {
         /* claim is bookkeeping */
       }
@@ -422,17 +424,14 @@ export function createDeployCard(
       '<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>' +
       deps.t("settings.deploy.card.title") +
       "</h4>" +
-      "<p>" +
-      deps.t("settings.deploy.card.intro") +
-      "</p>" +
       '<div id="deployProfileLine" style="font-size:11px;color:var(--muted);margin:6px 0;"></div>' +
-      '<div id="deployFirstConnect" style="display:none;"><div id="deployFirstConnectTitle" style="font-size:13px;font-weight:700;"></div><div id="deployFirstConnectWarning" style="font-size:11px;color:var(--muted);line-height:1.6;margin:4px 0;"></div><div class="btns" id="deployFirstConnectBtns" style="flex-wrap:wrap;"></div></div>' +
-      '<div class="rowline" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;"><label for="deployPackSel" style="font-size:12px;color:var(--muted);">' +
+      '<div id="deployFirstConnect" style="display:none;"><div id="deployFirstConnectTitle" style="font-size:13px;font-weight:700;"></div><div id="deployFirstConnectWarning" style="font-size:11px;color:var(--muted);line-height:1.6;margin:4px 0;"></div><div class="btn-row" id="deployFirstConnectBtns"></div></div>' +
+      '<div class="rowline row-inline" style="justify-content:space-between;margin-top:8px;"><label for="deployPackSel" style="font-size:12px;color:var(--muted);">' +
       deps.t("settings.deploy.card.target") +
       '</label><select id="deployPackSel" style="flex:1;max-width:220px;padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:12px;"></select></div>' +
       '<div id="deployPackDesc" style="font-size:11px;color:var(--muted);line-height:1.6;margin-top:6px;"></div>' +
-      '<div id="deployFields" style="display:flex;flex-direction:column;gap:8px;margin-top:8px;"></div>' +
-      '<div class="btns" style="margin-top:10px;flex-wrap:wrap;"><button class="smallbtn" id="deployPreviewBtn" type="button">' +
+      '<div id="deployFields" class="row-stack" style="gap:8px;margin-top:8px;"></div>' +
+      '<div class="btn-row" style="margin-top:10px;"><button class="smallbtn" id="deployPreviewBtn" type="button">' +
       deps.t("settings.deploy.card.preview") +
       '</button><button class="smallbtn" id="deployRunBtn" type="button">' +
       deps.t("settings.deploy.card.run") +

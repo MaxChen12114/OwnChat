@@ -7,6 +7,14 @@
   window.feedbackSvc = createFeedback({
     doc: window.document,
     raf: function (fn) { return window.requestAnimationFrame(fn); },
+    tCopy: function (copy) {
+      try {
+        var api = window.hostApi && window.hostApi.get ? window.hostApi.get("i18n") : null;
+        return api && typeof api.tCopy === "function" ? api.tCopy(copy) : (copy && copy.key ? copy.key : "");
+      } catch (e) {
+        return "";
+      }
+    },
     prompt: function (message, value) { return window.prompt(message, value); },
     confirm: function (message) { return window.confirm(message); },
   });

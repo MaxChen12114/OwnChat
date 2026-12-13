@@ -12,6 +12,7 @@
  */
 import type { El, SettingsDeps } from "./deps";
 import { SETTINGS_PAGE_KEYS, normalizeFontSize } from "../settings";
+import { chatTextFxRule, normalizeTextFx } from "../chat-appearance-rules";
 
 /** The sibling work the page shell triggers; assembled in services/ui/settings.ts. */
 export interface PagePorts {
@@ -64,13 +65,45 @@ export function createPageSettings(deps: SettingsDeps, ports: PagePorts): PageSe
     items.forEach((it) => {
       if (plan.hidden.indexOf(it.dataset.cat) >= 0) it.style.display = "none";
     });
+    /** Scroll the panel back to the top — a category switch must not inherit the last scroll. */
+    function resetScroll(): void {
+      // Three nodes scroll on different platforms: the panel itself (desktop), the shell wrapper
+      // and the mask (the Android override turns the mask into the scroll container).
+      [dom.byId("settings"), dom.q(dom.doc, ".settings-shell"), dom.byId("settingsMask")].forEach((el) => {
+        if (el) el.scrollTop = 0;
+      });
+    }
     function switchTo(cat: string): void {
       items.forEach((it) => it.classList.toggle("active", it.dataset.cat === cat));
       cats.forEach((c) => c.classList.toggle("active", c.dataset.cat === cat));
       services.settingsCatNav.save(cat);
+      resetScroll();
     }
     switchTo(plan.active);
     items.forEach((it) => dom.on(it, "click", () => switchTo(it.dataset.cat)));
+    /**
+     * 2026-12-06：打开面板时再校验一次当前分类。
+     *
+     * 这原本是 services/ui/settings-nav-init.ts（一个独立脚本）的职责 —— 它和本函数各自绑
+     * `.scn-item` 的点击、各自写 cfw_settings_cat_v1、各自复位滚动，同一个 `#settingsBtn` 上
+     * 因此挂着五个监听。那份实现没有 devOnly/voice 门控，只有「当前 tab 不可见就跳首个可见」。
+     * 现在把它唯一有价值的行为并进来，再删掉那个脚本：门控与回落从此只有一个出处。
+     *
+     * 为什么必须在「打开时」而不是「初始化时」校验：开发者模式与云端语音都是运行期才开合的，
+     * 初始化时可见的 tab 到打开时可能已经隐藏（或反之），只靠 init 那一遍会停在空分类上。
+     */
+    function revalidateOnOpen(): void {
+      const current = nav.querySelector(".scn-item.active");
+      const hiddenNow = current instanceof HTMLElement && current.offsetParent === null;
+      if (!current || hiddenNow) {
+        const visibleItem = items.filter((it) => it.offsetParent !== null)[0];
+        switchTo((visibleItem && visibleItem.dataset.cat) || plan.active);
+      } else {
+        resetScroll();
+      }
+    }
+    const settingsBtn = dom.byId("settingsBtn");
+    if (settingsBtn) dom.on(settingsBtn, "click", () => { setTimeout(revalidateOnOpen, 0); });
   }
 
   /** Panel open/close: mask visibility, image/voice card late mounts, and the re-entry refreshes. */
@@ -83,6 +116,39 @@ export function createPageSettings(deps: SettingsDeps, ports: PagePorts): PageSe
     // historyKeep retired: opening the panel no longer back-fills a local-history switch.
     const LS_CUSTOM = SETTINGS_PAGE_KEYS.customPrompt;
 
+    /**
+     * 2026-12-10：长说明默认折叠。卡壳的 desc 是 <p>（很多卡 100+ 字），所有者要求像
+     * 模型 API 的「密钥存储」一样默认收起。做在页面层而不是逐卡改 markup：一张卡写多长
+     * 由文案决定，逐卡判断会漏；这里扫 .card 的直接子 <p>，超过阈值才包成
+     * details.settings-tip。短说明与 settings-warn 不动。
+     */
+    let collapseTimer: ReturnType<typeof setTimeout> | null = null;
+    let collapseObserver: MutationObserver | null = null;
+    function collapseLongCopy(root: El): void {
+      const cards = dom.all(root, ".card");
+      for (const card of cards) {
+        const kids = Array.from(card.children);
+        for (const kid of kids) {
+          if (kid.tagName !== "P") continue;
+          if ((kid.textContent || "").trim().length < 90) continue;
+          const details = dom.make("details");
+          details.className = "settings-tip";
+          const summary = dom.make("summary");
+          summary.textContent = deps.t("settings.card.more");
+          details.appendChild(summary);
+          kid.replaceWith(details);
+          details.appendChild(kid);
+        }
+      }
+    }
+    function scheduleCollapse(): void {
+      if (!settingsMask || collapseTimer !== null) return;
+      collapseTimer = setTimeout(() => {
+        collapseTimer = null;
+        try { collapseLongCopy(settingsMask); } catch (e) { swallow("ui.settings.page", e); }
+      }, 120);
+    }
+
     function openPanel(): void {
       if (!settingsMask) return;
       // The mobile drawer sits above the settings mask, so opening the panel while the drawer is
@@ -93,6 +159,11 @@ export function createPageSettings(deps: SettingsDeps, ports: PagePorts): PageSe
       settingsMask.style.display = "flex";
       ports.mountImageCards();
       ports.mountVoiceCards();
+      if (!collapseObserver && typeof MutationObserver === "function") {
+        collapseObserver = new MutationObserver(scheduleCollapse);
+        collapseObserver.observe(settingsMask, { childList: true, subtree: true });
+      }
+      scheduleCollapse();
       if (customPromptEl) customPromptEl.value = localStorage.getItem(LS_CUSTOM) || "";
       // Unsaved edits are not kept across a close: every open re-reads the saved instruction.
       if (agentPersonalizeEl) {
@@ -171,27 +242,33 @@ export function createPageSettings(deps: SettingsDeps, ports: PagePorts): PageSe
         if (p.className) html.classList.toggle(p.className, p.add);
       });
     }
-    // The reply-style card's key and whitelist live in services/ui/settings-reply-style.ts; the
-    // localStorage line is the fallback when the service product is absent.
+    // The reply-style card's key, whitelist and default all live in services/ui/settings-reply-style.ts.
+    //
+    // 2026-12-06：这里原来有两个分支 —— 「端口在就拿端口的，端口不在就自己读 localStorage」。
+    // 那个 fallback 分支是**死代码**：deps.ts 把 settingsReplyStyle 声明为非可选的端口成员
+    // （`readonly settingsReplyStyle: ReplyStyleApi`），端口永远在。而它里面恰恰藏着这个 key 的
+    // 又一份字面量 —— 真发生重命名时，它不会红、只会静默读一个空 key。删掉分支比「把字面量
+    // 换成常量」更彻底：不存在的代码不会漂移。
     const replyStyleEl = dom.byId("replyStyleSel");
     if (replyStyleEl) {
       const rs = services.settingsReplyStyle;
-      replyStyleEl.value = rs ? rs.read() : localStorage.getItem("cfw_reply_style_v1") || "default";
-      dom.on(replyStyleEl, "change", () => {
-        if (rs) rs.write(replyStyleEl.value);
-        else localStorage.setItem("cfw_reply_style_v1", replyStyleEl.value);
-      });
+      replyStyleEl.value = rs.read();
+      dom.on(replyStyleEl, "change", () => { rs.write(replyStyleEl.value); });
     }
     const fontSizeEl = dom.byId("chatFontSizeRange");
     const fontSizeLb = dom.byId("chatFontSizeLabel");
     if (fontSizeEl) {
-      let fs = normalizeFontSize(localStorage.getItem(SETTINGS_PAGE_KEYS.fontSize));
-      if (!(fs >= 12 && fs <= 22)) fs = 13;
+      // 2026-12-06：这一行后面原来还有一句 `if (!(fs >= 12 && fs <= 22)) fs = 13;` —— 即在
+      // normalizeFontSize 已经钳过一次之后，再钳同一组字面量一次。删掉：区间与默认值只有
+      // chat-appearance-rules.ts 一个出处，这里只负责回填 UI。
+      const fs = normalizeFontSize(localStorage.getItem(SETTINGS_PAGE_KEYS.fontSize));
       fontSizeEl.value = String(fs);
       if (fontSizeLb) fontSizeLb.textContent = fs + "px";
       // A range input reports live via `input`; the label follows the same value.
       dom.on(fontSizeEl, "input", () => {
-        const v = parseInt(fontSizeEl.value, 10) || 13;
+        // 拖动时也走权威归一化：滑块的 min/max 已由卡片按同一份定义生成，这里只是兜住
+        // 「浏览器给了一个非数字」这种边界，避免把 NaN 写进 CSS 变量与存储。
+        const v = normalizeFontSize(fontSizeEl.value);
         if (fontSizeLb) fontSizeLb.textContent = v + "px";
         html.style.setProperty("--chat-font-size", v + "px");
         localStorage.setItem(SETTINGS_PAGE_KEYS.fontSize, String(v));
@@ -220,11 +297,12 @@ export function createPageSettings(deps: SettingsDeps, ports: PagePorts): PageSe
     }
     function currentFx(): string {
       if (A) return A.readFx();
+      // 2026-12-06：兜底分支原来自己写了一份 `v === "soft" || v === "strong"` 白名单
+      // （第三份拷贝）。改用权威归一化，白名单只在 chat-appearance-rules.ts 里存在一次。
       try {
-        const v = localStorage.getItem(LS_FX) || "off";
-        return v === "soft" || v === "strong" ? v : "off";
+        return normalizeTextFx(localStorage.getItem(LS_FX));
       } catch (e) {
-        return "off";
+        return chatTextFxRule().fallback;
       }
     }
     function applyFontLocal(v: string): string {
@@ -303,14 +381,15 @@ export function createPageSettings(deps: SettingsDeps, ports: PagePorts): PageSe
     }
     if (fxEl) {
       dom.on(fxEl, "change", () => {
-        const v = fxEl.value;
+        const v = normalizeTextFx(fxEl.value);
         if (A) A.setFx(v);
         else {
           try {
             localStorage.setItem(LS_FX, v);
           } catch (e) { swallow("ui.settings.page", e); }
-          if (v === "soft" || v === "strong") html.setAttribute("data-text-fx", v);
-          else html.removeAttribute("data-text-fx");
+          // 白名单判定交给 normalizeTextFx；这里只按结果落到 DOM（非默认档才写 data-text-fx）。
+          if (v === chatTextFxRule().fallback) html.removeAttribute("data-text-fx");
+          else html.setAttribute("data-text-fx", v);
         }
         syncFxUI();
         replayPreview();

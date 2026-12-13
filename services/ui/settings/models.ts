@@ -35,6 +35,8 @@ interface ChannelDraft {
   model: string | undefined;
   sel: string | undefined;
   thinkingStyle: string | undefined;
+  /** 上游协议（chat / anthropic / gemini），随草稿一起暂存，切渠道再切回来不丢。 */
+  wire: string | undefined;
 }
 
 /** A scroll position tagged with the channel it belongs to. */
@@ -103,6 +105,10 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
    * category. The card's tip is a bare span without the info glyph, so it rides in `extra`.
    */
   function mountDeepSeekKitCard(): void {
+    deps.copyReady(mountDeepSeekKitCardNow);
+  }
+
+  function mountDeepSeekKitCardNow(): void {
     services.slotRegistry.declareCard({
       id: "deepseekKitCard",
       slotId: "setModelApiSlot",
@@ -115,12 +121,11 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
         const shell = services.cardShell.createCardShell({
           id: "deepseekKitCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>DeepSeek 全家桶',
-          desc: "服务端内置工具，选 DeepSeek 渠道即自动生效：<b>读链接</b>把消息里的网址交给服务端抓取；<b>安全校验</b>对输入输出做基础筛查。按量计费，Key 只在你的 Worker 里。<b>仅本设备</b>。",
           extra: '<div class="ds-kit-sec"><div class="ds-kit-hd">服务端工具</div>'
             + '<label class="ds-kit-row"><input type="checkbox" id="dsReadUrl"><span>读链接 <span style="opacity:.6">— 模型自行抓取消息里的 URL</span></span></label>'
             + '<label class="ds-kit-row"><input type="checkbox" id="dsSafety"><span>安全校验 <span style="opacity:.6">— 输入输出基础筛查，按次计费</span></span></label></div>'
-            + '<div id="kitStatus" style="font-size:11px;color:var(--muted);margin-top:8px;"></div>'
-            + '<div class="settings-tip"><span>联网搜索用「对话」分类的「联网搜索」卡，那里已支持 DeepSeek 搜索，不在这里重复。<b>云端语音</b>在「语音」分类，网页版与访客都能用。</span></div>',
+            + '<div id="kitStatus" class="field-hint field-hint--mt8"></div>'
+            
         });
         const card = dom.of(shell.card);
         const css = dom.make("style");
@@ -179,6 +184,10 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
    *    goes through it.
    */
   function mountByoCard(): void {
+    deps.copyReady(mountByoCardNow);
+  }
+
+  function mountByoCardNow(): void {
     const slot = dom.of(services.slotRegistry.pick("setModelApiSlot"));
     if (slot) services.slotRegistry.claim({ cardId: "byoProviderCard", slotId: "setModelApiSlot" });
     if (!slot || dom.byId("byoProviderCard")) return;
@@ -204,10 +213,13 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
       if (s.indexOf("custom:") === 0) return { kind: "custom", id: s.slice(7) };
       return {};
     }
-    const INP = "width:100%;box-sizing:border-box;padding:7px 9px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;";
-    const LBL = "font-size:12px;color:var(--muted);display:block;margin-bottom:4px;";
-    const BTN = "cursor:pointer;text-align:left;width:100%;padding:7px 9px;border-radius:8px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:12px;line-height:1.5;";
+    // 2026-12-08：字段行与「图像模型 · 渠道管理」卡同一套（label.field-label--block +
+    // .field-input--fluid）；本卡不再维护 INP/LBL 内联字段样式常量。
 
+    // 2026-12-08 重构（对照「图像模型 · 渠道管理」卡）：
+    // 卡壳、左列表 / 右详情、.field-btn 渠道行、.field-label--block + .field-input--fluid
+    // 字段行全部沿用既有组件与相同结构；不再自造 prov-ch / prov-badge / rowline 变体。
+    // 说明块用与图像卡相同的 <details class="settings-tip">，但默认 open，不把密钥存放位置藏起来。
     const card = dom.make("div");
     card.className = "card";
     card.id = "byoProviderCard";
@@ -215,23 +227,26 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
       card,
       domSvc.htmlRaw(
         "<h4>聊天模型 · 渠道管理</h4>" +
-          "<p>聊天走哪个模型渠道，这里说了算。左侧选渠道（点击即切换），右侧看详情：拉取模型列表、<b>勾选要用的模型</b>（未勾选的不会出现在顶栏下拉里）。" +
-          "「预设渠道」的 Key 在服务端 Worker 里（本页只见状态）；「自定义渠道」可接任意 OpenAI 兼容端点（云厂商 / 本地 vLLM、ollama、LM Studio），<b>API Key 随账号同步</b>（存在你自己的 Cloudflare KV，换设备不用重填）。</p>" +
-          '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;align-items:flex-start;">' +
-          '<div id="provList" style="flex:0 0 190px;min-width:158px;display:flex;flex-direction:column;gap:4px;"></div>' +
-          '<div id="provDetail" style="flex:1;min-width:230px;border-left:1px solid var(--border,#333);padding-left:12px;"></div>' +
-          "</div>",
+          '<details class="settings-tip"><summary id="provCardStorageTitle"></summary><span id="provCardStorageBody"></span></details>' +
+          '<div class="prov-split"><div id="provList" class="prov-list"></div><div id="provDetail" class="prov-detail"></div></div>',
       ),
     );
-    // The panel was all inline styles, which cannot express hover and drifts per row. One scoped
-    // stylesheet inside the card (every class prefixed prov-) fixes that; the markup uses classes.
+    const byoStorageTitle = dom.q(card, "#provCardStorageTitle");
+    if (byoStorageTitle) byoStorageTitle.textContent = deps.t("settings.models.byo.storageTitle");
+    const byoStorageBody = dom.q(card, "#provCardStorageBody");
+    if (byoStorageBody) byoStorageBody.textContent = deps.t("settings.models.byo.storageBody");
+    // 本卡只保留「模型勾选列表」这一组内部样式；其余全部是既有组件。
     const cardCss = dom.make("style");
     cardCss.textContent = [
+      "#byoProviderCard .prov-split{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;align-items:flex-start}",
+      "#byoProviderCard .prov-list{flex:0 0 190px;min-width:158px;display:flex;flex-direction:column;gap:4px}",
+      "#byoProviderCard .prov-detail{flex:1;min-width:230px;border-left:1px solid var(--border,#333);padding-left:12px}",
       "#byoProviderCard .prov-sec{margin-top:14px}",
       "#byoProviderCard .prov-sec-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}",
       "#byoProviderCard .prov-sec-title{font-size:12.5px;font-weight:600}",
       "#byoProviderCard .prov-chip{font-size:11px;line-height:18px;color:var(--muted);border:1px solid var(--border,#333);border-radius:999px;padding:0 8px;white-space:nowrap}",
-      "#byoProviderCard .prov-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}",
+      "#byoProviderCard .prov-toolbar{margin-top:8px}",
+      "#byoProviderCard .prov-actions{margin-top:12px}",
       "#byoProviderCard .prov-hint{font-size:11px;color:var(--muted)}",
       "#byoProviderCard .prov-box{margin-top:8px;border:1px solid var(--border,#333);border-radius:8px;max-height:260px;overflow:auto}",
       "#byoProviderCard .prov-grp{display:flex;justify-content:space-between;gap:8px;padding:8px 10px 3px;font-size:11px;color:var(--muted);border-top:1px solid var(--border-soft,var(--border,#333))}",
@@ -243,6 +258,8 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
       "#byoProviderCard .prov-empty{padding:10px;font-size:12px;color:var(--muted)}",
       "#byoProviderCard .prov-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px;font-size:12.5px}",
       "#byoProviderCard .prov-code{font-size:11.5px;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}",
+      // 手机端把两栏拆开：渠道列表与详情都吃满卡片宽度，不再留 190px 的窄左栏。
+      "@media (max-width:720px){#byoProviderCard #provList{flex:1 1 100%!important;width:100%!important;min-width:0!important}#byoProviderCard #provDetail{flex:1 1 100%!important;width:100%!important;min-width:0!important;border-left:0!important;padding-left:0!important;margin-top:12px}}",
     ].join("\n");
     card.appendChild(cardCss);
     slot.appendChild(card);
@@ -257,21 +274,75 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
       for (let i = 0; i < chs.length; i++) if (chs[i].key === key) return chs[i];
       return null;
     }
-    function keyTag(c: { kind: string; detail?: Record<string, unknown> }): string {
+    /**
+     * 2026-12-09：渠道行原先把「协议 · Key 归属 · 模型 id」join 成一整段文本，英文 UI 的整串
+     * 字典永远命中不了。这里把最后一段拆成独立文本节点：状态/「模型」标签各自可命中字典，
+     * 模型 id 保持原样不翻译，分隔符是不含中文的纯文本节点。
+     */
+    function appendKeyTag(host: El, c: { kind: string; detail?: Record<string, unknown> }): void {
       const detail: Record<string, unknown> = c.detail || {};
       if (c.kind === "preset") {
-        return detail.configured === true ? "Key 已配置" : detail.configured === false ? "Key 未配置" : "";
+        host.appendChild(
+          domSvc.el("span", {}, detail.configured === true ? "Key 已配置" : detail.configured === false ? "Key 未配置" : "Key 状态未知"),
+        );
+        return;
       }
-      return detail.model ? "模型 " + detail.model : "未选模型";
+      if (detail.model) {
+        host.appendChild(domSvc.el("span", {}, "模型"));
+        host.appendChild(domSvc.text(" "));
+        host.appendChild(domSvc.el("span", {}, String(detail.model)));
+        return;
+      }
+      host.appendChild(domSvc.el("span", {}, "未选模型"));
+    }
+
+    /** 渠道的实际上游协议；与 Worker 的 normalizeWire 同口径，缺省/非法值都是 chat。 */
+    function wireOf(c: { kind: string; detail?: Record<string, unknown> }): string {
+      if (c.kind === "preset") return "chat";
+      const raw = String((c.detail || {}).wire || "chat");
+      return raw === "anthropic" || raw === "gemini" ? raw : "chat";
+    }
+
+    function wireText(wire: string): string {
+      return wire === "anthropic" ? "Anthropic" : wire === "gemini" ? "Gemini" : "Chat";
+    }
+
+    /**
+     * 2026-12-08：字段行与「图像模型 · 渠道管理」卡同一套 ——
+     * label.field-label--block 在上、控件 .field-input--fluid 占满一行、说明用 .field-hint。
+     * 不再用 rowline 的左右挤压排版，也不再自造 prov-link / prov-badge。
+     * 网关/协议的信息仍按 magpie 设置页的“名称 + 值”语义成对呈现，只是换成本站的
+     * 上下字段形态，保证与同分类的其它设置卡一致。
+     */
+    function field(label: string, control: El, hint?: string): DocumentFragment {
+      const box = domSvc.el("div", { style: "margin-top:8px;" });
+      box.appendChild(domSvc.el("label", { class: "field-label field-label--block" }, label));
+      box.appendChild(control);
+      const frag = domSvc.frag(box);
+      if (hint) frag.appendChild(domSvc.el("div", { class: "field-hint", style: "margin-top:4px;" }, hint));
+      return frag;
+    }
+
+    function linkBlock(wire: string, preset: boolean): DocumentFragment {
+      const frag = domSvc.frag();
+      // 预设渠道的协议固定为 OpenAI Chat，渠道行的小字已经写着 Chat；再在详情里铺
+      // 「上游协议 / 链路 / 网关」三行只是把实现细节倒给用户，已删除。
+      // 只有自定义渠道的 wire 是真正可保存的设置，才保留这个选择器。
+      if (!preset) {
+        const sel = domSvc.el("select", { attrs: { id: "provWire" }, class: "field-input field-input--fluid" });
+        sel.appendChild(domSvc.el("option", { attrs: { value: "chat", selected: wire === "chat" ? true : undefined } }, "OpenAI Chat（默认，推荐）"));
+        sel.appendChild(domSvc.el("option", { attrs: { value: "anthropic", selected: wire === "anthropic" ? true : undefined } }, "Anthropic Messages"));
+        sel.appendChild(domSvc.el("option", { attrs: { value: "gemini", selected: wire === "gemini" ? true : undefined } }, "Gemini"));
+        frag.appendChild(field("上游协议", sel));
+      }
+      return frag;
     }
 
     function renderList(): void {
       const chs = P.channels(), act = activeKey(), eff = P.effectiveKey(curMode());
       const frag = domSvc.frag();
-      let hasContent = false;
       if (_guest) {
         frag.appendChild(domSvc.el("div", { style: "font-size:11px;color:var(--muted);margin:0 0 6px;" }, "访客模式：预设渠道已关闭，请新增自己的自定义渠道。"));
-        hasContent = true;
       }
       let curKind = "";
       chs.forEach(function (c) {
@@ -280,22 +351,35 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
           frag.appendChild(
             domSvc.el(
               "div",
-              { style: "font-size:11px;color:var(--muted);margin:" + (hasContent ? "8px" : "0") + " 0 2px;" },
+              { style: "font-size:11px;color:var(--muted);margin:" + (curKind === "preset" ? "0" : "8px") + " 0 2px;" },
               c.kind === "preset" ? "预设渠道（服务端 Key）" : "自定义直连（账号同步）",
             ),
           );
-          hasContent = true;
         }
         const isAct = act === c.key, isEff = !act && eff === c.key, isSel = selKey === c.key;
-        const btn = domSvc.el("button", { attrs: { type: "button", "data-key": c.key }, style: BTN + (isSel ? "border-color:var(--accent,#7aa2f7);" : "") });
-        const strong = domSvc.el("b", { style: "font-size:12.5px;" }, c.name || "");
-        if (isAct) strong.appendChild(domSvc.el("span", { style: "color:var(--accent,#7aa2f7);" }, "　● 使用中"));
-        else if (isEff) strong.appendChild(domSvc.el("span", { style: "color:var(--muted);" }, "　○ 跟随免费/快速"));
-        btn.appendChild(strong);
-        btn.appendChild(domSvc.el("small", { style: "color:var(--muted);font-size:11px;display:block;margin-top:1px;word-break:break-all;" }, keyTag(c)));
+        const btn = domSvc.el("button", {
+          attrs: { type: "button", "data-key": c.key },
+          class: "field-btn",
+          style: isSel ? "border-color:var(--accent,#7aa2f7);" : "",
+        });
+        const name = domSvc.el("b", { style: "font-size:12.5px;" }, c.name || "");
+        if (isAct) name.appendChild(domSvc.el("span", { style: "color:var(--accent,#7aa2f7);" }, "　● 使用中"));
+        else if (isEff) name.appendChild(domSvc.el("span", { style: "color:var(--muted);" }, "　跟随免费/快速"));
+        btn.appendChild(name);
+        const meta = domSvc.el("small", {
+          style: "color:var(--muted);font-size:11px;display:block;margin-top:1px;word-break:break-all;",
+        });
+        meta.appendChild(domSvc.el("span", {}, wireText(wireOf(c))));
+        meta.appendChild(domSvc.text(" · "));
+        meta.appendChild(domSvc.el("span", {}, c.kind === "preset" ? "服务端 Key" : "账号同步"));
+        meta.appendChild(domSvc.text(" · "));
+        appendKeyTag(meta, c);
+        btn.appendChild(meta);
         frag.appendChild(btn);
       });
-      frag.appendChild(domSvc.el("button", { attrs: { type: "button", "data-new": "1" }, style: BTN + "border-style:dashed;color:var(--muted);" }, "＋ 新增自定义渠道"));
+      frag.appendChild(
+        domSvc.el("button", { attrs: { type: "button", "data-new": "1" }, class: "field-btn", style: "border-style:dashed;color:var(--muted);" }, "＋ 新增自定义渠道"),
+      );
       domSvc.setHtml(listEl, frag);
     }
 
@@ -325,11 +409,11 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
       head.appendChild(domSvc.el("button", { class: "smallbtn", attrs: { type: "button", id: "provFetch" } }, "拉取模型列表"));
       section.appendChild(head);
       if (all.length) {
-        const toolbar = domSvc.el("div", { class: "prov-toolbar" });
+        const toolbar = domSvc.el("div", { class: "prov-toolbar btn-row" });
         toolbar.appendChild(domSvc.el("button", { class: "smallbtn", attrs: { type: "button", id: "provSelAll" } }, "全选"));
         toolbar.appendChild(domSvc.el("button", { class: "smallbtn", attrs: { type: "button", id: "provSelRec" } }, "恢复推荐"));
         toolbar.appendChild(domSvc.el("button", { class: "smallbtn", attrs: { type: "button", id: "provSelNone" } }, "清空"));
-        toolbar.appendChild(domSvc.el("span", { class: "prov-hint" }, "勾选 = 出现在顶栏下拉"));
+        
         section.appendChild(toolbar);
       }
       const box = domSvc.el("div", { class: "prov-box" });
@@ -388,19 +472,11 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
       if (c.kind === "preset") {
         const m = detail;
         const title = domSvc.el("div", { style: "font-weight:600;font-size:14px;" }, c.name || "");
-        title.appendChild(domSvc.el("span", { style: "font-size:11px;color:var(--muted);font-weight:400;" }, "　预设渠道 · " + String(m.label || "")));
+        title.appendChild(domSvc.el("span", { style: "font-size:11px;color:var(--muted);font-weight:400;" }, "　预设渠道"));
         frag.appendChild(title);
-        frag.appendChild(
-          domSvc.el(
-            "div",
-            { style: "font-size:12px;color:var(--muted);margin-top:4px;" },
-            "服务端渠道：API Key 存在 Worker 环境变量（" + String(m.keyEnv || "") + "），本页面不见 Key、不能改。",
-          ),
-        );
-        const endpointField = domSvc.el("div", { style: "margin-top:10px;" });
-        endpointField.appendChild(domSvc.el("label", { style: LBL }, "Endpoint（只读）"));
-        endpointField.appendChild(
-          domSvc.el("input", { attrs: { readonly: true, value: String(m.endpoint || "") }, style: INP + "color:var(--muted);font-size:12px;" }),
+        const endpointField = field(
+          "Endpoint",
+          domSvc.el("input", { attrs: { readonly: true, value: String(m.endpoint || "") }, class: "field-input field-input--fluid", style: "color:var(--muted);" }),
         );
         frag.appendChild(endpointField);
         // Status and default model used to share one line; a long id wrapped it into a mess, so
@@ -410,17 +486,16 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
         if (m.configured === true) {
           conf.appendChild(domSvc.el("span", { style: "color:#4caf50;" }, "✓ 已配置"));
         } else if (m.configured === false) {
-          conf.appendChild(domSvc.el("span", { style: "color:#e57373;" }, "✗ 未配置"));
-          conf.appendChild(domSvc.text("（部署侧执行 wrangler secret put " + String(m.keyEnv || "") + "）"));
+          conf.appendChild(domSvc.el("span", { style: "color:#e57373;" }, "✗ 未配置（由部署方填写）"));
         } else {
-          conf.appendChild(domSvc.el("span", { style: "color:var(--muted);" }, "状态未知（没连上服务端）"));
+          conf.appendChild(domSvc.el("span", { style: "color:var(--muted);" }, "状态未知"));
         }
         meta.appendChild(conf);
         meta.appendChild(domSvc.el("span", { class: "prov-hint" }, "默认模型"));
         meta.appendChild(domSvc.el("code", { class: "prov-code" }, String(m.defaultModel || "（无）")));
         frag.appendChild(meta);
         frag.appendChild(modelsBlock(selKey));
-        const actions = domSvc.el("div", { class: "btns", style: "margin-top:12px;" });
+        const actions = domSvc.el("div", { class: "btn-row prov-actions" });
         actions.appendChild(useBtn(selKey, true));
         frag.appendChild(actions);
       } else {
@@ -429,28 +504,28 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
         const title = domSvc.el("div", { style: "font-weight:600;font-size:14px;" }, String(p.name || c.id));
         title.appendChild(domSvc.el("span", { style: "font-size:11px;color:var(--muted);font-weight:400;" }, "　自定义直连 · Key 随账号同步"));
         frag.appendChild(title);
-        const nameField = domSvc.el("div", { style: "margin-top:10px;" });
-        nameField.appendChild(domSvc.el("label", { style: LBL }, "名称"));
-        nameField.appendChild(domSvc.el("input", { attrs: { id: "provName", value: String(p.name || "") }, style: INP }));
-        frag.appendChild(nameField);
-        const endpointField = domSvc.el("div", { style: "margin-top:8px;" });
-        endpointField.appendChild(domSvc.el("label", { style: LBL }, "Endpoint（/v1/chat/completions 全路径，或 /v1 base）"));
-        endpointField.appendChild(
-          domSvc.el("input", {
-            attrs: { id: "provEndpoint", value: String(p.endpoint || ""), placeholder: "https://integrate.api.nvidia.com/v1/chat/completions" },
-            style: INP,
-          }),
+        frag.appendChild(linkBlock(String(p.wire || "chat"), false));
+        // 2026-12-08：字段行与「图像模型 · 渠道管理」卡同一套 ——
+        // label.field-label--block 在上、.field-input--fluid 占满一行。
+        frag.appendChild(field("名称", domSvc.el("input", { attrs: { id: "provName", value: String(p.name || "") }, class: "field-input field-input--fluid" })));
+        frag.appendChild(
+          field(
+            "Endpoint",
+            domSvc.el("input", {
+              attrs: { id: "provEndpoint", value: String(p.endpoint || ""), placeholder: "https://integrate.api.nvidia.com/v1/chat/completions" },
+              class: "field-input field-input--fluid",
+            }),
+            "/v1/chat/completions 全路径，或 /v1 base。",
+          ),
         );
-        frag.appendChild(endpointField);
-        const keyField = domSvc.el("div", { style: "margin-top:8px;" });
-        keyField.appendChild(domSvc.el("label", { style: LBL }, "API Key（本地 vLLM/ollama/LM Studio 可留空）"));
-        keyField.appendChild(
-          domSvc.el("input", { attrs: { id: "provKey", type: "password", value: String(p.apiKey || ""), placeholder: "Bearer Token" }, style: INP }),
+        frag.appendChild(
+          field(
+            "API Key",
+            domSvc.el("input", { attrs: { id: "provKey", type: "password", value: String(p.apiKey || ""), placeholder: "Bearer Token" }, class: "field-input field-input--fluid" }),
+            "本地 vLLM / ollama / LM Studio 可留空。",
+          ),
         );
-        frag.appendChild(keyField);
-        const modelRow = domSvc.el("div", { class: "rowline", style: "margin-top:8px;align-items:center;gap:8px;" });
-        modelRow.appendChild(domSvc.el("label", { style: LBL + "margin:0;min-width:34px;" }, "模型"));
-        const modelSel = domSvc.el("select", { attrs: { id: "provModelSel" }, style: INP + "flex:1;min-width:0;" });
+        const modelSel = domSvc.el("select", { attrs: { id: "provModelSel" }, class: "field-input field-input--fluid" });
         if (enabled.length) {
           enabled.forEach(function (mm) {
             modelSel.appendChild(
@@ -460,19 +535,18 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
         } else {
           modelSel.appendChild(domSvc.el("option", { attrs: { value: "" } }, "— 启用模型为空 —"));
         }
-        modelRow.appendChild(modelSel);
-        frag.appendChild(modelRow);
-        const textRow = domSvc.el("div", { style: "margin-top:6px;" });
-        textRow.appendChild(
-          domSvc.el("input", {
-            attrs: { id: "provModelText", value: String(p.model || ""), placeholder: "手填 fallback：gpt-4o / glm-4-plus / qwen-max ..." },
-            style: INP,
-          }),
+        frag.appendChild(field("模型", modelSel));
+        frag.appendChild(
+          field(
+            "手填",
+            domSvc.el("input", {
+              attrs: { id: "provModelText", value: String(p.model || ""), placeholder: "gpt-4o / glm-4-plus / qwen-max ..." },
+              class: "field-input field-input--fluid",
+            }),
+            "拉不到模型列表时手填；保存时优先用这里的值。",
+          ),
         );
-        frag.appendChild(textRow);
-        const thinkRow = domSvc.el("div", { class: "rowline", style: "margin-top:8px;align-items:center;gap:8px;" });
-        thinkRow.appendChild(domSvc.el("label", { style: LBL + "margin:0;min-width:64px;" }, "思考支持"));
-        const thinkSel = domSvc.el("select", { attrs: { id: "provThinkingStyle" }, style: INP + "flex:1;min-width:0;" });
+        const thinkSel = domSvc.el("select", { attrs: { id: "provThinkingStyle" }, class: "field-input field-input--fluid" });
         thinkSel.appendChild(domSvc.el("option", { attrs: { value: "none", selected: !p.supportsThinking ? true : undefined } }, "不支持思考"));
         thinkSel.appendChild(
           domSvc.el(
@@ -502,11 +576,10 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
             "支持 · 仅 reasoning_effort（AMD 等）",
           ),
         );
-        thinkRow.appendChild(thinkSel);
-        frag.appendChild(thinkRow);
+        frag.appendChild(field("思考支持", thinkSel));
         frag.appendChild(modelsBlock(selKey));
-        const actions = domSvc.el("div", { class: "btns", style: "margin-top:12px;" });
-        actions.appendChild(useBtn(selKey, !!(p.endpoint && p.model), "先保存端点与模型，再启用"));
+        const actions = domSvc.el("div", { class: "btn-row prov-actions" });
+        actions.appendChild(useBtn(selKey, !!(p.endpoint && p.model), "先保存"));
         actions.appendChild(domSvc.el("button", { class: "smallbtn", attrs: { type: "button", id: "provSave" } }, "保存此渠道"));
         actions.appendChild(domSvc.el("button", { class: "smallbtn danger", attrs: { type: "button", id: "provDelete" } }, "删除"));
         frag.appendChild(actions);
@@ -527,7 +600,7 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
         return el ? el.value : undefined;
       };
       if (g("provName") === undefined && g("provEndpoint") === undefined) return null;
-      return { key: selKey, name: g("provName"), endpoint: g("provEndpoint"), apiKey: g("provKey"), model: g("provModelText"), sel: g("provModelSel"), thinkingStyle: g("provThinkingStyle") };
+      return { key: selKey, name: g("provName"), endpoint: g("provEndpoint"), apiKey: g("provKey"), model: g("provModelText"), sel: g("provModelSel"), thinkingStyle: g("provThinkingStyle"), wire: g("provWire") };
     }
     function restoreDraft(d: ChannelDraft | null): void {
       if (!d || d.key !== selKey) return;
@@ -548,6 +621,7 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
         }
       }
       s("provThinkingStyle", d.thinkingStyle);
+      s("provWire", d.wire);
     }
     // Data actions (pull/enable) commit the current draft first, so the user does not have to
     // remember to hit save.
@@ -587,7 +661,8 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
       restoreScroll(sc);
     }
 
-    // Left column: click switches immediately.
+    // Left column: click only inspects. Activation is the detail pane's「使用此渠道」按钮 ——
+    // 与「图像模型 · 渠道管理」卡一致（Saving is not switching），避免点开详情就把后续聊天切走。
     dom.on(listEl, "click", function (e) {
       const b = dom.closest(e.target, "button");
       if (!b) return;
@@ -602,16 +677,6 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
       if (!key) return;
       commitDraftIfCurrent(); // save the current channel's in-progress edits before leaving it
       selKey = key;
-      const k = parseKey(key), c = findChannel(key);
-      if (activeKey() !== key) {
-        const cd: Record<string, unknown> = (c && c.detail) || {};
-        if (k && k.kind === "custom" && c && (!cd.endpoint || !cd.model)) {
-          toastFn("这个渠道还没填端点/模型 · 先在右侧填好，再启用", 3200);
-        } else {
-          P.setActive(key);
-          toastFn("已切到「" + ((c && c.name) || key) + "」后续聊天走它", 2600);
-        }
-      }
       renderAll();
     });
 
@@ -656,8 +721,10 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
         const pid = parseKey(selKey).id;
         const nameEl = dom.q(detailEl, "#provName"), epEl = dom.q(detailEl, "#provEndpoint"), kyEl = dom.q(detailEl, "#provKey");
         const selEl = dom.q(detailEl, "#provModelSel"), mdEl = dom.q(detailEl, "#provModelText"), styleEl = dom.q(detailEl, "#provThinkingStyle");
+        const wireEl = dom.q(detailEl, "#provWire");
         const model = ((mdEl && mdEl.value) || (selEl && selEl.value) || "").trim();
         const thinkStyle = (styleEl && styleEl.value) || "deepseek";
+        const wireRaw = (wireEl && wireEl.value) || "chat";
         P.saveCustom(pid, {
           name: (nameEl.value || "").trim() || "未命名服务商",
           endpoint: (epEl.value || "").trim(),
@@ -666,6 +733,8 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
           supportsThinking: thinkStyle !== "none",
           thinkingStyle: thinkStyle === "onoff" ? "vllm" : thinkStyle === "none" ? "none" : thinkStyle === "effort" ? "effort" : "deepseek",
           needsReasoningHistory: thinkStyle !== "none",
+          // 只认三个值，其余落回 chat —— 与 Worker 的 normalizeWire 同口径。
+          wire: wireRaw === "anthropic" || wireRaw === "gemini" ? wireRaw : "chat",
         });
         toastFn("已保存此渠道", 1800);
         renderAll();
@@ -729,6 +798,10 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
 
   /** Custom per-model pricing: cfw_custom_pricing_v1, merged live by app.js calcCost on every turn. */
   function mountCustomPricingCard(): void {
+    deps.copyReady(mountCustomPricingCardNow);
+  }
+
+  function mountCustomPricingCardNow(): void {
     services.slotRegistry.declareCard({
       id: "customPricingCard",
       slotId: "setModelApiSlot",
@@ -755,14 +828,13 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
         const shell = services.cardShell.createCardShell({
           id: "customPricingCard",
           title: "自定义模型定价",
-          desc: "给自定义直连或候选池里的新模型补价格。单位是 <b>¥ / 百万 token</b>；保存后费用估算立即生效，并随云同步跨端保存。",
           extra: '<div class="settings-grid-2">'
             + '<label><span>模型 ID</span><input id="cpModel" type="text" placeholder="deepseek-v4-flash / qwen-max / gpt-4o ..."></label>'
             + '<label><span>缓存命中输入价</span><input id="cpCache" type="number" min="0" step="0.001" placeholder="0.02"></label>'
             + '<label><span>普通输入价</span><input id="cpInput" type="number" min="0" step="0.001" placeholder="1.00"></label>'
             + '<label><span>输出价</span><input id="cpOutput" type="number" min="0" step="0.001" placeholder="2.00"></label>'
             + "</div>"
-            + '<div class="rowline" style="margin-top:10px;"><div id="cpStatus" style="font-size:11px;color:var(--muted);flex:1;"></div><div class="btns"><button class="smallbtn" id="cpUseCurrent" type="button">填当前模型</button><button class="smallbtn" id="cpSave" type="button">保存定价</button><button class="smallbtn danger" id="cpDelete" type="button">删除此模型</button></div></div>'
+            + '<div class="rowline"><div id="cpStatus" class="btn-spacer field-hint"></div><div class="btn-row btn-row--end"><button class="smallbtn" id="cpUseCurrent" type="button">填当前模型</button><button class="smallbtn" id="cpSave" type="button">保存定价</button><button class="smallbtn danger" id="cpDelete" type="button">删除此模型</button></div></div>'
             + '<div id="cpList" class="settings-mini-list"></div>',
         });
         const card = dom.of(shell.card);

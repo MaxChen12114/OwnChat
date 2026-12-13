@@ -14,9 +14,18 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 // 2026-11-30: the three big slices (chat/app, ui/settings, tools/agent/tools) moved to TS
-// SOURCE_PARTS. The map stays as the extension point for any future classic wiring split, but an
-// empty map is the current truth: no classic wiring is assembled from fragments anymore.
-export const WIRING_PARTS = {};
+// SOURCE_PARTS. This map stays the extension point for classic wiring splits; the folder knowledge
+// base (2026-12-08) is the current user: its four wiring halves share one IIFE and are joined before
+// type stripping, because each half is not a parseable file on its own.
+export const WIRING_PARTS = {
+  // 文件夹知识库：存储端口 / 文件夹源 / 界面 / 宿主，共享一个 IIFE。
+  "services/memory/kb-library.ts": [
+    "tooling/l0/wiring/kb/00-core.ts",
+    "tooling/l0/wiring/kb/10-sources.ts",
+    "tooling/l0/wiring/kb/20-ui.ts",
+    "tooling/l0/wiring/kb-library.ts",
+  ],
+};
 
 /** Fragments for a host file (repo-relative), or the host itself when it was never split. */
 export function wiringPartsFor(hostRel) {

@@ -12,6 +12,12 @@
  * @module services/conv/store
  */
 
+/** A user-facing message addressed by catalog key; rendered by the feedback surface. */
+export interface Copy {
+  readonly key: string;
+  readonly params?: Record<string, unknown>;
+}
+
 export interface KvStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -32,7 +38,7 @@ export interface ConvStoreHost {
   writeChatTombstone?(slotKey: string): void;
   getActiveCard?(): Card | null;
   setActiveCardId?(id: unknown): void;
-  toast?(msg: string, ms?: number): void;
+  toast?(msg: string | Copy, ms?: number): void;
   recordMeta?(convId: string, patch: Record<string, unknown>, kind?: string): void;
 }
 
@@ -263,7 +269,9 @@ export function createConvStore(ports: ConvStorePorts, host?: ConvStoreHost): Co
         // so the switch can arrive from another device.
         try {
           const c = getActiveCard() || null;
-          if (c && c.name) toast("已按「会话记住的角色」切到 " + c.name + "（不是刚选的；左栏角色面板可换）", 4200);
+          if (c && c.name) {
+            toast({ key: "conv.store.rememberedCharacter", params: { name: c.name } }, 4200);
+          }
         } catch (e) { swallow("conv.store", e); }
       } else if (!want && cur) {
         // Switching to a conversation with no character must unset the current one, or the card

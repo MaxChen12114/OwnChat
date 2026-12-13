@@ -40,8 +40,8 @@ export function wireRowActions(deps: ChatUxDeps): void {
   // with the label in title/aria-label; text labels were wide and noisy.
   const ICON_STOP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
   const ICON_RETRY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>';
-  const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M15 6.5V5.2A2.2 2.2 0 0 0 12.8 3H5.2A2.2 2.2 0 0 0 3 5.2v7.6A2.2 2.2 0 0 0 5.2 15h1.3"/></svg>';
-  const ICON_DEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V5.4A1.4 1.4 0 0 1 10.9 4h2.2a1.4 1.4 0 0 1 1.4 1.4V7"/><path d="M6.5 7l.8 12a1.6 1.6 0 0 0 1.6 1.5h6.2a1.6 1.6 0 0 0 1.6-1.5L17.5 7"/><path d="M10.5 11v6M13.5 11v6"/></svg>';
+  const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.2"/><path d="M15 6.5V5.2A2.2 2.2 0 0 0 12.8 3H5.2A2.2 2.2 0 0 0 3 5.2v7.6A2.2 2.2 0 0 0 5.2 15h1.3"/></svg>';
+  const ICON_DEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 7V5.4A1.4 1.4 0 0 1 10.9 4h2.2a1.4 1.4 0 0 1 1.4 1.4V7"/><path d="M6.5 7l.8 12a1.6 1.6 0 0 0 1.6 1.5h6.2a1.6 1.6 0 0 0 1.6-1.5L17.5 7"/><path d="M10.5 11v6M13.5 11v6"/></svg>';
 
   function makeBtn(label: string, iconSvg?: string): ChatUxEl {
     const btn = deps.dom.make("button");
@@ -74,7 +74,7 @@ export function wireRowActions(deps: ChatUxDeps): void {
           deps.win.execCommand("copy");
           btn.classList.add("ok");
         } catch (e) {
-          btn.textContent = "失败";
+          btn.textContent = deps.t("chatActions.failed");
         }
         if (body) body.removeChild(ta);
         deps.win.setTimeout(function () {
@@ -206,7 +206,7 @@ export function wireRowActions(deps: ChatUxDeps): void {
     // Stop (visible only mid-stream; full stop semantics: releases the waiting gate, aborts the
     // request, unlocks Send. The old abort-fetch-only version never unwound a loop blocked on a
     // permission wait, so isSending stayed locked until relaunch).
-    const stopBtn = makeBtn("停止", ICON_STOP);
+    const stopBtn = makeBtn(deps.t("chatActions.stop"), ICON_STOP);
     stopBtn.classList.add("my-stop-btn");
     stopBtn.style.display = chatUxIsStreaming(aiRow.dataset.streaming) ? "" : "none";
     deps.dom.onEl(stopBtn, "click", function () {
@@ -224,11 +224,11 @@ export function wireRowActions(deps: ChatUxDeps): void {
       }
     });
 
-    const copyBtn = makeBtn("复制", ICON_COPY);
+    const copyBtn = makeBtn(deps.t("chatActions.copy"), ICON_COPY);
     bindCopy(copyBtn, ".bubble.ai", aiRow);
 
     // Retry: resend from the preceding user message.
-    const retryBtn = makeBtn("重试", ICON_RETRY);
+    const retryBtn = makeBtn(deps.t("chatActions.retry"), ICON_RETRY);
     deps.dom.onEl(retryBtn, "click", function () {
       const allRows = deps.dom.all(chat, ".row");
       const aiIdx = allRows.indexOf(aiRow);
@@ -239,7 +239,7 @@ export function wireRowActions(deps: ChatUxDeps): void {
     });
 
     // Delete: this AI row plus the user message before it, streaming leftovers cleaned up.
-    const delBtn = makeBtn("删除", ICON_DEL);
+    const delBtn = makeBtn(deps.t("chatActions.delete"), ICON_DEL);
     deps.dom.onEl(delBtn, "click", function () {
       deleteRowPair(aiRow, "fromAi");
     });
@@ -262,17 +262,17 @@ export function wireRowActions(deps: ChatUxDeps): void {
     wrap.style.cssText =
       "display:flex;justify-content:flex-end;gap:8px;padding:4px 4px 2px;flex-wrap:wrap;";
 
-    const copyBtn = makeBtn("复制", ICON_COPY);
+    const copyBtn = makeBtn(deps.t("chatActions.copy"), ICON_COPY);
     bindCopy(copyBtn, ".bubble.user", userRow);
 
     // Retry: resend from this user message; everything after it is dropped.
-    const retryBtn = makeBtn("重试", ICON_RETRY);
+    const retryBtn = makeBtn(deps.t("chatActions.retry"), ICON_RETRY);
     deps.dom.onEl(retryBtn, "click", function () {
       resendFromUserRow(userRow);
     });
 
     // Delete: this user row plus the AI reply right after it.
-    const delBtn = makeBtn("删除", ICON_DEL);
+    const delBtn = makeBtn(deps.t("chatActions.delete"), ICON_DEL);
     deps.dom.onEl(delBtn, "click", function () {
       deleteRowPair(userRow, "fromUser");
     });

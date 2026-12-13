@@ -9,7 +9,7 @@
  *
  * @module services/image/avatar/card
  */
-import type { Avatar } from "../avatar";
+import type { Avatar, Copy } from "../avatar";
 import type { AvatarDeps, AvatarEl } from "./deps";
 
 import type { DomApi } from "../../../lib/dom";
@@ -21,7 +21,7 @@ export interface AvatarCard {
   /** Bind the avatar product the buttons drive; called once by the host assembly. */
   bind(avatar: Avatar): void;
   /** Progress text under the buttons. */
-  setStatus(msg: string): void;
+  setStatus(msg: Copy): void;
   /** Repaint the preview swatch from the current avatar. */
   preview(): void;
   /** Declare the card into its settings slot (deferred to DOMContentLoaded when still parsing). */
@@ -36,9 +36,9 @@ export function createAvatarCard(deps: AvatarDeps): AvatarCard {
   const dom = deps.dom;
   let avatar: Avatar | null = null;
 
-  function setStatus(msg: string): void {
+  function setStatus(msg: Copy): void {
     const el = dom.byId("imgAvStatus");
-    if (el) el.textContent = msg || "";
+    if (el) el.textContent = deps.tCopy(msg);
   }
 
   function renderPreview(): void {
@@ -47,7 +47,7 @@ export function createAvatarCard(deps: AvatarDeps): AvatarCard {
     const url = avatar!.get(avatar!.activeId());
     domSvc.clear(box);
     if (!url) {
-      box.textContent = "（当前角色还没有头像）";
+      box.textContent = deps.tCopy({ key: "image.avatar.emptyPreview" });
       return;
     }
     const img = dom.make("img");
@@ -110,18 +110,18 @@ export function createAvatarCard(deps: AvatarDeps): AvatarCard {
         dom.byId("imgAvBase")!.addEventListener("click", function () {
           const url = avatar!.get(avatar!.activeId());
           if (!url) {
-            setStatus("还没有头像");
+            setStatus({ key: "image.avatar.noAvatar" });
             return;
           }
           if (deps.hasBaseImage()) {
             deps.setBaseImage(avatar!.activeId(), url);
-            setStatus("已把头像设为该角色发图基准图");
+            setStatus({ key: "image.avatar.baseSet" });
           }
         });
         dom.byId("imgAvDl")!.addEventListener("click", function () {
           const url = avatar!.get(avatar!.activeId());
           if (!url) {
-            setStatus("还没有头像");
+            setStatus({ key: "image.avatar.noAvatar" });
             return;
           }
           const a = dom.make("a");
@@ -135,7 +135,7 @@ export function createAvatarCard(deps: AvatarDeps): AvatarCard {
         dom.byId("imgAvClear")!.addEventListener("click", function () {
           avatar!.clear(avatar!.activeId());
           renderPreview();
-          setStatus("已清除当前角色头像");
+          setStatus({ key: "image.avatar.cleared" });
         });
         dom.onWin("character:changed", function () {
           const w = dom.byId("imgAvWho");

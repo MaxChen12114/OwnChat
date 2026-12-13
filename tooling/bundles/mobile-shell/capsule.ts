@@ -15,41 +15,38 @@ import { html, win } from "./env";
 import { moveHome, moveTo } from "./relocate";
 import { state } from "./state";
 
-/** 摘要文字：模式 · 模型名（模型名缺失时给占位，别留空）。 */
-function capsuleText(): string {
+/** 摘要两段：档位（免费/快速）与模型名。模型名缺失时给占位，档位不省略。 */
+function capsuleParts(): { tier: string; model: string } {
   const mode = document.getElementById("modeToggle");
   const selEl = document.getElementById("modelSel");
   const sel = selEl instanceof HTMLSelectElement ? selEl : null;
-  let modeTxt = "";
+  let tier = "";
   if (mode) {
     const t = mode.querySelector(".btn-text");
-    modeTxt = ((t ? t.textContent : mode.textContent) || "").trim();
+    tier = ((t ? t.textContent : mode.textContent) || "").trim();
   }
-  let modelTxt = "";
+  let model = "";
   try {
     if (sel && sel.selectedIndex >= 0 && sel.options[sel.selectedIndex]) {
-      modelTxt = (sel.options[sel.selectedIndex].textContent || "").trim();
+      model = (sel.options[sel.selectedIndex].textContent || "").trim();
     }
   } catch (e) { swallow("bundles.mobile-shell.capsule", e); }
-  if (!modelTxt) modelTxt = "选择模型";
-  return (modeTxt ? modeTxt + " · " : "") + modelTxt;
+  if (!model) model = "选择模型";
+  return { tier: tier, model: model };
 }
 
-/** 把摘要写到胶囊上；模型/模式变了就更新，值没变不碰 DOM。 */
+/** 把两段摘要写到胶囊上；值没变不碰 DOM。 */
 export function syncCapsule(): void {
   const btn = document.getElementById("shCapsule");
   if (!btn) return;
-  const txt = capsuleText();
-  const label = btn.querySelector(".sh-cap-text");
-  if (label && label.textContent !== txt) label.textContent = txt;
-  if (btn.title !== txt) btn.title = txt;
-  const mode = document.getElementById("modeToggle");
-  let mt = "";
-  if (mode) {
-    const t = mode.querySelector(".btn-text");
-    mt = ((t ? t.textContent : mode.textContent) || "").trim();
-  }
-  btn.classList.toggle("is-fast", mt.indexOf("快速") >= 0);
+  const parts = capsuleParts();
+  const tierEl = btn.querySelector(".sh-cap-tier");
+  if (tierEl && tierEl.textContent !== parts.tier) tierEl.textContent = parts.tier;
+  const modelEl = btn.querySelector(".sh-cap-model");
+  if (modelEl && modelEl.textContent !== parts.model) modelEl.textContent = parts.model;
+  const full = (parts.tier ? parts.tier + " · " : "") + parts.model;
+  if (btn.title !== full) btn.title = full;
+  btn.classList.toggle("is-fast", parts.tier.indexOf("快速") >= 0);
 }
 
 /** 手机态：把两个控件搬进弹层，胶囊插到原 modeToggle 的位置。 */
@@ -64,8 +61,9 @@ export function placeCapsule(): void {
     cap.setAttribute("aria-haspopup", "dialog");
     cap.setAttribute("aria-expanded", "false");
     cap.innerHTML =
-      '<span class="sh-cap-dot" aria-hidden="true"></span>' +
-      '<span class="sh-cap-text"></span>' +
+      '<span class="sh-cap-tier"></span>' +
+      '<span class="sh-cap-sep" aria-hidden="true"></span>' +
+      '<span class="sh-cap-model"></span>' +
       '<svg class="sh-cap-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
       'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
     cap.addEventListener("click", function () { setCapsule(!state.capOpen); });

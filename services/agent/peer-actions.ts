@@ -113,6 +113,13 @@ export interface PeerActionsPorts {
   councilPush?(fn: string, args?: unknown[]): Promise<unknown> | void;
   /** The canonical session array of the active conversation. */
   getSession?(): unknown[];
+  /**
+   * Resolve the session + scope for a *specific* call. Tools run inside a turn that belongs to a
+   * conversation which may not be the one on screen (a background turn keeps running while the
+   * user switches away). Without this, `whisper`/`invite` wrote into the visible conversation:
+   * wrong array, wrong scope stamp, wrong sidx. Falls back to getSession/scopeKey when absent.
+   */
+  resolveTarget?(ctx: unknown): { session: unknown[]; scope: string } | null;
   /** Scope key of the current scene. */
   scopeKey?(): string;
   /** Stamp a message with the scene key; the implementation stays in `app.js`. */
@@ -223,6 +230,22 @@ export function createPeerActions(ports: PeerActionsPorts): PeerActions {
   };
   const councilPush = typeof port.councilPush === "function" ? port.councilPush : async function (): Promise<void> {};
   const getSession = typeof port.getSession === "function" ? port.getSession : function (): unknown[] { return []; };
+  /**
+   * Session + scope for one call. `ctx` is the kernel's tool context; `resolveTarget` maps its
+   * `__turn` to the owning conversation. With no ctx (tests, legacy callers) this degrades to the
+   * old behaviour, so nothing that already worked changes.
+   */
+  function target(ctx?: unknown): { session: unknown[]; scope: string } {
+    if (typeof port.resolveTarget === "function") {
+      try {
+        const t = port.resolveTarget(ctx);
+        if (t && Array.isArray(t.session)) return { session: t.session, scope: typeof t.scope === "string" ? t.scope : "" };
+      } catch (e) {
+        /* a broken resolver must not cost the call: fall through to the visible conversation */
+      }
+    }
+    return { session: getSession(), scope: scopeKey() };
+  }
   const scopeKey = typeof port.scopeKey === "function" ? port.scopeKey : function (): string { return ""; };
   const scopeTagMsg = typeof port.scopeTagMsg === "function" ? port.scopeTagMsg : function (m: Record<string, unknown>): Record<string, unknown> { return m; };
   const speakerView = typeof port.speakerView === "function" ? port.speakerView : function (): unknown[] { return []; };
@@ -257,7 +280,10 @@ export function createPeerActions(ports: PeerActionsPorts): PeerActions {
 
     // Attendees see the transcript through the group projection: a meeting is a scene-level event,
     // so they are visible to each other, while each answer is still its own call and own context.
-    const scope = "group";
+    // The scope must be the LIVE one ("group:<convId>"). The old constant "group" only matched
+    // legacy rows: current messages carry "group:<convId>", so context:"chat" fed an almost empty
+    // array (selectSpeakerView's compat clause is one-directional).
+    const scope = scopeKey() || "group";
     let names = arrOf(o.participants).map((x) => textOf(x).trim()).filter((x) => x.length > 0);
     if (!names.length) {
       names = getSceneCards().map((c) => textOf(recOf(c).name)).filter((n) => n.length > 0);
@@ -335,7 +361,7 @@ export function createPeerActions(ports: PeerActionsPorts): PeerActions {
         const debate = roundNo === 1
           ? "\n这是决策讨论，不是表态。请严格按下面格式输出：\n立场：赞成 / 反对 / 有条件（三选一）\n方案/判断：你主张的做法，或你对该议题的判断\n关键假设：这个方案成立依赖什么\n失败路径：至少两条，写清触发条件与后果\n最优解门槛：在稳定、正确、高效、优质四个维度里，它还差什么\n改变立场的条件：什么证据会让你改判"
           : "\n这是复核轮。请严格按下面格式输出：\n回应：如果你上一轮提出了方案，逐条回应针对它的质疑（哪些接受、哪些反驳、方案怎么改）；如果你没有提方案，指出至少一处必须修改的地方\n让步：明确接受上一轮的哪一条（至少一处）\n坚持：明确不同意哪一条，并说明理由\n最终立场：赞成 / 反对 / 有条件（可以改判）";
-        const brief = "【私下小会·第 " + roundNo + " 轮】议题：" + topic + aspectLine + roleLine + review + debate +
+        const brief = "【讨论·第 " + roundNo + " 轮】议题：" + topic + aspectLine + roleLine + review + debate +
           "\n不要寒暄、不要提问、不要输出方括号标记。";
         try {
           onEvent({ type: "meeting_speaker", who: e.name, round: roundNo, phase: "start" });
@@ -399,13 +425,14 @@ export function createPeerActions(ports: PeerActionsPorts): PeerActions {
    */
   function whisperTo(opts?: unknown): WhisperResult {
     const o = recOf(opts);
+    const dest = target(o.__ctx);
     const wanted = firstOf(o.to, o.name);
     const card = cardOf(cardByName(wanted === undefined ? "" : wanted));
     if (!card) return { ok: false, error: "找不到角色：" + textOf(wanted) };
     const text = textOf(o.text).trim();
     if (!text) return { ok: false, error: "需要 text" };
     const name = textOf(card.name);
-    getSession().push({ role: "user", content: "（私下对" + name + "）" + text, sc: scopeKey(), to: name });
+    dest.session.push({ role: "user", content: "（私下对" + name + "）" + text, sc: dest.scope, to: name });
     // The whisper lands only in the recipient's memory: nobody else can read it now or recall it later.
     if (memEnabled()) {
       memPutFacts(card.id, [{ what: text, why: "whisper", fact_type: "world", fact_kind: "conversation", entities: [] }], { kind: "whisper" });
@@ -420,6 +447,7 @@ export function createPeerActions(ports: PeerActionsPorts): PeerActions {
    */
   async function inviteCharacterToTimeline(opts?: unknown): Promise<InviteResult> {
     const o = recOf(opts);
+    const dest = target(o.__ctx);
     const card = cardOf(cardByName(textOf(o.name)));
     if (!card) return { ok: false, error: "找不到角色：" + textOf(o.name) };
     const name = textOf(card.name);
@@ -428,7 +456,7 @@ export function createPeerActions(ports: PeerActionsPorts): PeerActions {
     try {
       const conf = recOf(cfg());
       const ctxMsgs = intOf(conf.ctxMsgs, 60);
-      let view = speakerView({ scope: scopeKey(), card: card });
+      let view = speakerView({ scope: dest.scope || scopeKey(), card: card });
       if (ctxMsgs > 0 && view.length > ctxMsgs) view = view.slice(-ctxMsgs);
       const brief0 = textOf(o.brief).trim();
       // Recall what *this* character remembers before it speaks; stores are per card, so another
@@ -477,9 +505,9 @@ export function createPeerActions(ports: PeerActionsPorts): PeerActions {
         memRemember("【" + name + "】" + clean, { speakerCid: card.id, listenerCids: others });
       }
       const msg = { role: "assistant", content: clean, speakerId: card.id, speakerName: name, speakerIcon: textOf(card.icon) || "🙂" };
-      getSession().push(scopeTagMsg(msg));
+      dest.session.push(scopeTagMsg(msg));
       try {
-        row.rowEl.dataset.sidx = String(getSession().length - 1);
+        row.rowEl.dataset.sidx = String(dest.session.length - 1);
       } catch (e) {
         /* a detached row still keeps its text; only retry/delete-by-index breaks */
       }

@@ -42,10 +42,10 @@ export function presentCheckpointList(
   const h = deps.doc.createElement("div");
   h.style.cssText = "display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;";
   const title = deps.doc.createElement("b");
-  title.textContent = "存档列表（" + rows.length + "）";
+  title.textContent = deps.t("checkpoint.listTitle", { count: rows.length });
   const x = deps.doc.createElement("button");
   x.className = "smallbtn";
-  x.textContent = "关闭";
+  x.textContent = deps.t("checkpoint.close");
   x.addEventListener("click", function () { closeList(box); });
   h.appendChild(title);
   h.appendChild(x);
@@ -53,7 +53,7 @@ export function presentCheckpointList(
   if (!rows.length) {
     const empty = deps.doc.createElement("div");
     empty.style.cssText = "color:var(--muted,#888);padding:8px 0;";
-    empty.textContent = "这个会话还没有存档。点消息行下的「存档」即可创建。";
+    empty.textContent = deps.t("checkpoint.empty");
     panel.appendChild(empty);
   }
   for (let i = 0; i < rows.length; i++) {
@@ -64,12 +64,12 @@ export function presentCheckpointList(
     domSvc.setHtml(
       left,
       view.isPreRestore
-        ? domSvc.html`<b style="color:var(--muted,#888);">[恢复前自动存档]</b> ${view.time}`
+        ? domSvc.html`<b style="color:var(--muted,#888);">[${deps.t("checkpoint.preRestore")}]</b> ${view.time}`
         : domSvc.html`<b>[${view.tag}]</b> ${view.time}${view.subject ? " · " + view.subject : ""}`,
     );
     const btn = deps.doc.createElement("button");
     btn.className = "smallbtn";
-    btn.textContent = "回退到此";
+    btn.textContent = deps.t("checkpoint.restoreHere");
     btn.dataset.cpTarget = view.id;
     btn.addEventListener("click", function () {
       const id = btn.dataset.cpTarget;

@@ -103,20 +103,26 @@ export async function minifyArtifact(esbuild, rel, devCode) {
     logLevel: "silent",
   });
   const map = JSON.parse(out.map);
-  // The wrapper below adds one generated line before the minified body; sourcemap lines are
-  // `;`-separated, so one leading `;` shifts every mapping by exactly that line. (esbuild itself
-  // does the same when a `banner` is used.)
-  map.mappings = ";" + map.mappings;
+  // 2026-12-07：产物现在有两种形态——ESM（顶层 export，登记在 emit.mjs 的 MODULE_ARTIFACTS 里）
+  // 与 classic（IIFE 包裹）。这里按**压缩前**的 devCode 判断：它的格式由 emit 保证，比压缩后
+  // 正则可靠。ESM 产物不能再包 IIFE（`export` 进了函数体就是语法错误——实测 swallow.js 就栽在
+  // 这一步，整条生产压缩链失败），也不能加下面那一个 leading `;` 的 sourcemap 行偏移（那是为
+  // 包装层新增的一行准备的）。
+  const isModule = /^export (?:const|function|class|let|var|async)\b/m.test(devCode);
+  if (!isModule) {
+    // The wrapper below adds one generated line before the minified body; sourcemap lines are
+    // `;`-separated, so one leading `;` shifts every mapping by exactly that line. (esbuild itself
+    // does the same when a `banner` is used.)
+    map.mappings = ";" + map.mappings;
+  }
   map.sources = [devName];
   map.file = base;
   const mapText = JSON.stringify(map) + "\n";
   const body = out.code.replace(/\s*$/, "");
-  const code =
-    "(function(){\n" +
-    body +
-    "\n})();\n" +
-    "//# sourceMappingURL=" + base + ".map\n";
-  return { code, map: mapText };
+  const code = isModule
+    ? body + "\n//# sourceMappingURL=" + base + ".map\n"
+    : "(function(){\n" + body + "\n})();\n" + "//# sourceMappingURL=" + base + ".map\n";
+  return { code, map: mapText, isModule };
 }
 
 /** Manifest entry order is the registry order, stable across runs; no timestamps anywhere. */
@@ -165,12 +171,24 @@ export async function buildProd() {
     const rel = norm(path.relative(ROOT, target.artifactPath));
     const dev = emitTarget(target);
     const out = await minifyArtifact(esbuild, rel, dev);
-    // Real parse of the exact bytes that will ship: esbuild's output plus our IIFE wrapper and
-    // sourceMappingURL line. A wrapper/comment mistake would otherwise only surface in a browser —
-    // and only on the one product nobody opened. Same parser class check-syntax uses for classic
-    // scripts (`new vm.Script`), so "compressed" can never mean "syntactically broken".
+    // Real parse of the exact bytes that will ship: esbuild's output plus our wrapper (IIFE for
+    // classic, none for ESM) and sourceMappingURL line. A wrapper/comment mistake would otherwise
+    // only surface in a browser — and only on the one product nobody opened.
+    //
+    // 2026-12-07：ESM 产物不能用 `new vm.Script` 解析（那是 classic 脚本的解析器，遇到 `export`
+    // 直接语法错误）。形态标志取自 minifyArtifact 对**压缩前**字节的判断——压缩后 esbuild 会把
+    // `export const x` 压成 `export{x}`，在这里重新正则匹配会漏判（实测漏判导致误报「不可装载」）。
+    // `vm.SourceTextModule` 需要 `--experimental-vm-modules`；当前进程没开时退化为用 esbuild
+    // 再解析一遍——仍是对最终字节的真实语法检查，不是跳过。
+    const isModule = out.isModule === true;
     try {
-      new vm.Script(out.code, { filename: rel });
+      if (!isModule) {
+        new vm.Script(out.code, { filename: rel });
+      } else if (typeof vm.SourceTextModule === "function") {
+        new vm.SourceTextModule(out.code, { identifier: rel });
+      } else {
+        await esbuild.transform(out.code, { loader: "js", sourcemap: false, logLevel: "silent" });
+      }
     } catch (e) {
       throw new Error("压缩产物语法不可装载：" + rel + "：" + (e && e.message ? e.message : e));
     }

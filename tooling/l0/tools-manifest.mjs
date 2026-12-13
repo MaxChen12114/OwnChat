@@ -71,6 +71,14 @@ const COUNCIL_ROW = { provider: "__councilTools", requires: [], risk: "write", s
 const AMBIENT_ROW = { provider: "AmbientTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
 const ENV_ROW = { provider: "__envContext", requires: [], risk: "read", sideEffect: false, defaultEnabled: true, residentCandidate: true };
 const IMAGE_ROW = { provider: "chatImageSvc", requires: [], risk: "write", sideEffect: true, defaultEnabled: true, residentCandidate: true };
+// Reporting-chain execution (2026-12-10): the shell compiles a workflow pack and runs prompt
+// steps, so every call spends model money. Same fail-closed shape as ORCH_ROW / JOB_ROW.
+const AGENT_FLOW_ROW = { provider: "__agentFlow", requires: [], risk: "write", sideEffect: true, defaultEnabled: false, residentCandidate: false };
+// Cross-conversation studio protocol (2026-12-06). Reading another conversation is local data;
+// sending/interrupting/claiming changes state in another conversation. Off by default: these are
+// orchestration tools, not resident bread-and-butter ones.
+const CROSS_READ = { provider: "__crossConvTools", requires: [], risk: "read", sideEffect: false, defaultEnabled: false, residentCandidate: false };
+const CROSS_WRITE = { provider: "__crossConvTools", requires: [], risk: "write", sideEffect: true, defaultEnabled: false, residentCandidate: false };
 
 const EXACT_RULES = {
   // Workspace (virtual session files): read vs write split.
@@ -111,6 +119,21 @@ const EXACT_RULES = {
   set_ambient: AMBIENT_ROW,
   // Environment snapshot: registered last by registry.ts under its own __envContext global.
   self_diagnostics: ENV_ROW,
+  // Reporting-chain execution: its own shell in registry.ts SHELLS, appended at the tail.
+  run_agent_flow: AGENT_FLOW_ROW,
+  // Cross-conversation tools (2026-12-06 batch + claim batch): one provider, read/write split.
+  // The capture records the kernel destructive flag too, so interrupt/force/drain are promoted to
+  // `destructive` by derive() even though the row says write — that is the source's own verdict.
+  list_conversations: CROSS_READ,
+  read_conversation: CROSS_READ,
+  wait_for_conversation: CROSS_READ,
+  list_claims: CROSS_READ,
+  send_to_conversation: CROSS_WRITE,
+  interrupt_conversation: CROSS_WRITE,
+  claim_scope: CROSS_WRITE,
+  force_claim_scope: CROSS_WRITE,
+  release_scope: CROSS_WRITE,
+  drain_incoming: CROSS_WRITE,
 };
 
 const PREFIX_RULES = [
@@ -155,6 +178,8 @@ const PROVIDER_FILES = {
   __councilTools: "public/services/agent/council-tools.js",
   __envContext: "public/services/agent/env-context.js",
   AmbientTools: "public/services/agent/ambient-tools.js",
+  __crossConvTools: "public/services/agent/cross-conv-tools.js",
+  __agentFlow: "public/services/agent/agent-flow.js",
   chatImageSvc: "public/services/image/chat-text.js",
 };
 

@@ -23,6 +23,22 @@ const EMPTY: Record<string, [string, string]> = {
   doc: ["文档索引未接", "导出的文档与报告暂时仍回对话或下载查看；这里先留位，等产物索引落地再填，不造空清单。"],
 };
 
+/** 分段顺序；渲染时只保留「全部」与真正有卡片的分段，图片/文档空着就不出现。 */
+const SEGMENTS: Array<[string, string]> = [
+  ["all", "全部"], ["mount", "挂载"], ["map", "地图"], ["image", "图片"], ["doc", "文档"],
+];
+
+/** 宿主页 id：这三页由 panelTabs.hostPages 提供（外部沙盘 / 星图 / GEO），不是工具目录页。 */
+const HOST_PAGE_IDS: Record<string, boolean> = { sandbox: true, starmap: true, map: true };
+
+/** 卡片副标题：不暴露 URL / 路径。外部沙盘给动作，工具页交给标题，信息不足就留空。 */
+function subOfPage(pg: PanelTabPage): string {
+  if (pg.id === "sandbox") return pg.href ? "打开沙盘" : "未配置";
+  if (pg.id === "starmap") return pg.href ? "打开星图" : "";
+  if (pg.id === "map") return pg.href ? "打开地图" : "";
+  return "";
+}
+
 /** Catalog + host pages, the same merge the desktop host performs.
  *  Host pages consume window.sandboxViews (services/sandbox/views.ts): the sandbox tab defaults
  *  to demo/play.html and a second 星图 tab appears once the source is configured. */
@@ -39,6 +55,11 @@ export function specOf(tab: PanelTabRecord | null): StageSpec | null {
   if (!tab) return null;
   const c = win.hostApi.service("panelTabs").contentOf(tab, pages());
   if (!c) return null;
+  // 未配置的宿主沙盘：hostPages 给的是硬编码深色的 host-html 启动引导。手机壳里换成
+  // 主题化空态卡（stage.ts 渲染 .sh-stage-note），不打开 iframe；桌面右栏仍走自己的画布。
+  if (tab.pageId === "sandbox" && c.mode === "host-html" && !c.url) {
+    return { title: String(c.title || tab.title), mode: "shell-empty", text: EMPTY.map[1] };
+  }
   const spec: StageSpec = { title: String(c.title || tab.title), mode: c.mode };
   if (c.url) spec.url = c.url;
   if (c.html) spec.html = c.html;
@@ -51,14 +72,14 @@ export function allItems(): ShellItem[] {
   const list: ShellItem[] = [];
   state.tabs.tabs.forEach(function (t) {
     const c = win.hostApi.service("panelTabs").contentOf(t, pages());
-    const sub = c && c.url ? String(c.url) : (c && c.html ? "内联 HTML" : "纯文本");
-    list.push({ id: t.id, title: t.title, sub: sub, kind: "mount", url: c && c.url ? String(c.url) : "" });
+    // 标签卡的标题已经说明内容；URL / 内联类型不进副标题（路径不暴露给用户）。
+    list.push({ id: t.id, title: t.title, sub: "", kind: "mount", url: c && c.url ? String(c.url) : "" });
   });
   pages().forEach(function (pg) {
     list.push({
       id: "page:" + pg.id, title: pg.label,
-      sub: pg.href || "未配置 · 打开看启动引导",
-      kind: pg.id === "sandbox" || pg.id === "starmap" || pg.id === "map" ? "map" : "mount",
+      sub: subOfPage(pg),
+      kind: HOST_PAGE_IDS[pg.id] ? "map" : "mount",
       url: pg.href || "",
     });
   });
@@ -70,19 +91,34 @@ export function cardHtml(it: ShellItem): string {
   return '<button type="button" class="sh-card" data-open="' + esc(it.id) + '">' +
     '<span class="th">' + iconSvg(KIND_ICON[it.kind] || KIND_ICON.mount) + '</span>' +
     '<span class="tt2">' + esc(it.title) + '</span>' +
-    '<span class="ss">' + esc(it.sub) + '</span></button>';
+    (it.sub ? '<span class="ss">' + esc(it.sub) + '</span>' : '') + '</button>';
 }
 
-/** 按分段重绘台面；分段没有内容时补空态文案。 */
+/** 按分段重绘台面；分段条只出现「全部」和有卡片的分段，没有卡片的分段补主题化空态卡。 */
 export function renderWork(which?: string): void {
   if (which) state.workSeg = which;
   const panes = document.getElementById("shWorkPanes");
   if (!panes) return;
-  const items = allItems().filter(function (it) { return state.workSeg === "all" || it.kind === state.workSeg; });
-  let html = items.length ? '<div class="sh-grid">' + items.map(cardHtml).join("") + '</div>' : "";
+  const all = allItems();
+  const counts: Record<string, number> = { all: all.length };
+  all.forEach(function (it) { counts[it.kind] = (counts[it.kind] || 0) + 1; });
+  const segs = SEGMENTS.filter(function (s) { return s[0] === "all" || (counts[s[0]] || 0) > 0; });
+  if (!segs.some(function (s) { return s[0] === state.workSeg; })) state.workSeg = "all";
+  const segBox = document.getElementById("shWorkSeg");
+  if (segBox) {
+    segBox.innerHTML = segs.map(function (s) {
+      const on = s[0] === state.workSeg;
+      return '<button type="button" data-seg="' + s[0] + '" class="' + (on ? "on" : "") +
+        '" role="tab" aria-selected="' + (on ? "true" : "false") + '">' + esc(s[1]) + '</button>';
+    }).join("");
+  }
+  const items = state.workSeg === "all" ? all : all.filter(function (it) { return it.kind === state.workSeg; });
+  if (items.length) {
+    panes.innerHTML = '<div class="sh-grid">' + items.map(cardHtml).join("") + '</div>';
+    return;
+  }
   const e = EMPTY[state.workSeg] || EMPTY.all;
-  html += '<div class="sh-hint"><b>' + esc(e[0]) + '</b>' + esc(e[1]) + '</div>';
-  panes.innerHTML = html;
+  panes.innerHTML = '<div class="sh-hint"><b>' + esc(e[0]) + '</b>' + esc(e[1]) + '</div>';
 }
 
 /** 新内容到了不抢屏：只在沙盘 tab 上点一个小圆点，跟桌面顶栏 ⊞ 一个语义。 */

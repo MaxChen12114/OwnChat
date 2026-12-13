@@ -8,14 +8,14 @@
  *
  * @module services/image/expressions/card
  */
-import type { Expressions } from "../expressions";
+import type { Copy, Expressions } from "../expressions";
 import type { ExpressionsDeps, ExpressionsEl } from "./deps";
 
 export interface ExpressionsCard {
   /** Bind the expressions product the buttons drive; called once by the host assembly. */
   bind(expressions: Expressions): void;
   /** Progress text under the buttons. */
-  setStatus(msg: string): void;
+  setStatus(msg: Copy): void;
   /** Prepend one finished thumbnail to the strip. */
   addResult(key: string, imageUrl: string): void;
   /** Declare the card into its settings slot (deferred to DOMContentLoaded when still parsing). */
@@ -30,9 +30,9 @@ export function createExpressionsCard(deps: ExpressionsDeps): ExpressionsCard {
   const dom = deps.dom;
   let expressions: Expressions | null = null;
 
-  function setStatus(msg: string): void {
+  function setStatus(msg: Copy): void {
     const el = dom.byId("imgExprStatus");
-    if (el) el.textContent = msg || "";
+    if (el) el.textContent = deps.tCopy(msg);
   }
 
   function addResult(key: string, imageUrl: string): void {

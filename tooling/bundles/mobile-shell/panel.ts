@@ -72,20 +72,32 @@ export function stageCall(fn: string, args?: unknown, timeoutMs?: unknown, id?: 
 
 /** 桌面宿主画布的原成员（只记壳替换过的那一组，unpatchPanel 按原键还原）。 */
 let panelOrig: Record<string, unknown> | null = null;
+/** 被替换的那个画布对象：panelSvc 可能在壳启动之后才由 runtimeCore 挂载（db/transport 就绪）。 */
+let panelObj: PanelApi | null = null;
+/** 等待 panelSvc 出现的重试计时器（只留一个）。 */
+let patchTimer = 0;
 
-/** 手机态把 __panel 的空壳补成能用的画布；桌面态由 unpatchPanel 还原。 */
-export function patchPanel(): void {
-  const p = api("panel");
-  if (!isPanelApi(p) || p.v !== 1) return;
-  // p 与 panel 是同一个画布对象：openPage 转发与成员替换都写在这里，读代码不必回看收窄条件。
-  const panel: PanelApi = p;
-  if (!panelOrig) {
-    panelOrig = {
-      open: p.open, openPage: p.openPage, expand: p.expand, close: p.close,
-      state: p.state, view: p.view, tools: p.tools, call: p.call,
-    };
-  }
-  p.open = function (spec) {
+/** 画布对象：宿主注册表优先，旧 `__panel` 兜底（L1a 收口前的页面）。 */
+function panelApi(): PanelApi | null {
+  const viaHost = win.hostApi.service("panelSvc");
+  if (isPanelApi(viaHost) && viaHost.v === 1) return viaHost;
+  const legacy = api("panel");
+  if (isPanelApi(legacy) && legacy.v === 1) return legacy;
+  return null;
+}
+
+/** 手机态把画布的空壳补成能用的舞台；桌面态由 unpatchPanel 还原。 */
+export function patchPanel(): boolean {
+  const panel = panelApi();
+  if (!panel) return false;
+  // Same object already patched: keep the originals and the wrappers in place.
+  if (panelObj === panel && panelOrig) return true;
+  panelObj = panel;
+  panelOrig = {
+    open: panel.open, openPage: panel.openPage, expand: panel.expand, close: panel.close,
+    state: panel.state, view: panel.view, tools: panel.tools, call: panel.call,
+  };
+  panel.open = function (spec) {
     spec = spec || {};
     state.tabs = win.hostApi.service("panelTabs").open(state.tabs, spec, pages(), { now: Date.now(), seq: ++state.pageSeq });
     const tab = win.hostApi.service("panelTabs").active(state.tabs);
@@ -103,9 +115,9 @@ export function patchPanel(): void {
     }
     return { ok: true, mode: nextSpec ? nextSpec.mode : "", title: tab.title, id: tab.id };
   };
-  p.openPage = function (id) { return panel.open({ pageId: id }); };
-  p.expand = function () { go("work"); };
-  p.close = function (id) {
+  panel.openPage = function (id) { return panel.open({ pageId: id }); };
+  panel.expand = function () { go("work"); };
+  panel.close = function (id) {
     const target = id || state.tabs.activeId;
     if (!target) return { ok: true, id: "" };
     const next = win.hostApi.service("panelTabs").close(state.tabs, target, { now: Date.now() });
@@ -119,7 +131,7 @@ export function patchPanel(): void {
     markNew(false);
     return { ok: true, id: target };
   };
-  p.state = function () {
+  panel.state = function () {
     const tab = win.hostApi.service("panelTabs").active(state.tabs);
     return {
       expanded: state.current === "work", width: win.innerWidth,
@@ -134,18 +146,36 @@ export function patchPanel(): void {
       }),
     };
   };
-  p.view = function (name) {
+  panel.view = function (name) {
     if (name !== "canvas" || !state.stageSpec) return;
     go("work");
     const tab = win.hostApi.service("panelTabs").active(state.tabs);
     if (tab) showTab(tab);
   };
-  p.tools = function () {
+  panel.tools = function () {
     return pages().map(function (pg) {
       return { id: pg.id, title: pg.label, url: pg.href || "", icon: pg.icon || "" };
     });
   };
-  p.call = stageCall;
+  panel.call = stageCall;
+  return true;
+}
+
+/**
+ * 等 panelSvc 挂载后再补画布。runtimeCore 在 db/transport 之后才 apply panel-host，
+ * DOMContentLoaded 那一刻通常还没有 panelSvc —— 只调一次 patchPanel 会让手机端永远停在
+ * 「画布未装配」。这里短轮询到出现为止（≤6 秒），成功后不再计时。
+ */
+export function patchPanelWhenReady(): void {
+  if (patchPanel()) return;
+  if (patchTimer) win.clearTimeout(patchTimer);
+  let tries = 0;
+  const tick = function (): void {
+    patchTimer = 0;
+    if (patchPanel()) return;
+    if (++tries < 100) patchTimer = win.setTimeout(tick, 60);
+  };
+  patchTimer = win.setTimeout(tick, 60);
 }
 
 /** 结构探针：v 是数字、open 是函数即视为画布契约；不用断言，也不给任何类型开后门。 */
@@ -158,8 +188,9 @@ function isPanelApi(value: unknown): value is PanelApi {
 
 /** 桌面态：把宿主画布的原成员逐键还回去。 */
 export function unpatchPanel(): void {
-  const p = api("panel");
-  if (!isPanelApi(p) || !panelOrig) return;
-  Object.keys(panelOrig).forEach(function (k) { p[k] = panelOrig[k]; });
+  if (patchTimer) { win.clearTimeout(patchTimer); patchTimer = 0; }
+  if (!panelObj || !panelOrig) return;
+  Object.keys(panelOrig).forEach(function (k) { panelObj[k] = panelOrig[k]; });
+  panelObj = null;
   panelOrig = null;
 }

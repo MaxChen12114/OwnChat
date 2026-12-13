@@ -154,6 +154,44 @@ export function ensureLastTurnIsUser(list: ChatMessage[], nudge: string): void {
 }
 
 /**
+ * 档位强弱序（弱→强），专门用来把"provider 不接受的档位"折叠到最近的可选项。
+ * 比 services/gateway/ir-core.effortRank 多一个 minimal —— 上游确实会吐这个值
+ * （OpenAI 官方 Responses 枚举有它），而 AMD/DeepSeek 系没有，必须能降下来。
+ */
+const EFFORT_RANK: readonly string[] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+
+/**
+ * 把想要的档位换成该 provider 真正接受的最近档位。
+ *
+ * `allowed` 缺省或为空表示不限制，原样返回。同距离时取更强的一档：宁可多想一点，
+ * 也不要因为一档之差把思考压没。
+ *
+ * 存在的理由（2026-12-06 实测促成）：上游对不认识的档位是**硬 400**，而 handleChat 的降级
+ * 是"整轮去掉思考参数"——用户明明开着思考，静默变成不思考。先在本地换到最近合法值，
+ * 绝大多数情况能把思考保住，也省掉一次 400 往返。
+ */
+function fitEffort(want: string, allowed: readonly string[] | undefined): string {
+  if (allowed === undefined || allowed.length === 0) return want;
+  if (allowed.includes(want)) return want;
+  const rankOf = (e: string): number => {
+    const i = EFFORT_RANK.indexOf(e);
+    return i < 0 ? EFFORT_RANK.length : i;
+  };
+  const base = rankOf(want);
+  let best = allowed[0];
+  let bestGap = Number.POSITIVE_INFINITY;
+  for (const a of allowed) {
+    const r = rankOf(a);
+    const gap = Math.abs(r - base);
+    if (gap < bestGap || (gap === bestGap && r > rankOf(best))) {
+      best = a;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+/**
  * 思考参数按 provider 方言装配 —— 免费档（NVIDIA NIM）也能开思考。
  *   · DeepSeek 官方：thinking:{type:"enabled"|"disabled"} + reasoning_effort
  *   · NIM / vLLM 系：chat_template_kwargs.thinking（官方对 deepseek-v3.1 等即以此控制模板 thinking 分支）
@@ -161,12 +199,14 @@ export function ensureLastTurnIsUser(list: ChatMessage[], nudge: string): void {
 export function buildThinkParams(provider: Provider, thinking: string, reasoningEffort: string | null): Record<string, unknown> {
   if (!provider.supportsThinking) return {};
   const enabled = thinking === "enabled";
-  const effort = (enabled && reasoningEffort) ? { reasoning_effort: reasoningEffort } : {};
+  // 目标档位先折叠到 provider 声明的可接受集合（见 fitEffort 的注释）。
+  const wanted = enabled && reasoningEffort ? fitEffort(reasoningEffort, provider.effortValues) : null;
+  const effort = wanted ? { reasoning_effort: wanted } : {};
   // 第三种方言 effort —— 只发 reasoning_effort，绝不发 thinking。
   // 适用端点：AMD Token Factory（收到 thinking:{type} 直接 400）；以后同类的"只认 effort"端点可直接选它。
   // 关闭态发空对象：这类端点没有"强制不思考"的取值，不传即按模型默认（AMD 文档明载各模型默认不同）。
   if (provider.thinkingStyle === "effort") {
-    return enabled ? { reasoning_effort: reasoningEffort || "medium" } : {};
+    return enabled ? { reasoning_effort: wanted || "medium" } : {};
   }
   if (provider.thinkingStyle === "vllm") {
     // 免费档只在「开启思考」时附加该参数 —— 关闭态保持与旧版一字不差的请求体，

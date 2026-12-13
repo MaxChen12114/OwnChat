@@ -83,6 +83,8 @@ export interface ChatUxDeps {
   readonly contracts: ChatUxContracts;
   app(): ChatUxAppPort | null;
   attach(): ChatUxAttachPort | null;
+  /** `__i18n.t`, falling back to the key when the catalog has not loaded. */
+  t(key: string, params?: Record<string, unknown>): string;
 }
 
 /** A record value; used to read the two late-bound facades without an assertion. */
@@ -265,6 +267,17 @@ export function resolveChatUxDeps(): ChatUxDeps {
     attach() {
       const raw: unknown = window.hostApi.service("attachSvc");
       return isAttachPort(raw) ? raw : null;
+    },
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api: unknown = window.hostApi.get("i18n");
+        if (api && typeof api === "object" && "t" in api && typeof api.t === "function") {
+          return String(api.t.call(api, key, params));
+        }
+      } catch (e) {
+        // dropdown without an engine: the key is the visible fallback
+      }
+      return key;
     },
   };
 }

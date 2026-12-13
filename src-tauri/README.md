@@ -3,6 +3,8 @@
 桌面壳的设计（2026-11-28 起）：
 
 - **固定 origin**：窗口永远加载随包页面（host/runtime/public），不导航到远端站点。
+- **UI 包**：随包页面同时是离线兜底；CI 把 minisign 签名清单 + `ui-bundle.zip` 发布到本仓库固定的
+  `ui` release，本机 sidecar 验签后从该 release 更新页面（不访问任何站点或域名）。
 - **本机宿主**：安装包内置 host/runtime（server/ + src/ + public/ + migrations/），首启在
   127.0.0.1:8787 启动 Node 宿主；Windows 安装包同时内置 Node 24 运行时（runtime/node/node.exe），
   用户不需要自己装 Node。源码构建若没有 runtime/node，会回退系统 PATH 里的 Node 24+。

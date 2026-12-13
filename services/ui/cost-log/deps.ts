@@ -69,12 +69,16 @@ export interface CostLogDeps {
   prompt(message: string, value: string): void;
   /** `setTimeout`; the sync button's label restore. */
   setTimer(fn: () => void, ms: number): void;
+  /** Catalog lookup (`i18n.t`); a missing engine or key falls back to the key itself. */
+  t(key: string, params?: Record<string, unknown>): string;
   /** `window.syncSvc`, or null. */
   syncFacade(): CostLogSync | null;
   /** `slotRegistry.declareCard`; read lazily so a page without it behaves as before. */
   slotRegistry(): import("../../../core/slot-registry").SlotRegistryRuntime | null;
   /** `cardShell.createCardShell`. */
   cardShell(): import("../settings-card").CardShellApi | null;
+  /** Run once the active catalog is ready; runs immediately when there is no engine. */
+  copyReady(fn: () => void): void;
 }
 
 /** The page, or null in a realm without one. Port bodies call this, never the resolver. */
@@ -98,6 +102,18 @@ function costBagOf(): Record<string, unknown> | null {
   if (!page || !page.hostApi) return null;
   const cost: unknown = Reflect.get(page.hostApi, "cost");
   return isRecord(cost) ? cost : null;
+}
+
+/** The bilingual engine facade (`hostApi.get("i18n")`), or null before/without it. */
+function i18nOf(): Record<string, unknown> | null {
+  const page = pageOf();
+  if (!page || !page.hostApi) return null;
+  try {
+    const api: unknown = page.hostApi.get("i18n");
+    return isRecord(api) ? api : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 /** Call one optional facade member, returning `undefined` when it is absent. */
@@ -194,6 +210,29 @@ export function resolveCostLogDeps(): CostLogDeps {
     cardShell: function (): import("../settings-card").CardShellApi | null {
       const page = pageOf();
       return (page && page.hostApi.service("cardShell")) || null;
+    },
+    t: function (key: string, params?: Record<string, unknown>): string {
+      const api = i18nOf();
+      const fn = api ? api["t"] : null;
+      if (typeof fn !== "function") return key;
+      try {
+        return String(Reflect.apply(fn, api, [key, params]));
+      } catch (e) {
+        return key;
+      }
+    },
+    copyReady: function (fn: () => void): void {
+      const api = i18nOf();
+      const whenReady = api ? api["whenReady"] : null;
+      if (typeof whenReady === "function") {
+        try {
+          Reflect.apply(whenReady, api, [fn]);
+          return;
+        } catch (e) {
+          /* paint with whatever the engine has */
+        }
+      }
+      fn();
     },
   };
 }

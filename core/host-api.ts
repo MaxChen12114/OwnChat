@@ -102,6 +102,34 @@ export type HostServiceValueMap = {
 };
 
 /**
+ * The two registries' string-name face — the same object as {@link HostApi}, read through the
+ * runtime's actual signature instead of the literal-union keys.
+ *
+ * Why it exists: both tables are plain string lookups at runtime (`host-api.compat.ts` guards every
+ * call with `isHostContractName` / `isHostServiceName`, and unknown names answer false /
+ * undefined), but the typed methods above take the derived unions so a literal typo cannot compile.
+ * A facade that forwards arbitrary property names — the settings slice's dependency Proxy — has a
+ * `string` in hand and cannot enumerate those unions; this interface is its view of the registry.
+ * It does not weaken ordinary call sites: they see {@link HostApi}, where `get("typo")` is still an
+ * error. Only a value declared as this reader gets the string entry.
+ *
+ * Method syntax (not function-typed properties) is deliberate: TypeScript compares method
+ * parameters bivariantly, so a `HostApi` value satisfies this reader without an assertion. Narrow
+ * the value in one place (`const registry: HostApiNameReader = window.hostApi;`) and every later
+ * call is a plain string lookup.
+ */
+export interface HostApiNameReader {
+  /** {@link HostApi.has} for a name that is not known at compile time. */
+  has(name: string): boolean;
+  /** {@link HostApi.get} for a name that is not known at compile time. */
+  get(name: string): unknown;
+  /** {@link HostApi.hasService} for a name that is not known at compile time. */
+  hasService(name: string): boolean;
+  /** {@link HostApi.service} for a name that is not known at compile time. */
+  service(name: string): unknown;
+}
+
+/**
  * The registry reader a page-global port exposes: one typed `service` method, no wrapper, no cast.
  *
  * Slice deps files receive the platform global as a narrowed interface (`UnlockPlatformGlobal`,

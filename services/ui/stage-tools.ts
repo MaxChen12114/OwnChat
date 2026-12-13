@@ -22,7 +22,26 @@ export interface ToolDef {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
+  /**
+   * Passed straight through to the kernel registry. A predicate is preferred where one name can be
+   * either a read or a write (`stage_call` drives the page, so it depends on the function called).
+   */
+  destructive?: boolean | ((args: unknown) => boolean);
   run: (args: unknown) => Promise<string>;
+}
+
+/**
+ * `stage_call` is a page-driving escape hatch: `state` only reads, while `editCell`/`act`/
+ * `facility.place` mutate the page. Treat the read-only names as harmless, everything else as
+ * destructive so the permission gate sees it.
+ */
+const STAGE_READ_ONLY_FNS = ["state", "preview", "terrainDataURL"];
+function stageCallIsDestructive(args: unknown): boolean {
+  // No cast: read the one field through the same object guard the rest of this file uses.
+  const raw = recOf(args).fn;
+  const fn = typeof raw === "string" ? raw : "";
+  if (!fn) return true;      // no function named: let the gate ask
+  return STAGE_READ_ONLY_FNS.indexOf(fn) < 0;
 }
 
 export interface ToolRegistryPort {
@@ -263,6 +282,7 @@ export function createStageTools(ports: StagePorts) {
     },
     {
       name: "stage_call",
+      destructive: stageCallIsDestructive,
       description:
         "调用右栏某个标签页自己注册的函数（页面用 window.__stage = { 函数名: (参数) => 结果 } 声明），用来驱动它：改地图、推战线、换数据、重算。\n" +
         "默认打**当前激活的标签**；要驱动后台标签就带 id（stage_list 返回）。\n" +

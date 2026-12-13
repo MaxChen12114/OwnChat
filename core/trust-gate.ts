@@ -1,6 +1,6 @@
 // core/trust-gate.ts — admission gate for externally sourced bundles: pure verdict functions,
-// no loader, no file IO, no window access; the one exception is Ed25519 verification through
-// node:crypto (build-time only).
+// no loader, no file IO, no window access, zero runtime imports. Ed25519 verification arrives as
+// an injected port (TrustContext.crypto); this module never imports node:crypto itself.
 //
 // Why a single gate: once bundles can come from outside the repo, "may this load and what may it
 // touch" must be decided in exactly one place. Scattered checks fail silently — a wrong verdict
@@ -9,16 +9,21 @@
 // Scope boundary:
 //   · Types, one error-code table, one pure verdict function. No loader, no file IO. Every
 //     environment fact (capability universe, slot specs, builtin whitelist, trusted public keys,
-//     the artifact digest) is injected by the caller via TrustContext; an empty universe means
-//     reject-everything — fail-closed by design, not a bug.
+//     the artifact digest, the crypto primitives) is injected by the caller via TrustContext; an
+//     empty universe means reject-everything — fail-closed by design, not a bug.
 //   · Signed tier: a real Ed25519 verification, not a decorative one. The signature covers the
 //     canonical payload defined by canonicalBundlePayload() below; the trusted public keys and the
 //     digest of the artifact actually on disk are injected (see tooling/trust/keys.json and
 //     tooling/l0/bundle.mjs). Unknown keyId / bad key material / missing fields / a mutated payload
 //     / an artifact whose digest does not match the manifest all deny. The `unsigned` tier stays
 //     rejected and `core` still requires the builtin whitelist.
-//   · One runtime import, deliberately: `node:crypto`. The gate never holds a second copy of the
-//     capability or slot lists, and no browser code imports it.
+//   · Why `crypto` is a port and not an import (2026-12-05): this module is also emitted into
+//     public/shared/core/trust-gate.js so the page judges runtime plugin packages with these very
+//     rules. `import * as nodeCrypto from "node:crypto"` survives the emit as a bare browser ESM
+//     import — a SyntaxError that kills the whole artifact, which check-syntax caught. The port
+//     keeps one gate for both worlds: the build passes a node:crypto adapter, the page passes a
+//     WebCrypto adapter or nothing at all (no port = a signed bundle cannot be verified, so it is
+//     denied with TRUST_UNVERIFIED — fail-closed, never "skip the check").
 //   · No loose escapes by the usual rules (no any / no assertions / no suppression comments).
 //
 // Deliberately NOT shared with the other two security filters (workflow-schema, zip-read,
@@ -37,7 +42,6 @@
 
 import type { CapabilityStatus } from "./capability";
 import type { SlotId, SlotSpec } from "./slot-registry";
-import * as nodeCrypto from "node:crypto";
 
 // Manifest shape (v0; the fields are the contract).
 
@@ -241,6 +245,56 @@ export interface TrustContext {
   readonly builtinIds?: readonly string[];
   readonly publicKeys?: readonly BundlePublicKey[];
   readonly artifactSha256?: string;
+  /** Ed25519 primitives. Absent = no verifier in this environment, so a signed bundle denies
+   *  (TRUST_UNVERIFIED) instead of skipping the check. See resolveVerifier(). */
+  readonly crypto?: BundleCryptoPort;
+}
+
+// ── The crypto port ──────────────────────────────────────────────────────────────────────────
+//
+// Three small functions, and deliberately no buffer/KeyObject type anywhere: the gate used to call
+// node:crypto and Buffer directly, which made the module unpublishable to the browser (a bare
+// `node:crypto` import inside the emitted IIFE is a SyntaxError: the whole artifact — including
+// the capability universe checks a plugin needs — disappears). With a port, the same verdict code
+// runs in the build and in the page.
+//
+// The port's contract is "verify or throw a verdict-detectable failure", never "return true when
+// unsure": `parsePublicKey` returns null on bad material, `verify` returns false on any failure,
+// and a throw is caught and turned into `false` by the gate.
+
+/** Bytes of a base64 string, canonical-or-rejected. Implementations must reject non-canonical
+ *  encodings (see isCanonicalBase64); the caller has already shape-checked, this is belt+braces. */
+export interface BundleCryptoPort {
+  /** Decode base64 to bytes; null when the string is not canonical base64. */
+  decodeBase64(raw: string): Uint8Array | null;
+  /** Parse a SPKI PEM into an opaque key handle; null when it is not an Ed25519 SPKI. */
+  parsePublicKey(spkiPem: string): Ed25519KeyHandle | null;
+  /** Verify an Ed25519 signature over `payload` (UTF-8) with `key`. False on any failure.
+   *  `null` as the algorithm is mandatory for Ed25519 — the digest is part of the scheme. */
+  verify(payload: string, signature: Uint8Array, key: Ed25519KeyHandle): boolean;
+}
+
+/** Opaque key handle. The gate never looks inside; only the port that produced it can use it. */
+export interface Ed25519KeyHandle {
+  readonly alg: string;
+}
+
+/**
+ * Which verifier this verdict uses: exactly one place, the injected port. Nothing is read from a
+ * global.
+ *
+ * The alternatives were considered and rejected. A global fallback worked, but it added a seventh
+ * name to the frozen `window.__*` contract surface (check-contracts caught it immediately) for
+ * something that is not a page capability at all — it is a parameter of one function. An explicit
+ * ctx field keeps the contract surface unchanged and makes every caller state which crypto it has,
+ * which is also the honest reading of fail-closed.
+ *
+ * Absent = null, and the signed branch denies with TRUST_UNVERIFIED. Never "skip the check".
+ */
+function resolveVerifier(ctx: TrustContext): BundleCryptoPort | null {
+  const injected = ctx.crypto;
+  if (injected === undefined || injected === null) return null;
+  return injected;
 }
 
 const NO_GRANTS: BundleGrants = { capabilities: [], slots: [] };
@@ -298,22 +352,27 @@ const CANONICAL_BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 /**
  * Canonical Ed25519 signature test: base64 must be the canonical re-encoding of exactly 64 bytes.
- * `Buffer.from(s, "base64")` is lenient (it ignores junk and short input), so a shape check that
- * only ran the decoder would accept "AAAA" as "a signature" and report a confusing mismatch.
+ * A lenient decoder (Node's Buffer.from and the browser's atob are both lenient — they ignore junk
+ * and short input) would accept "AAAA" as "a signature" and report a confusing mismatch. So the
+ * shape is proved without trusting any decoder: 88 chars, canonical alphabet, and the arithmetic
+ * fact that 64 bytes encode as exactly 22 four-char quanta whose last one carries one byte + "==".
+ * When a port is present its decoder confirms the byte count; without one, the arithmetic stands.
  */
-function isEd25519Signature(raw: string): boolean {
+function isEd25519Signature(raw: string, port: BundleCryptoPort | null): boolean {
   if (raw.length !== 88) return false;
   if (!CANONICAL_BASE64_RE.test(raw)) return false;
-  const bytes = Buffer.from(raw, "base64");
-  return bytes.length === 64 && bytes.toString("base64") === raw;
+  if (raw.charAt(86) !== "=" || raw.charAt(87) !== "=") return false;
+  if (port === null) return true;
+  const bytes = port.decodeBase64(raw);
+  return bytes !== null && bytes.length === 64;
 }
 
 /** SPKI parser. Any parse failure or non-Ed25519 key returns null; the caller turns that into a
  *  denial, never an exception out of the verdict (a thrown verdict is a partially judged bundle). */
-function parseEd25519PublicKey(spkiPem: string): ReturnType<typeof nodeCrypto.createPublicKey> | null {
+function parseEd25519PublicKey(spkiPem: string, port: BundleCryptoPort): Ed25519KeyHandle | null {
   try {
-    const key = nodeCrypto.createPublicKey({ key: spkiPem, format: "pem", type: "spki" });
-    if (key.asymmetricKeyType !== BUNDLE_SIGNATURE_ALGORITHM) return null;
+    const key = port.parsePublicKey(spkiPem);
+    if (key === null || key.alg !== BUNDLE_SIGNATURE_ALGORITHM) return null;
     return key;
   } catch (e) {
     return null;
@@ -334,9 +393,18 @@ function parseEd25519PublicKey(spkiPem: string): ReturnType<typeof nodeCrypto.cr
  *   · the signature must verify over canonicalBundlePayload().
  * Ed25519 verification is `verify(null, bytes, key, signature)`: the `null` is mandatory (the
  * digest is part of the Ed25519 scheme; naming a hash algorithm makes `verify` throw).
+ *
+ * The verifier is the injected port. No port means the environment cannot verify — which is a
+ * denial (TRUST_UNVERIFIED), not a skip: "I cannot check this" and "this checked out" must never
+ * produce the same verdict.
  */
 function checkSignedBundle(input: BundleSignedPayloadInput & { readonly signature: unknown }, ctx: TrustContext): BundleIssue[] {
-  if (typeof input.signature !== "string" || !isEd25519Signature(input.signature)) {
+  // The port is resolved first but not enforced first: every failure below is a specific denial
+  // that stays true whether or not this environment can do crypto (unknown keyId is unknown
+  // either way). The port only becomes load-bearing at the actual verify step, which keeps the
+  // reported code pointing at the real cause instead of collapsing into a generic "unverified".
+  const port = resolveVerifier(ctx);
+  if (typeof input.signature !== "string" || !isEd25519Signature(input.signature, port)) {
     return [issue("BAD_SIGNATURE_FIELD", "signature", "signature 必须是 64 字节的规范 base64")];
   }
   const declaredArtifact = input.artifactSha256;
@@ -371,7 +439,13 @@ function checkSignedBundle(input: BundleSignedPayloadInput & { readonly signatur
     return [issue("TRUST_BAD_KEY", "ctx.publicKeys",
       "公钥算法必须是 " + BUNDLE_SIGNATURE_ALGORITHM + "，收到：" + String(matched.alg))];
   }
-  const keyObject = parseEd25519PublicKey(matched.spkiPem);
+  // Now the port is load-bearing: everything is structurally sound, the only open question is the
+  // signature itself, and an environment without a verifier cannot answer it. Deny, never skip.
+  if (port === null) {
+    return [issue("TRUST_UNVERIFIED", "crypto",
+      "当前环境没有 Ed25519 验证端口（Node 侧需 import tooling/trust/node-crypto-port.mjs，页面侧由 trust-gate 接线安装），signed 包无法校验")];
+  }
+  const keyObject = parseEd25519PublicKey(matched.spkiPem, port);
   if (keyObject === null) {
     return [issue("TRUST_BAD_KEY", "ctx.publicKeys",
       "公钥无法解析为 Ed25519 SPKI（或声明成别的密钥类型）：" + input.keyId)];
@@ -379,7 +453,8 @@ function checkSignedBundle(input: BundleSignedPayloadInput & { readonly signatur
   const payload = canonicalBundlePayload(input);
   let verified = false;
   try {
-    verified = nodeCrypto.verify(null, Buffer.from(payload, "utf8"), keyObject, Buffer.from(input.signature, "base64"));
+    const sigBytes = port.decodeBase64(input.signature);
+    if (sigBytes !== null) verified = port.verify(payload, sigBytes, keyObject);
   } catch (e) {
     verified = false;
   }
@@ -555,7 +630,7 @@ export function evaluateBundle(input: unknown, ctx: TrustContext): TrustVerdict 
       }
     }
     if (signatureValue !== undefined) {
-      if (typeof signatureValue !== "string" || !isEd25519Signature(signatureValue)) {
+      if (typeof signatureValue !== "string" || !isEd25519Signature(signatureValue, null)) {
         errors.push(issue("BAD_SIGNATURE_FIELD", "signature", "signature 必须是 64 字节 Ed25519 签名的规范 base64（88 字符，== 结尾）"));
       }
     }

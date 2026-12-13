@@ -17,6 +17,7 @@
 import type { ChatMessage } from "../context";
 import type { CharacterApi } from "../../data/character";
 import type { WorkMode } from "../../agent/registry";
+import type { PluginToolsPort } from "../../plugin/plugin-tools";
 
 type TextFormatModule = ReturnType<typeof import("../text-format").createTextFormat>;
 type MarkdownRenderer = ReturnType<typeof import("../markdown").createMarkdown>;
@@ -89,6 +90,8 @@ export interface MessageListSvc {
 
 export interface ComposerSvc {
   updateSendBtnState(): void;
+  /** Report an accepted send whose box has just been cleared (collapses the phone card). */
+  noteSendCommitted(): void;
   wireInput(): void;
   setupWindowResize(): void;
   setupResizeObserver(): void;
@@ -165,6 +168,14 @@ export interface ByoProviderSvc {
   get(): { model?: string; endpoint?: string } | null;
 }
 
+/**
+ * The sliver of Settings → Agent that the work path needs: the conversation→agent model side map.
+ * Declared narrow on purpose — the send path must not depend on the whole settings API surface.
+ */
+export interface AgentToolsSvc {
+  readConvAgentModel(convId: unknown, agentKey: unknown): string;
+}
+
 export interface AttachSvc {
   takePending(): { files?: unknown; images?: unknown; _memImages?: unknown[] };
   count(): number;
@@ -229,7 +240,8 @@ export interface ToolModeSvc {
 }
 
 export interface ChatStreamSvc {
-  readSse(res: Response, onEvent: (json: string, isTail?: boolean) => void): Promise<void>;
+  /** Resolves with the number of data frames delivered: 0 = the 200 body was not Chat SSE. */
+  readSse(res: Response, onEvent: (json: string, isTail?: boolean) => void): Promise<number>;
 }
 
 export interface HostApi {
@@ -284,6 +296,8 @@ export interface AppWindowPort {
   matchMedia(query: string): MediaQueryList;
   open(url: string, target: string): void;
   reload(): void;
+  /** `window.pluginTools` — the DSH plugin tool bridge. Optional: its boot artifact may be absent. */
+  readonly pluginTools?: PluginToolsPort;
 }
 
 export interface AppUiPort {
@@ -296,6 +310,11 @@ export interface AppContractPort {
   setAgentVisionOn(on: boolean): void;
   setAgentImageBubble(fn: ((url: unknown, meta: Record<string, unknown>, ctx: unknown) => void) | null): void;
   setPcAppendImageError(text: string): void;
+  /**
+   * Publish the model pool the top bar just built, so Settings → Agent's pickers offer exactly
+   * what the page can run. A port, not a `window.hostApi` call: this slice reads no global.
+   */
+  publishModelPool(mode: string, ids: string[]): void;
 }
 
 export interface AppDom {
@@ -366,6 +385,12 @@ export interface AppServices {
   readonly lorebook: Lorebook | null;
   readonly providers: ProvidersSvc | null;
   readonly byoProvider: ByoProviderSvc | null;
+  /**
+   * Settings → Agent tool profile: also owns the per-agent model side maps. The work path reads the
+   * conversation→agent binding from here so a studio can pin one model for a project. Null when the
+   * settings module has not loaded; the resolve falls through to the page selection.
+   */
+  readonly agentTools: AgentToolsSvc | null;
   readonly theme: ThemeSvc | null;
   readonly topbarCost: TopbarCostSvc | null;
   readonly sessionEvents: SessionEvents;
@@ -384,6 +409,8 @@ export interface AppServices {
   readonly ownChatTools: unknown;
   readonly endsInToolExchange: ((session: unknown) => boolean) | null;
   readonly navHideReset: (() => void) | null;
+  /** Catalog lookup. The engine stays global; this adapter is the slice's only reader of it. */
+  t(key: string, params?: Record<string, unknown>): string;
 }
 
 export interface AppDeps {
@@ -400,6 +427,14 @@ export interface AppDeps {
 
 function services(): AppServices {
   return {
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api = window.hostApi && window.hostApi.get ? window.hostApi.get("i18n") : null;
+        return api && typeof api.t === "function" ? String(api.t(key, params)) : key;
+      } catch (e) {
+        return key;
+      }
+    },
     get textFormat() { return window.hostApi.service("textFormatSvc"); },
     get markdown() { return window.hostApi.get("markdown"); },
     get reasoning() { return window.hostApi.get("reasoning"); },
@@ -449,6 +484,7 @@ function services(): AppServices {
     get lorebook() { return window.hostApi.service("lorebookSvc") || null; },
     get providers() { return window.hostApi.service("providersSvc") || null; },
     get byoProvider() { return window.hostApi.service("byoProviderSvc") || null; },
+    get agentTools() { return window.hostApi.service("settingsAgentTools") || null; },
     get theme() { return window.hostApi.service("themeSvc") || null; },
     get topbarCost() { return window.hostApi.get("topbarCost") || null; },
     get sessionEvents() { return window.hostApi.service("sessionEventsSvc"); },
@@ -475,6 +511,7 @@ function contracts(): AppContractPort {
     setAgentVisionOn(on: boolean) { window.hostApi.provide("agentVisionOn", on); },
     setAgentImageBubble(fn) { window.hostApi.provide("agentImageBubble", fn); },
     setPcAppendImageError(text: string) { window.hostApi.provide("pcAppendImageError", text); },
+    publishModelPool(mode: string, ids: string[]) { window.hostApi.provide("modelPool", { v: 1, mode: mode, ids: ids }); },
   };
 }
 
@@ -511,6 +548,16 @@ export function resolveAppDeps(): AppDeps {
       matchMedia(query) { return window.matchMedia(query); },
       open(url, target) { window.open(url, target); },
       reload() { location.reload(); },
+      // Lazily per turn (the artifact may publish after this object exists); validated inline
+      // because plugin-tools is a separate artifact whose helpers are not in this IIFE scope.
+      get pluginTools(): PluginToolsPort | undefined {
+        const v = Reflect.get(window, "pluginTools");
+        if (typeof v !== "object" || v === null) return undefined;
+        const ver = Reflect.get(v, "v"), run = Reflect.get(v, "install");
+        return typeof ver === "number" && typeof run === "function"
+          ? { v: ver, install: (r: unknown) => Reflect.apply(run, v, [r]) }
+          : undefined;
+      },
     },
     ui: {
       alert(message) { alert(message); },

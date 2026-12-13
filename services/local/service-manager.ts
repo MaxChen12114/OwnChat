@@ -114,7 +114,7 @@ export function svcRowHtml(raw: unknown): string {
     + '<div style="font-size:11px;opacity:.6;">' + svcEsc(s.desc) + "</div>"
     + reason
     + "</div>"
-    + '<div class="btns" style="flex:none;align-items:center;gap:8px;">'
+    + '<div class="row-inline" style="flex:none;">'
     + '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;opacity:.75;" title="启用后随 App 启动">'
     + '<input type="checkbox" data-act="enable" data-id="' + svcEsc(s.id) + '"' + (s.enabled ? " checked" : "") + ">随 App 启动</label>"
     + (s.running
@@ -137,7 +137,7 @@ export function svcCardHtml(): string {
   return "<h4>本地服务</h4>"
     + "<p>随 App 打包的本机服务：勾选「随 App 启动」的会在打开 App 时自动运行，退出 App 时统一关闭。</p>"
     + '<div id="svcListBox" style="margin-top:4px;"></div>'
-    + '<div class="btns" style="margin-top:10px;"><button class="smallbtn" id="svcRefreshBtn">刷新状态</button></div>'
+    + '<div class="btn-row" style="margin-top:10px;"><button class="smallbtn" id="svcRefreshBtn">刷新状态</button></div>'
     + '<div id="svcStatusLine" style="font-size:11.5px;margin-top:8px;min-height:16px;"></div>';
 }
 

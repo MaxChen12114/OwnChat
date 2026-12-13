@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entry": "index.html",
+  "minHost": "auto",
+  "source": "release",
+  "uiTag": "ui",
+  "exclude": [
+    "_headers",
+    "config.js",
+    "ui-manifest.json",
+    "ui-manifest.json.sig",
+    "ui-bundle.zip",
+    "*.map"
+  ]
+}

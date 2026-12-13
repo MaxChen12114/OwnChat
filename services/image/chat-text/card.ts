@@ -31,9 +31,9 @@ const CARD_DESC = '开启后 AI 会在合适时机往对话里"发"照片——�
 const IMAGE_ACCEPT = "image/" + "*";
 
 const CARD_EXTRA =
-  '<div class="rowline"><div class="toggle"><input type="checkbox" id="ciEnableToggle"><label for="ciEnableToggle">启用微信发图</label></div><div class="btns"><button class="smallbtn" id="ciManualBtn">手动来一张</button></div></div>'
+  '<div class="rowline"><div class="toggle"><input type="checkbox" id="ciEnableToggle"><label for="ciEnableToggle">启用微信发图</label></div><div class="btn-row"><button class="smallbtn" id="ciManualBtn">手动来一张</button></div></div>'
   + '<div class="settings-grid-2"><label><span>冷却(秒)</span><input type="number" id="ciCooldown" min="0" max="600"></label><label><span>每会话上限</span><input type="number" id="ciCap" min="0" max="99"></label></div>'
-  + '<div class="rowline" style="align-items:center;gap:10px;margin-top:10px;"><div style="font-size:12px;color:var(--muted);flex:1;min-width:0;">当前角色基准图</div><div class="btns"><button class="smallbtn" id="ciBasePick" type="button">选择图片…</button></div><input type="file" id="ciBaseUpload" accept="' + IMAGE_ACCEPT + '" style="display:none;"></div>'
+  + '<div class="rowline row-inline" style="gap:10px;margin-top:10px;"><div style="font-size:12px;color:var(--muted);flex:1;min-width:0;">当前角色基准图</div><div class="btn-row"><button class="smallbtn" id="ciBasePick" type="button">选择图片…</button></div><input type="file" id="ciBaseUpload" accept="' + IMAGE_ACCEPT + '" style="display:none;"></div>'
   + '<div id="ciBaseStatus" style="font-size:11px;color:var(--muted);margin-top:8px;"></div>';
 
 const CARD_TIP = '每会话上限填 0 = 不限;冷却填 0 = 不限频。基准图用于"自拍"类发图把脸固定下来,场景/物品图不用基准图。';

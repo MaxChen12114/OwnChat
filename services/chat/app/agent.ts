@@ -21,11 +21,22 @@ import type { DomApi } from "../../../lib/dom";
 /** The emit bridge for lib/dom.ts (`globalThis.domSvc`, published by /shared/lib/dom.js). */
 declare const domSvc: DomApi;
 
+/** The studio model resolver, a sibling fragment in the same IIFE (services/chat/app/model-pick.ts). */
+declare const pickTurnModel: typeof import("./model-pick").pickTurnModel;
+
 
 type AgentUsage = { prompt_tokens?: number; completion_tokens?: number; prompt_cache_hit_tokens?: number; [key: string]: unknown };
 
 export interface AgentApi {
   sendOneAgent(opts?: Record<string, unknown>): Promise<string | null | undefined>;
+  /**
+   * Start a turn on a conversation the user is not looking at, and return whether it began.
+   *
+   * Synchronous on purpose: the caller (the cross-conversation drain) must know immediately whether
+   * to keep its queued mail consumed or roll it back, and a promise that rejects later is the wrong
+   * shape for that decision. The run itself continues in the background.
+   */
+  startConvTurn(convId: string, text: string): boolean;
 }
 
 /** Narrow an unknown card record without asserting. */
@@ -36,21 +47,103 @@ function isRec(value: unknown): value is Record<string, unknown> {
 const AGENT_TOOL_USE_DIRECTIVE = "\n\n【工具使用纲领·必读】你已接入真实可用的联网与本地工具,默认就该主动调用,绝不能凭记忆臆测或编造结果。\n1. 需要网上的网页/文件/资料时:已知或能推断 URL → 必须真的调用 fetch_page 抓取原文后再作答;不知道 URL → 先用 web_search 找到链接,再 fetch_page 读取。严禁假装读过某页或杜撰其内容。\n2. 抓取或搜索失败时,如实说明失败,可改用 fetch_page / web_search,或调 reach_diagnose 自检后重试;不要假装成功,也不要用「我无法联网」搪塞——你确实能联网。\n3. 多步任务要连续多轮调用工具直到真正完成再收尾,中途不要糊弄或跳步。\n4. 仅在确有必要时才用付费深度搜索(web_search deep=true);一般信息用默认免费搜索即可。";
 
 export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnApi: TurnApi, ui: UiApi): AgentApi {
+  /**
+   * The opening array for a background turn: that conversation's stored history plus this line.
+   *
+   * A fresh copy on purpose — `begin` requires the caller to own the array, and the store may still
+   * be holding a reference another turn is reading. The user row is appended here rather than by
+   * `plan.buildUserRow`, because that path writes into the VISIBLE conversation's DOM and state.
+   */
+  function backgroundSession(convId: string, text: string, isAuto: boolean): ChatMessage[] {
+    const out: ChatMessage[] = [];
+    try {
+      const all = core.loadAllSessions();
+      const held: unknown = all ? all[convId] : null;
+      if (Array.isArray(held)) {
+        // ChatMessage has every field optional, so a shallow copy of any object is assignable
+        // without an assertion: an unrecognised stored row simply carries no known field.
+        for (let i = 0; i < held.length; i++) {
+          const row: unknown = held[i];
+          if (row !== null && typeof row === "object") out.push(Object.assign({}, Object.fromEntries(Object.entries(row))));
+        }
+      }
+    } catch (e) { swallow("chat.app.agent", e); }
+    // The user row is appended by `plan.buildUserRow` below (it scope-tags and persists), so this
+    // function must not add one — doing both wrote every background message twice.
+    return out;
+  }
+
+  /**
+   * A do-nothing stand-in for the assistant row a background turn does not get.
+   *
+   * Every `aiRow.*` write further down must stay legal even though there is no element to write to,
+   * so the stub carries a detached node and a bubble-like object rather than being `null`.
+   */
+  function backgroundRowStub(): AppRow {
+    return {
+      rowEl: document.createElement("div"),
+      bubble: document.createElement("div"),
+      stats: document.createElement("div"),
+      reasoning: document.createElement("details"),
+    };
+  }
+
+  /**
+   * The scope key for a conversation that is not on screen.
+   *
+   * Mirrors `context.currentScopeKey()` step for step, substituting the target's id for the active
+   * one — the two MUST agree, because the same function keys the write side: a row stored under
+   * `group:<id>` is only visible to a view asking for exactly that key. Diverging here silently
+   * empties the transcript; there is no error to notice.
+   */
+  function backgroundScopeKey(convId: string, card: Record<string, unknown> | null): string {
+    try {
+      const multi = deps.services.multi;
+      if (multi && typeof multi.isMulti === "function" && multi.isMulti()) {
+        return convId ? "group:" + convId : "group";
+      }
+    } catch (e) { swallow("chat.app.agent", e); }
+    const cid = card && typeof card.id === "string" ? card.id : "";
+    if (cid) return "char:" + cid;
+    return "free";
+  }
+
+  /**
+   * Stamp a row with the turn's OWN scope. A background turn must not use `core.scopeTag`, which
+   * always writes the visible conversation's key — the mismatch is invisible until the next turn's
+   * `selectSpeakerView` filters the whole transcript away.
+   */
+  function tagFor<T extends ChatMessage>(msg: T, onVisible: boolean, targetConvId: string, card: Record<string, unknown> | null): T {
+    if (onVisible) return core.scopeTag(msg);
+    msg.sc = backgroundScopeKey(targetConvId, card);
+    return msg;
+  }
+
   async function sendOneAgent(opts?: Record<string, unknown>) {
     const opts0 = opts || {};
     const isAuto = opts0.text != null;
     const text = isAuto ? String(opts0.text).trim() : deps.dom.inputEl.value.trim();
     const allowEmpty = !!opts0.allowEmptyText;
+    /**
+     * A named conversation means "run this on that one, not the visible one". Only the
+     * cross-conversation drain passes it; every existing caller omits it and gets the old path.
+     */
+    const targetConvId = typeof opts0.convId === "string" ? opts0.convId : "";
+    const onVisible = !targetConvId || targetConvId === core.activeConvId();
     const plan = deps.services.turnPlan.planSend({
       kind: "agent",
       isAuto,
       text,
-      hasAttachments: !!core.attCount(),
+      hasAttachments: onVisible ? !!core.attCount() : false,
       allowEmptyText: allowEmpty,
-      convBusy: turnApi.isConvSending(core.activeConvId()),
+      convBusy: turnApi.isConvSending(targetConvId || core.activeConvId()),
       agentMode: true,
       modelUsable: true,
-      compact: core.compactGateSnapshot(state.session),
+      // Compaction reads and rewrites the VISIBLE conversation's window; a background target has
+      // its own history and no view to rebuild, so it is switched off rather than half-applied.
+      compact: onVisible
+        ? core.compactGateSnapshot(state.session)
+        : { enabled: false, historyEnabled: false, sessionLength: 0, endsInToolExchange: false },
       agentMaxRounds: ui.getAgentMaxRounds(),
       toolMode: (function () {
         try {
@@ -63,37 +156,52 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
     });
     if (!plan.ok) return null;
 
-    const turn = turnApi.beginTurn("agent");
+    const turn = targetConvId
+      ? turnApi.beginTurn("agent", { convId: targetConvId, session: backgroundSession(targetConvId, text, isAuto) })
+      : turnApi.beginTurn("agent");
     if (!turn) return null;
     const session = turn.session;
     const persistSessionIfEnabled = () => turn.persist();
-    state.discardPartialFlag = false;
+    if (onVisible) state.discardPartialFlag = false;
     const turnActive = () => core.activeConvId() === turn.convId;
     const updateSpacer = () => { if (turnActive()) { try { core.updateSpacer(); } catch (e) { swallow("chat.app.agent", e); } } };
     const scrollToBottom = () => { if (turnActive()) { try { core.realScrollToBottom(); } catch (e) { swallow("chat.app.agent", e); } } };
 
-    state.isSending = true;
-    deps.dom.sendBtn.disabled = false;
-    core.updateSendBtnState();
+    // Sending state and the input box belong to the VISIBLE conversation. A background turn must
+    // not flip the send button or clear a draft the user is typing into.
+    if (onVisible) {
+      state.isSending = true;
+      deps.dom.sendBtn.disabled = false;
+      core.updateSendBtnState();
+    }
 
-    const attachments = core.takeAttachments();
+    const attachments = onVisible ? core.takeAttachments() : null;
     if (plan.buildUserRow) {
-      const userRow = core.makeRow("user");
-      if (text) userRow.bubble.textContent = text;
-      core.renderAttachmentsInto(userRow.bubble, attachments);
-      core.applyUserFold(userRow.bubble);
-      const inEst = core.estimateTokens(text) + core.attFileTokens(attachments);
-      state.totalInEstimate += inEst;
-      const totalInEstimate = state.totalInEstimate;
-      userRow.stats.textContent = `Input(估算): ≈${inEst} | Total In(估算): ≈${totalInEstimate}`;
-      session.push(core.scopeTag(Object.assign({ role: "user", content: text }, core.attMeta(attachments))));
-      try { userRow.rowEl.dataset.sidx = String(session.length - 1); } catch (e) { swallow("chat.app.agent", e); }
+      // The session row is written in both modes; the bubble and the token counters are the
+      // VISIBLE conversation's, so a background turn skips them (its rows appear when the user
+      // switches over and the conversation repaints).
+      // `tagFor` keeps writer and reader on the same scope key. The user row is written before the
+      // character card is resolved, and the user row's scope never depends on it (the `char:` branch
+      // is about who is SPEAKING), so null is correct here rather than a placeholder.
+      session.push(tagFor(Object.assign({ role: "user", content: text }, core.attMeta(attachments)), onVisible, targetConvId, null));
+      if (onVisible) {
+        const userRow = core.makeRow("user");
+        if (text) userRow.bubble.textContent = text;
+        core.renderAttachmentsInto(userRow.bubble, attachments);
+        core.applyUserFold(userRow.bubble);
+        const inEst = core.estimateTokens(text) + core.attFileTokens(attachments);
+        state.totalInEstimate += inEst;
+        const totalInEstimate = state.totalInEstimate;
+        userRow.stats.textContent = `Input(估算): ≈${inEst} | Total In(估算): ≈${totalInEstimate}`;
+        try { userRow.rowEl.dataset.sidx = String(session.length - 1); } catch (e) { swallow("chat.app.agent", e); }
+      }
       persistSessionIfEnabled();
     }
     if (plan.clearInput) {
       deps.dom.inputEl.value = "";
       deps.dom.inputEl.style.height = "auto";
       core.updateSendBtnState();
+      try { core.composer.noteSendCommitted(); } catch (e) { swallow("chat.app.agent", e); }
     }
     updateSpacer();
     scrollToBottom();
@@ -112,7 +220,14 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
     const snapshotMode = state.currentMode;
     const byo = deps.services.byoProvider;
     const customProviderSnapshot = (byo && byo.get && byo.get()) || undefined;
-    const snapshotModel = customProviderSnapshot ? String(customProviderSnapshot.model) : deps.dom.modelSel.value;
+    // Same resolver as the plain send path: one place decides which model a work turn runs on.
+    const snapshotModel = pickTurnModel({
+      convId: turn.convId,
+      agentKey: "",
+      pageModel: deps.dom.modelSel.value,
+      customProvider: customProviderSnapshot,
+      agentTools: deps.services.agentTools,
+    });
     try {
       deps.contracts.setAgentVisionOn(turnApi.pcVisionOn(snapshotModel));
     } catch (e) {
@@ -144,12 +259,20 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
     });
     const replyMeta = { model: snapshotModel, baseId: ui.promptProfile.baseIdPayload(characterCard).baseId || "" };
 
-    const aiRow = core.makeRow("assistant", { side: opts0.side || null });
-    turnApi.setStreamingUI(aiRow.rowEl, true);
-    if (ch && ch.decorateAiRow) {
-      ch.decorateAiRow(aiRow.rowEl, characterCard);
+    // A background turn has no row on screen. Creating one would (a) insert an assistant bubble into
+    // the conversation the user IS looking at, and (b) leave the finally block dereferencing a row
+    // that belongs to someone else's turn. A detached stub keeps every later `aiRow.*` write legal
+    // while going nowhere.
+    const aiRow = onVisible
+      ? core.makeRow("assistant", { side: opts0.side || null })
+      : backgroundRowStub();
+    if (onVisible) {
+      turnApi.setStreamingUI(aiRow.rowEl, true);
+      if (ch && ch.decorateAiRow) {
+        ch.decorateAiRow(aiRow.rowEl, characterCard);
+      }
+      aiRow.bubble.textContent = "思考中…";
     }
-    aiRow.bubble.textContent = "思考中…";
 
     const agentReasonLines: string[] = [];
     let curRoundReason = "";
@@ -183,7 +306,10 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
             imgRow.className = "row ai";
             const imgAv = document.createElement("div");
             imgAv.className = "avatar bot";
-            imgAv.textContent = String((characterCard && characterCard.icon) || "🙂");
+            const imgFace = document.createElement("span");
+            imgFace.className = "bot-face";
+            imgFace.textContent = String((characterCard && characterCard.icon) || "🙂");
+            imgAv.appendChild(imgFace);
             const imgContent = document.createElement("div");
             imgContent.className = "content";
             const imgEl = document.createElement("img");
@@ -193,7 +319,10 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
             imgEl.onclick = function () { try { deps.win.open(url, "_blank"); } catch (e) { swallow("chat.app.agent", e); } };
             imgEl.onerror = function () { imgRow.style.display = "none"; };
             imgContent.appendChild(imgEl);
-            imgRow.appendChild(imgAv);
+            const imgHead = document.createElement("div");
+            imgHead.className = "row-head";
+            imgHead.appendChild(imgAv);
+            imgRow.appendChild(imgHead);
             imgRow.appendChild(imgContent);
             const afterRef = (aiRow && aiRow.rowEl && aiRow.rowEl.nextSibling) || deps.dom.spacerEl;
             deps.dom.chatEl.insertBefore(imgRow, afterRef);
@@ -214,6 +343,11 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
       const reg = deps.services.agentRegistry.build({ onImage: pcOnImage });
       const registry = reg.registry;
       const envSnap = reg.envSnap;
+
+      // DSH plugin tools, registered BEFORE the pipeline is compiled so they get pre/post/quota like
+      // any builtin. Everything else — fetch, adaptation, every failure — lives in plugin-tools.ts,
+      // whose `install()` never throws (missing bridge just means "no plugin tools this turn").
+      if (deps.win.pluginTools !== undefined) await deps.win.pluginTools.install(registry);
 
       const retrySvc = deps.services.retry;
       const AGENT_EMPTY_STREAK_MAX = retrySvc.cfg.EMPTY_STREAK_MAX;
@@ -236,7 +370,7 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
           })(),
           toolModeRaw: (function () { try { return localStorage.getItem("cfw_tool_mode_v1") || ""; } catch (e) { return ""; } })(),
         }),
-        callModel: (messages: unknown[], schemas: unknown, ctx: { signal?: AbortSignal; armIdle(ms: number): void; idleMs: number }) => callModelOnce(messages, schemas, ctx),
+        callModel: (messages: unknown[], schemas: unknown, ctx: { signal?: AbortSignal; armIdle(ms: number): void; idleMs: number; model?: string }) => callModelOnce(messages, schemas, ctx),
         resetLive: () => resetLiveView(),
         onRetry: (attempt: number, code: string) => {
           try {
@@ -247,7 +381,11 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
             }
           } catch (e) { swallow("chat.app.agent", e); }
         },
-        getStartMessages: async () => core.sanitizeToolProtocol(await core.expandAttachmentMessages(core.selectSpeakerView(session, { scope: core.currentScopeKey(), card: characterCard }))),
+        // The speaker view filters the transcript down to what this turn may see, keyed by scope.
+        // `currentScopeKey()` describes the conversation on SCREEN, so a background turn must not
+        // borrow it: the filter would drop every row of the target's own history and hand the model
+        // an empty conversation — which it then answers with nothing at all.
+        getStartMessages: async () => core.sanitizeToolProtocol(await core.expandAttachmentMessages(core.selectSpeakerView(session, { scope: onVisible ? core.currentScopeKey() : backgroundScopeKey(targetConvId, characterCard), card: characterCard }))),
         getPriorSummary: () => state.priorSummary,
         getActiveConvId: () => core.activeConvId(),
         isCurrent: (t: Turn) => turnApi.turnIsCurrent(t),
@@ -281,7 +419,10 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
         trace: traceRecorder,
       });
 
-      const callModelOnce = async (messages: unknown[], schemas: unknown, ctx: { signal?: AbortSignal; armIdle(ms: number): void; idleMs: number }) => {
+      const callModelOnce = async (messages: unknown[], schemas: unknown, ctx: { signal?: AbortSignal; armIdle(ms: number): void; idleMs: number; model?: string }) => {
+        // A caller may pin one call to a different model (the reporting-chain tool runs each agent
+        // on its card's model). Absent/blank means the turn's own chain, exactly as before.
+        const callModelId = typeof ctx.model === "string" && ctx.model.trim() ? ctx.model.trim() : snapshotModel;
         const msgsToSend = core.sanitizeToolProtocol(await core.expandAttachmentMessages(messages));
         const res = await fetch("/api/chat", {
           method: "POST",
@@ -290,7 +431,7 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
           body: JSON.stringify(deps.services.request.agentBody({
             tools: schemas,
             mode: snapshotMode,
-            model: snapshotModel,
+            model: callModelId,
             useBuiltin: state.useBuiltin,
             customPrompt,
             characterCard,
@@ -396,9 +537,9 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
             const cached = usage.prompt_cache_hit_tokens || 0;
             roundUsage.p += p; roundUsage.c += c; roundUsage.n += 1;
             try { if (turnMeter) turnMeter.add(usage); } catch (e) { swallow("chat.app.agent", e); }
-            const priceCtx = turnApi.pricingContext(snapshotMode, snapshotModel, customProviderSnapshot);
+            const priceCtx = turnApi.pricingContext(snapshotMode, callModelId, customProviderSnapshot);
             const cost = snapshotMode === "fast" ? turnApi.calcCost(priceCtx, p, c, cached) : 0;
-            turnApi.addCostToToday(cost, p, c, snapshotModel);
+            turnApi.addCostToToday(cost, p, c, callModelId);
             state.totalPromptTokens += p;
             state.totalCompletionTokens += c;
             if (cost > 0) { turnApi.addTotal(cost); turnApi.updateCostDisplay(); }
@@ -478,7 +619,7 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
               if (agentReasonLines.length) am.reasoning_content = agentReasonLines.join("\n");
               if (characterCard) { am.speakerId = characterCard.id; am.speakerName = characterCard.name; am.speakerIcon = characterCard.icon || "🙂"; }
               am._meta = replyMeta;
-              session.push(core.scopeTag(am));
+              session.push(tagFor(am, onVisible, targetConvId, characterCard));
               try { aiRow.rowEl.dataset.sidx = String(session.length - 1); } catch (e) { swallow("chat.app.agent", e); }
               persistSessionIfEnabled();
             } else if (turn.alive) {
@@ -498,16 +639,18 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
       finalText = "";
     } finally {
       try { const live = turn.stepsUI || stepsLive; if (live && live.finish) live.finish(stepsEnd); } catch (e) { swallow("chat.app.agent", e); }
-      if (turn.alive) {
-        const isActive = core.activeConvId() === turn.convId;
-        turnApi.endTurn(turn);
-        if (isActive) {
-          deps.dom.sendBtn.disabled = false;
-          try { deps.contracts.setAgentVisionOn(false); } catch (e) { swallow("chat.app.agent", e); }
-          core.updateSendBtnState();
-        }
+      // Unconditional: this is the only place a turn leaves the runtime map. Skipping it (the old
+      // `if (turn.alive)` guard) left the entry behind, so `isConvSending` answered true forever and
+      // the conversation could never start another turn — a background turn that threw mid-flight
+      // wedged its target permanently.
+      const isActive = core.activeConvId() === turn.convId;
+      turnApi.endTurn(turn);
+      if (isActive && turn.alive) {
+        deps.dom.sendBtn.disabled = false;
+        try { deps.contracts.setAgentVisionOn(false); } catch (e) { swallow("chat.app.agent", e); }
+        core.updateSendBtnState();
       }
-      turnApi.setStreamingUI(aiRow.rowEl, false);
+      if (onVisible) turnApi.setStreamingUI(aiRow.rowEl, false);
     }
 
     if (!turn.alive || !turnApi.turnIsCurrent(turn)) return;
@@ -536,7 +679,7 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
       asMsg.speakerIcon = characterCard.icon || "🙂";
     }
     asMsg._meta = replyMeta;
-    session.push(core.scopeTag(asMsg));
+    session.push(tagFor(asMsg, onVisible, targetConvId, characterCard));
     try { aiRow.rowEl.dataset.sidx = String(session.length - 1); } catch (e) { swallow("chat.app.agent", e); }
     persistSessionIfEnabled();
     try { deps.services.convAutoname.refine(turn.convId, session); } catch (e) { swallow("chat.app.agent", e); }
@@ -560,5 +703,39 @@ export function mountAgent(deps: AppDeps, state: AppState, core: CoreApi, turnAp
     return full;
   }
 
-  return { sendOneAgent };
+  /**
+   * Start a background turn: the drain's entry point.
+   *
+   * Returns false — without starting anything — when the id or text is empty, when that
+   * conversation is already running, or when `begin` refuses. A `true` means a turn exists and the
+   * caller may treat the mail as consumed. Everything after that is the normal agent path, so a
+   * background turn gets the same model, the same tools and the same permissions the conversation
+   * would get from the keyboard.
+   */
+  function startConvTurn(convId: string, text: string): boolean {
+    const id = typeof convId === "string" ? convId.trim() : "";
+    const body = typeof text === "string" ? text.trim() : "";
+    if (!id || !body) return false;
+    if (turnApi.isConvSending(id)) return false;
+    if (id === core.activeConvId()) {
+      // The visible conversation has its own input box; taking it over here would fight the user.
+      return false;
+    }
+    // Deferred by one macrotask ON PURPOSE. `sendOneAgent` is an async function, but everything
+    // before its first await runs synchronously on the caller's stack — planning, DOM row creation,
+    // history copying. Starting it inline made this "synchronous" entry point block the UI for as
+    // long as that prefix takes (observed wedging the page for over 30s in the smoke run). The
+    // caller only needs to know whether the turn was accepted, which the guards above already
+    // decided.
+    setTimeout(function () {
+      try {
+        void sendOneAgent({ text: body, convId: id, allowEmptyText: false }).catch(function () {
+          /* a background failure must not surface as an unhandled rejection */
+        });
+      } catch (e) { swallow("chat.app.agent", e); }
+    }, 0);
+    return true;
+  }
+
+  return { sendOneAgent, startConvTurn };
 }

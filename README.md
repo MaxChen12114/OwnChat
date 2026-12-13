@@ -61,7 +61,7 @@ First launch writes `admin-password.txt` into the data folder (`.local-data/` by
 
 ### As a website
 
-Deployed to Cloudflare Workers, the site runs in your account, keeps data in your D1/KV, and syncs a phone and a desktop across networks. A deployment with no `CHAT_PASSWORD` is in guest mode: anyone with the address can use it, including the server-side model quota you configured.
+Deployed to Cloudflare Workers, the site runs in your account, keeps data in your D1/KV, and syncs a phone and a desktop across networks. Access is governed by `CHAT_MODE`: **unset now means `byo`** — a visitor must bring their own provider and API key, so the server-side model quota you configured is never spent by strangers. Set `CHAT_MODE=open` explicitly to get the old "anyone with the URL can chat" behaviour, or `private` to restrict the site to holders of `CHAT_PASSWORD` (a `private` deployment without a password falls back to `byo`).
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MaxChen12114/OwnChat)
 
@@ -86,7 +86,8 @@ wrangler d1 create ownchat-events
 # apply the schema, then set secrets
 wrangler d1 migrations apply TAVERN_EVENTS --remote
 wrangler secret put DEEPSEEK_API_KEY     # or NVIDIA_API_KEY — only what you use
-wrangler secret put CHAT_PASSWORD        # without it the site is guest mode
+wrangler secret put CHAT_PASSWORD        # only needed for private mode (unset → private degrades to byo)
+wrangler secret put CHAT_MODE            # optional: open = anonymous allowed / private = code only; unset = byo
 
 # deploy; the build installs esbuild (npm ci --prefix tooling/build), rebuilds pages and runs a syntax gate
 wrangler deploy
@@ -146,7 +147,7 @@ These are current boundaries of the product, not a task backlog.
 
 The Tauri 2 project lives in `src-tauri/`. CI (`.github/workflows/tauri-build.yml`) builds the Windows installer and the Android APK on a version tag or manual dispatch; tags containing `-test` produce draft releases.
 
-Desktop is self-contained: the installer bundles the interface, the local host and its Node 24 runtime. The page never navigates to a remote site; the host address only decides where API requests go, so switching hosts does not switch apps.
+Desktop pages are hosted locally: the installer bundles a complete interface as the offline fallback, and the UI can update from this repository's fixed `ui` release (a minisign-signed manifest plus `ui-bundle.zip`, published by CI). On launch the local host verifies the signature and updates the pages from that release; without a network it keeps running the bundled page. The page never navigates to a remote site; the host address only decides where API requests go, so switching hosts does not switch apps.
 
 Android loads the bundled interface and needs a reachable host, either your own deployment or a desktop host on the LAN.
 
@@ -160,6 +161,8 @@ Android loads the bundled interface and needs a reachable host, either your own 
    ```
 
    Put the private key into repository secrets `TAURI_SIGNING_PRIVATE_KEY` (plus `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if it has one), the public key into `tauri.conf.json` → `plugins.updater.pubkey`, and point `plugins.updater.endpoints` at your release feed.
+
+   The same key signs the UI bundle: `.github/workflows/ui-release.yml` rebuilds the pages on every push to `main`, publishes `ui-manifest.json(.sig)` + `ui-bundle.zip` to the fixed `ui` release, and the desktop app fetches them from the repository named by that same updater endpoint.
 
 2. Change `identifier` in `tauri.conf.json` to make your builds distinct. It becomes the Android `applicationId`, so changing it later means a reinstall.
 

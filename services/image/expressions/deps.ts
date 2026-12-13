@@ -47,6 +47,8 @@ export interface ExpressionsDeps {
   activeCard(): unknown;
   /** The active character's display name, falling back to 当前角色 — the old wiring read it twice. */
   activeCharName(): string;
+  /** Render a copy descriptor from the engine through the page's i18n engine. */
+  tCopy(copy: unknown): string;
   /** `slotRegistry.declareCard` at mount time; read lazily so a page without it behaves as before. */
   slotRegistry(): SlotRegistryRuntime | null;
   /** `cardShell.createCardShell`. */
@@ -147,6 +149,16 @@ export function resolveExpressionsDeps(): ExpressionsDeps {
         return name ? String(name) : "当前角色";
       } catch (e) {
         return "当前角色";
+      }
+    },
+    tCopy: function (copy: unknown): string {
+      try {
+        const page = pageOf();
+        const api = page ? page.__i18n : undefined;
+        if (api && typeof api.tCopy === "function") return String(api.tCopy(copy));
+        return isRecord(copy) && typeof copy["key"] === "string" ? copy["key"] : "";
+      } catch (e) {
+        return "";
       }
     },
     slotRegistry: function (): SlotRegistryRuntime | null {

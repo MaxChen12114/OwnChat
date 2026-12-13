@@ -50,6 +50,8 @@ export interface ConsoleWin {
 export interface AgentConsoleDeps {
   readonly dom: ConsoleDom;
   readonly win: ConsoleWin;
+  /** `__i18n.t`, falling back to the key when the catalog has not loaded. */
+  t(key: string, params?: Record<string, unknown>): string;
 }
 
 /** `instanceof HTMLElement` with the environment guard the console always carried. */
@@ -113,5 +115,19 @@ export function resolveAgentConsoleDeps(): AgentConsoleDeps {
     },
   };
 
-  return { dom: dom, win: win };
+  return {
+    dom: dom,
+    win: win,
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api: unknown = window.hostApi.get("i18n");
+        if (api && typeof api === "object" && "t" in api && typeof api.t === "function") {
+          return String(api.t.call(api, key, params));
+        }
+      } catch (e) {
+        // a console mounted before the catalog shows the key for one frame
+      }
+      return key;
+    },
+  };
 }

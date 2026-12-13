@@ -42,6 +42,12 @@ export function expressionInstruction(en: string): string {
   return EXPRESSION_PREFIX + en + EXPRESSION_SUFFIX;
 }
 
+/** A user-facing message addressed by catalog key; params may nest another descriptor. */
+export interface Copy {
+  readonly key: string;
+  readonly params?: Record<string, unknown>;
+}
+
 export interface ExpressionEditArg {
   characterId: string;
   instruction: string;
@@ -55,7 +61,7 @@ export interface ExpressionPorts {
   /** The active card, or null. Dynamic JSON — every field is read defensively. */
   activeCard(): unknown;
   /** Progress text for the settings card. Wording is decided here, rendering is the wiring's job. */
-  status(msg: string): void;
+  status(msg: Copy): void;
   /** One finished image, called before the status line is updated. */
   onResult(key: string, url: string): void;
 }
@@ -118,10 +124,10 @@ export function createExpressions(ports: ExpressionPorts): Expressions {
     const item = presetFor(exprKey);
     if (!item) return null;
     if (!ports.hasEdit()) {
-      ports.status("发图模块未就绪，无法生成");
+      ports.status({ key: "image.expressions.editMissing" });
       return null;
     }
-    ports.status("正在生成「" + item.key + "」…（首次无基准图会先造一张，约 30-45s）");
+    ports.status({ key: "image.expressions.generating", params: { expression: item.key } });
     try {
       const res = recOf(
         await ports.edit({
@@ -132,12 +138,12 @@ export function createExpressions(ports: ExpressionPorts): Expressions {
       const url = strOf(res.imageUrl);
       if (url) {
         ports.onResult(item.key, url);
-        ports.status("「" + item.key + "」已生成，已存入本地画廊");
+        ports.status({ key: "image.expressions.generated", params: { expression: item.key } });
         return url;
       }
-      ports.status("「" + item.key + "」未返回结果");
+      ports.status({ key: "image.expressions.noResult", params: { expression: item.key } });
     } catch (e) {
-      ports.status("生成失败:" + errText(e));
+      ports.status({ key: "image.expressions.failed", params: { error: errText(e) } });
     }
     return null;
   }
@@ -146,7 +152,7 @@ export function createExpressions(ports: ExpressionPorts): Expressions {
     for (let i = 0; i < EXPRESSION_PRESETS.length; i++) {
       await generate(EXPRESSION_PRESETS[i].key);
     }
-    ports.status("全套表情已生成完毕，去本地画廊查看/管理");
+    ports.status({ key: "image.expressions.allDone" });
   }
 
   return { generate, generateAll, list: EXPRESSION_PRESETS };

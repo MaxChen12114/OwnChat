@@ -10,6 +10,7 @@ import { runSearch, formatSearchForModel } from "./search.ts";
 import { swallow } from "../swallow.ts";
 import type { ChatMessage } from "./chat-messages.ts";
 import type { Provider } from "../model/providers.ts";
+import { shouldUseGateway, createWorkerGateway, maskUpstreamBody, workerInfo } from "../gateway/worker.ts";
 
 export interface ChatSearchInput {
   env: Env;
@@ -46,6 +47,14 @@ export async function runChatSearchRounds(input: ChatSearchInput): Promise<boole
     },
   };
   const stripStrict = (list) => list.map((t) => ({ type: t.type, function: { name: t.function.name, description: t.function.description, parameters: t.function.parameters } }));
+  // The probe is non-stream by construction (its reply is read as a tool call). One bridge for the
+  // whole loop, so a placeholder issued in round 1 is the one round 2 and the final answer restore.
+  // Built-in providers only: the caller passes a BYO provider when the request is BYO, and a BYO
+  // endpoint must never receive placeholders — `provider.keyEnv === null` is exactly that case.
+  const envKey = env.GATEWAY_REDACT_KEY;
+  const gateway = shouldUseGateway({ stream: false, byo: provider.keyEnv === null, envKey: envKey }) && envKey !== undefined
+    ? createWorkerGateway(envKey)
+    : null;
   let rounds = 0, searched = false;
   while (rounds < 2) {
     const sendTools = (tools || []).concat([SEARCH_TOOL]);
@@ -53,19 +62,33 @@ export async function runChatSearchRounds(input: ChatSearchInput): Promise<boole
     const probeHeaders = { ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}), "Content-Type": "application/json" };
     // 首字节预算按渠道数据取 max（NIM 免费档冷启动 38s）
     const probeTimeout = Math.max(thinking === "enabled" ? 90000 : 60000, Number(provider.ttfbTimeoutMs) || 0);
-    let probe = await fetchWithTimeout(endpoint, { method: "POST", headers: probeHeaders, body: JSON.stringify(probeBody) }, probeTimeout);
+    // Mask each probe body through the same bridge: the loop's messages grow between rounds, and a
+    // body is masked where it is sent. A reject here is the hook's call and stops the loop; the
+    // normal pipeline then answers with the whole request, which is what the caller sees.
+    async function probeBodyJSON(b: unknown): Promise<string> {
+      const json = JSON.stringify(b);
+      if (!gateway) return json;
+      const masked = await maskUpstreamBody(gateway, json, workerInfo("chat", model, "/api/chat"));
+      return masked.rejected ? json : masked.body;
+    }
+    let probe = await fetchWithTimeout(endpoint, { method: "POST", headers: probeHeaders, body: await probeBodyJSON(probeBody) }, probeTimeout);
     if (!probe.ok && probe.status === 400) {
       // 上游不认 strict（部分 OpenAI 兼容端点）→ 去掉 strict 重试一次，工具本身仍然可用
       const t = await probe.text().catch(() => "");
       if (/strict/i.test(t)) {
         const relaxed = Object.assign({}, probeBody, { tools: stripStrict(sendTools) });
-        probe = await fetchWithTimeout(endpoint, { method: "POST", headers: probeHeaders, body: JSON.stringify(relaxed) }, probeTimeout);
+        probe = await fetchWithTimeout(endpoint, { method: "POST", headers: probeHeaders, body: await probeBodyJSON(relaxed) }, probeTimeout);
       } else {
         break; // 其它 400：不在这里吞，交回正常管线按原逻辑报错
       }
     }
     if (!probe.ok) break;
-    const pj = await probe.json().catch(() => null);
+    // Restore before the tool call is read: the model's arguments must carry the real values, not the
+    // placeholders, or the search would run on a masked query.
+    let pj = await probe.json().catch(() => null);
+    if (gateway && pj !== null) {
+      try { pj = JSON.parse(gateway.onResponse(JSON.stringify(pj))); } catch { /* a body that is not JSON stays as it came */ }
+    }
     const pmsg = pj && pj.choices && pj.choices[0] && pj.choices[0].message;
     const calls = (pmsg && pmsg.tool_calls) || [];
     const wantSearch = calls.some((c) => c && c.function && c.function.name === "web_search");

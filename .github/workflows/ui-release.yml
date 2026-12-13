@@ -1,0 +1,94 @@
+name: Publish UI bundle
+
+# Both channels use this workflow; the channel lives in ui-bundle.config.json (the one contract):
+#   · private repo: source=site → wait for the deployed site fingerprint, sign it, publish the pair
+#     to the fixed `ui` release, then commit ui-release/ so the next Worker deploy serves a signed
+#     manifest. The site's files stay the download source for the desktop app.
+#   · public repo (exported tree): source=release → build, sign, pack ui-bundle.zip and publish to
+#     the same `ui` release. No site, no domain. export-public drops the two site-only steps.
+#
+# The Worker build never signs: it has no key. Cloudflare keeps deploying on push; this job only adds
+# the signature the sidecar requires.
+on:
+  push:
+    branches: [main]
+    # The signature commit must not trigger another signing run (or another verify run) — the
+    # Cloudflare build still sees the push and redeploys the site with the new pair.
+    paths-ignore:
+      - "ui-release/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ui-release
+  cancel-in-progress: false
+
+jobs:
+  ui-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install build toolchain
+        run: |
+          if [ -f tooling/typecheck/package.json ]; then
+            npm ci --prefix tooling/typecheck
+          else
+            npm ci --prefix tooling/build
+          fi
+
+      - name: Check UI signing secret
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set. The UI bundle cannot be signed without it; the desktop sidecar will refuse unsigned manifests."
+            echo "::error::Fix: Settings -> Secrets and variables -> Actions -> New repository secret -> TAURI_SIGNING_PRIVATE_KEY (same key as the Tauri updater)."
+            exit 1
+          fi
+
+      # Builds the same deploy tree Cloudflare serves, verifies the site already serves those exact
+      # bytes (site channel), signs the manifest, writes build/ui-release/ (+ ui-bundle.zip on the
+      # release channel) and updates ui-release/ with the pair the Worker build will serve.
+      - name: Build, verify and sign the UI manifest
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node tooling/scripts/ui-release.mjs --build
+
+      - name: Ensure the fixed ui release exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # `--prerelease` is load-bearing: it keeps this release out of `releases/latest`, which the
+          # Tauri app updater still points at. Assets stay downloadable by tag (`releases/download/ui`).
+          gh release view ui >/dev/null 2>&1 || gh release create ui \
+            --prerelease \
+            --target main \
+            --title "UI bundle" \
+            --notes "Signed UI bundles published by CI. Assets: ui-manifest.json, ui-manifest.json.sig, ui-bundle.zip (release channel only)."
+
+      - name: Upload UI release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(build/ui-release/*)
+          if [ ${#files[@]} -eq 0 ]; then echo "::error::build/ui-release is empty"; exit 1; fi
+          gh release upload ui "${files[@]}" --clobber
+          echo "Uploaded ${#files[@]} asset(s) to the ui release"
+

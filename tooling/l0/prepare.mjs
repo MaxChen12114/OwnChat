@@ -12,7 +12,8 @@
 //   2) emit --write         services/core/lib TS → classic products + PLAIN_SOURCES
 //   3) bundle --write       tooling/bundles/** → public/bundles/<id>/{js,map,manifest,build-meta}
 //   4) tools-manifest --write  the agent tool manifest assigned into hostApi.tools.manifest
-//   5) build --write        boot line in public/index.html + tool-page catalog (hashes step 2-4)
+//   4b) plugins-manifest --write  the external plugin index (trust gate over public/plugins/**)
+//   5) build --write        boot line in public/index.html + tool-page catalog (hashes step 2-4b)
 //
 // Zero third-party dependencies: every step runs through this Node binary with spawnSync, and any
 // non-zero exit stops the chain with a non-zero exit of our own. The one external tool is esbuild,
@@ -97,5 +98,11 @@ if (esbuildAvailable()) {
   process.exit(1);
 }
 run("tools-manifest --write", [path.join(HERE, "tools-manifest.mjs"), "--write"]);
+// 4b) plugins-manifest --write: the external plugin index. It runs the real trust gate over every
+// package under public/plugins/ and regenerates index.json, which is BOTH the discovery list and the
+// builtin whitelist the runtime loader obeys. Generated, never hand-written: a hand-kept whitelist
+// hands "who may execute code" to one typo. It precedes build so the boot line hashes are taken
+// after any plugin file the index points at.
+run("plugins-manifest --write", [path.join(HERE, "plugins-manifest.mjs"), "--write"]);
 run("build --write", [path.join(HERE, "build.mjs"), "--write"]);
 console.log("[prepare] 完成：public 产物已物化（不入库，构建前重新生成）");

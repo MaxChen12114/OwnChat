@@ -21,37 +21,34 @@ import { SP_CSS_TEXT, SP_HOST_ID, SP_REFRESH_MS, SP_STYLE_ID } from "./styles";
 import { DEFAULT_CTX, catRowsHtml, fmtPct, fmtTok, lastReqHtml, parseCtxInput, sysHtml, usageHtml } from "../status-panel";
 import type { CtxSnapshot, UsageStatsLike } from "../status-panel";
 
-import type { DomApi } from "../../../lib/dom";
-
-/** The emit bridge for lib/dom.ts (`globalThis.domSvc`, published by /shared/lib/dom.js). */
-declare const domSvc: DomApi;
-
-/** The card skeleton, in rail order: capacity, usage, system. */
-const SP_SKELETON = `
+/** The card skeleton, in rail order: capacity, usage, system. Copy is resolved per mount. */
+function spSkeleton(t: (key: string, params?: Record<string, unknown>) => string): string {
+  return `
     <div class="sp-card">
-      <div class="sp-row sp-head"><span class="sp-title">上下文容量</span><span class="sp-pct" data-sp="bigSub"></span></div>
+      <div class="sp-row sp-head"><span class="sp-title">${t("statusPanel.capacity.title")}</span><span class="sp-pct" data-sp="bigSub"></span></div>
       <div class="sp-big" data-sp="big">—</div>
       <div class="sp-bar"><div class="sp-bar-fill" data-sp="bar"></div></div>
       <div data-sp="cats"></div>
       <div class="sp-ctxline">
-        <span class="sp-ctx-lb">上限</span>
-        <input class="sp-ctx-input" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="131k" title="上下文窗口上限(tokens)。默认按当前模型自动识别;想手动指定可直接改(可用 1000000 / 1m / 128k 等写法),改后点「自动」恢复识别">
-        <button class="sp-ctx-auto" type="button" title="恢复按当前模型自动识别">自动</button>
+        <span class="sp-ctx-lb">${t("statusPanel.capacity.limit")}</span>
+        <input class="sp-ctx-input" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="131k" title="${t("statusPanel.capacity.limitTitle")}">
+        <button class="sp-ctx-auto" type="button" title="${t("statusPanel.capacity.autoTitle")}">${t("statusPanel.capacity.auto")}</button>
       </div>
       <div class="sp-note" data-sp="ctxsrc"></div>
-      <div class="sp-note">估算仅含客户端可见的 payload 组成块,服务端系统底座与合规层不计入;实际以发送时 worker 装配为准。</div>
+      <div class="sp-note">${t("statusPanel.capacity.note")}</div>
     </div>
     <div class="sp-card">
       <div data-sp="usage"></div>
     </div>
     <div class="sp-card">
       <details class="sp-sys">
-        <summary>系统状态</summary>
-        <div data-sp="lastreq"><div class="sp-empty">发送一条消息后显示真实 usage / 耗时。</div></div>
+        <summary>${t("statusPanel.system.title")}</summary>
+        <div data-sp="lastreq"><div class="sp-empty">${t("statusPanel.lastReq.empty")}</div></div>
         <div data-sp="sys"></div>
         <div data-sp="runtime"></div>
       </details>
     </div>`;
+}
 
 /** The panel runtime: the mounted hosts and the one refresh loop. */
 export interface PanelRuntime {
@@ -133,10 +130,10 @@ export function createPanelRuntime(deps: StatusPanelDeps, context: ContextPort):
   function runtimeHtml(): string {
     const probe = deps.runtimeProbe();
     if (probe.kind === "missing") {
-      return '<div class="sp-kv"><span class="k">运行时容器</span><span class="v sp-warn">未接线</span></div>';
+      return '<div class="sp-kv"><span class="k">' + deps.esc(deps.t("statusPanel.runtime.container")) + '</span><span class="v sp-warn">' + deps.esc(deps.t("statusPanel.runtime.missing")) + '</span></div>';
     }
     if (probe.kind === "error") {
-      return '<div class="sp-kv"><span class="k">运行时容器</span><span class="v sp-warn">读取失败</span></div>';
+      return '<div class="sp-kv"><span class="k">' + deps.esc(deps.t("statusPanel.runtime.container")) + '</span><span class="v sp-warn">' + deps.esc(deps.t("statusPanel.runtime.error")) + '</span></div>';
     }
     const s = probe.status;
     if (!s) return "";
@@ -144,24 +141,24 @@ export function createPanelRuntime(deps: StatusPanelDeps, context: ContextPort):
     const plugins = Array.isArray(snap.plugins) ? snap.plugins : [];
     const pending = Array.isArray(snap.pending) ? snap.pending : [];
     const rows: string[] = [];
-    rows.push('<div class="sp-kv"><span class="k">插件</span><span class="v">' +
-      plugins.length + ' 个 · ' + (pending.length ? pending.length + " PENDING" : "全部就绪") + '</span></div>');
+    rows.push('<div class="sp-kv"><span class="k">' + deps.esc(deps.t("statusPanel.runtime.plugins")) + '</span><span class="v">' +
+      deps.t("statusPanel.runtime.pluginSummary", { count: plugins.length }) + ' · ' + (pending.length ? deps.t("statusPanel.runtime.pending", { count: pending.length }) : deps.esc(deps.t("statusPanel.runtime.ready"))) + '</span></div>');
     const services = Array.isArray(snap.services) ? snap.services : [];
-    rows.push('<div class="sp-kv"><span class="k">服务</span><span class="v">' +
-      (services.length ? deps.esc(services.join(", ")) : '<span class="sp-warn">无</span>') + '</span></div>');
+    rows.push('<div class="sp-kv"><span class="k">' + deps.esc(deps.t("statusPanel.runtime.services")) + '</span><span class="v">' +
+      (services.length ? deps.esc(services.join(", ")) : '<span class="sp-warn">' + deps.esc(deps.t("statusPanel.runtime.none")) + '</span>') + '</span></div>');
     const missingServices = Array.isArray(snap.missingServices) ? snap.missingServices : [];
     if (missingServices.length) {
-      rows.push('<div class="sp-kv"><span class="k">缺失服务</span><span class="v sp-warn">' + deps.esc(missingServices.join(", ")) + '</span></div>');
+      rows.push('<div class="sp-kv"><span class="k">' + deps.esc(deps.t("statusPanel.runtime.missingServices")) + '</span><span class="v sp-warn">' + deps.esc(missingServices.join(", ")) + '</span></div>');
     }
     for (let i = 0; i < pending.length; i++) {
       const p = recOf(pending[i]);
-      const need = Array.isArray(p.missing) && p.missing.length ? p.missing.join(", ") : "未知";
-      rows.push('<div class="sp-kv"><span class="k">PENDING</span><span class="v">' + deps.esc(p.name || "?") + ' ← ' + deps.esc(need) + '</span></div>');
+      const need = Array.isArray(p.missing) && p.missing.length ? p.missing.join(", ") : deps.t("statusPanel.runtime.unknown");
+      rows.push('<div class="sp-kv"><span class="k">' + deps.esc(deps.t("statusPanel.runtime.pendingLabel")) + '</span><span class="v">' + deps.esc(p.name || "?") + ' ← ' + deps.esc(need) + '</span></div>');
     }
     const last = recOf(snap.lastDispose);
     const hasLast = snap.lastDispose ? true : false;
-    rows.push('<div class="sp-kv"><span class="k">最近卸载</span><span class="v">' +
-      (hasLast ? deps.esc(String(last.name || "?")) + " · " + deps.esc(String(last.reason || "")) : "无") + '</span></div>');
+    rows.push('<div class="sp-kv"><span class="k">' + deps.esc(deps.t("statusPanel.runtime.lastDispose")) + '</span><span class="v">' +
+      (hasLast ? deps.esc(String(last.name || "?")) + " · " + deps.esc(String(last.reason || "")) : deps.esc(deps.t("statusPanel.runtime.none"))) + '</span></div>');
     return rows.join("");
   }
 
@@ -198,12 +195,13 @@ export function createPanelRuntime(deps: StatusPanelDeps, context: ContextPort):
     if (srcEl) {
       const mid = context.currentModelId();
       if (context.ctxManual()) {
-        domSvc.setHtml(srcEl, domSvc.htmlRaw('上限为手动指定 · 点右上「自动」改回按模型识别'));
+        // Pure text: the text sink is the right one here (textContent does not parse markup).
+        srcEl.textContent = deps.t("statusPanel.ctx.manual");
       } else {
         const hit = context.detectCurrent();
         srcEl.innerHTML = hit
-          ? '上限按当前模型自动识别:<code>' + deps.esc(mid) + '</code> → ' + fmtTok(hit)
-          : '未能识别当前模型 <code>' + deps.esc(mid || "—") + '</code> 的窗口,暂用默认值 ' + fmtTok(DEFAULT_CTX) + '(可手动指定)';
+          ? deps.t("statusPanel.ctx.auto", { model: deps.esc(mid), tokens: deps.esc(fmtTok(hit)) })
+          : deps.t("statusPanel.ctx.unknown", { model: deps.esc(mid || "—"), tokens: deps.esc(fmtTok(DEFAULT_CTX)) });
       }
       // The input follows the effective value — unless the user is editing it right now.
       const inp = panelElOf(host.querySelector(".sp-ctx-input"));
@@ -219,7 +217,7 @@ export function createPanelRuntime(deps: StatusPanelDeps, context: ContextPort):
       if (h.__spDone) return;
       h.__spDone = true;
       h.classList.add("sp-host");
-      h.innerHTML = SP_SKELETON;
+      h.innerHTML = spSkeleton(deps.t);
       const input = panelElOf(h.querySelector(".sp-ctx-input"));
       if (!input) return;
       input.value = context.ctxWindow();

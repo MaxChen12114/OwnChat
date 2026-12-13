@@ -32,6 +32,11 @@
       "producedBy": "tooling/scripts/fetch-model.mjs",
       "optional": true,
       "reason": "第三方 ESM 发行包（transformers.js + onnxruntime），由 fetch-model.mjs 下载到 gitignore 的 public/models/。未拉取模型时不存在是合法状态，所以 optional:true；存在时也只登记不加工。"
+    },
+    {
+      "dir": "public/plugins/",
+      "category": "external-contract",
+      "reason": "外挂插件根目录：每个子目录是一份可独立发布的插件包（manifest.json + plugin.json + entry.js），由 public/plugins/index.json 白名单发现、页面运行期按 URL 加载。不能进 bundle 有三个各自独立的理由：① 插件是「仓外可增删的第三方代码」，打包会把它变成构建产物，加一个插件就得重打包全站 —— 那就不叫外挂了；② 信任闸准入用的 builtinIds 白名单正是由这个目录（plugins-manifest 构建期扫描）生成的，产物化会让「谁可以执行代码」变成某次构建的副作用；③ entry 的执行形态是运行期 import()/<script>（module 与 classic 二选一的原始形态），与 bundle 的 IIFE 产物语义相反。目录级登记而非逐文件：新增插件子目录不应要求改登记表，这条接缝的真实形状是整个 plugins 根。"
     }
   ],
   "runtimeRoutes": [

@@ -27,8 +27,8 @@ export interface ConsoleMountResult {
 export interface AgentModePlatformGlobal {
   document: Document;
   localStorage: Storage;
-  /** The registry view this slice needs: console, theme and sync arrive as service reads. */
-  hostApi?: HostServiceReader;
+  /** The registry view this slice needs: console, theme, sync and the catalog arrive as reads. */
+  hostApi?: HostServiceReader & { get?(name: string): unknown };
   /** The mutable console slot this orchestrator owns: `setConsoleSvc` writes it back (publish point). */
   agentConsoleSvc?: unknown;
   addEventListener?(type: string, listener: (event?: unknown) => void): void;
@@ -64,6 +64,8 @@ export interface AgentModeDeps {
   isHidden(): boolean;
   setTimeout(handler: () => void, ms: number): unknown;
   clearTimeout(handle: unknown): void;
+  /** `__i18n.t`, falling back to the key when the catalog has not loaded. */
+  t(key: string, params?: Record<string, unknown>): string;
 }
 
 /**
@@ -133,6 +135,17 @@ export function resolveAgentModeDeps(global: AgentModePlatformGlobal): AgentMode
     },
     clearTimeout(handle: unknown) {
       global.clearTimeout(handle);
+    },
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api = global.hostApi && global.hostApi.get ? global.hostApi.get("i18n") : null;
+        if (api && typeof api === "object" && "t" in api && typeof api.t === "function") {
+          return String(api.t.call(api, key, params));
+        }
+      } catch (e) {
+        // no catalog: the placeholder keeps the key visible instead of blank
+      }
+      return key;
     },
   };
 }

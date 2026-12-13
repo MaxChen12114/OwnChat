@@ -45,6 +45,7 @@ export function mountInput(deps: AppDeps, state: AppState, core: CoreApi, turn: 
     core.updateSendBtnState();
     core.updateSpacer();
     core.scrollToBottom();
+    try { core.composer.noteSendCommitted(); } catch (e) { swallow("chat.app.input", e); }
 
     if (isStop) {
       try {

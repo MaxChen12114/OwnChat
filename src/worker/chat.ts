@@ -16,6 +16,9 @@ import {
 import type { ChatMessage } from "./chat-messages.ts";
 import { runChatSearchRounds } from "./chat-search.ts";
 import { streamWithHeartbeat } from "./streaming.ts";
+import { shouldUseGateway, createWorkerGateway, maskUpstreamBody, workerInfo } from "../gateway/worker.ts";
+import type { MaskedBody } from "../gateway/worker.ts";
+import { handleRelayChat } from "./chat-relay.ts";
 import { swallow } from "../swallow.ts";
 
 export async function handleChat(request: Request, env: Env): Promise<Response> {
@@ -220,6 +223,22 @@ export async function handleChat(request: Request, env: Env): Promise<Response> 
   }
   const endpoint = provider.endpoint;
 
+  // ── 非 Chat 协议（anthropic / gemini）走协议中继 ────────────────────────────
+  // 只有 BYO 渠道能声明 wire（normalizeByoProvider 透传，缺省/非法值都是 "chat"），
+  // 所以这段对预设渠道与旧请求完全不可见。转码逻辑全在 src/worker/chat-relay.ts +
+  // services/gateway/relay.ts，这里只做分流。
+  // 位置说明：不放在函数开头，是因为中继需要上面装配好的 system/messages 与校验过的 apiKey；
+  // 提到 payload 刚解析的位置就得把整套提示词装配复制一份（那才是真正的维护深渊）。
+  // 对下方 bodyFor / buildUpstreamOptions（GATEWAY_REDACT_KEY 在途改动）零侵入。
+  const wire = provider.wire || "chat";
+  if (wire !== "chat") {
+    return handleRelayChat({
+      provider, wire, model, apiKey: apiKey || "", endpoint, mode,
+      wantStream, thinking, reasoningEffort, temperature, topP, maxTokens, stop,
+      responseFormat, messages: cleanedMessages, tools: finalTools, toolChoice,
+    });
+  }
+
   // dev 回显快照(只反射不改): 把"真正发给模型"的 system 装配 + 最终 messages 原样打包,
   // 供本人 dev 面板做底层输入核对。仅 debugEcho 命中时构造,普通请求为 null 零开销。
   const _dbg = debugEcho ? {
@@ -254,13 +273,23 @@ export async function handleChat(request: Request, env: Env): Promise<Response> 
     if (searched) finalTools = null;
   }
 
-  const buildUpstreamOptions = (thinkExtra) => ({
-    method: "POST",
-    headers: {
-      ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}), // BYO 本地端点可无鉴权
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
+  // Non-stream only, built-in providers only, and only when the operator set the key. BYO endpoints
+  // are the user's own servers and streaming has no restore path yet — see src/gateway/worker.ts.
+  const envKey = env.GATEWAY_REDACT_KEY;
+  const gateway = shouldUseGateway({ stream: wantStream, byo: !!byo, envKey: envKey }) && envKey !== undefined
+    ? createWorkerGateway(envKey)
+    : null;
+  // A hook that refuses the request answers with its own status, exactly once. It is recorded here
+  // rather than thrown: the retry paths below are written against plain values, and a throw would
+  // make them able to swallow the refusal.
+  let gateReject: MaskedBody | null = null;
+  // One masked body per (think parameters) spelling. The three fetch calls below share it: the first
+  // try, the 400 think-parameter retry and the busy retry differ only in `thinkExtra`, so a masked
+  // body is produced once per distinct spelling and a placeholder issued once is restored from that
+  // same table. Without the gateway this map is never written and the body is built as before.
+  const maskedBodies = new Map<string, string>();
+  async function bodyFor(thinkExtra): Promise<string> {
+    const json = JSON.stringify({
       model,
       stream: wantStream,
       ...(wantStream ? { stream_options: { include_usage: true } } : {}),
@@ -276,9 +305,27 @@ export async function handleChat(request: Request, env: Env): Promise<Response> 
       ...(topP !== null ? { top_p: topP } : {}),
       ...(maxTokens !== null ? { max_tokens: maxTokens } : {}),
       ...(stop ? { stop } : {}),
-    }),
+    });
+    if (!gateway) return json;
+    const key = JSON.stringify(thinkExtra);
+    const hit = maskedBodies.get(key);
+    if (hit !== undefined) return hit;
+    const masked = await maskUpstreamBody(gateway, json, workerInfo("chat", model, "/api/chat"));
+    if (masked.rejected) { gateReject = masked; return json; }
+    maskedBodies.set(key, masked.body);
+    return masked.body;
+  }
+
+  const buildUpstreamOptions = async (thinkExtra) => ({
+    method: "POST",
+    headers: {
+      ...(apiKey ? { "Authorization": `Bearer ${apiKey}` } : {}), // BYO 本地端点可无鉴权
+      "Content-Type": "application/json",
+    },
+    body: await bodyFor(thinkExtra),
   });
-  const upstreamOptions = buildUpstreamOptions(activeThinkParams);
+  const upstreamOptions = await buildUpstreamOptions(activeThinkParams);
+  if (gateReject !== null) return resp(gateReject.message, "text/plain; charset=utf-8", gateReject.status);
   // 524 修复：思考模式首字节可能需 30~60s，fetch 超时从 20s 延长到 90s
   // 内核非流式(agent 循环)整段返回也可能偏慢,给 60s
   // 4.82: 超时判断同样不再绑定 fast —— 免费档开思考也需要长超时,否则首字节未到就被 20s 掐断
@@ -289,15 +336,20 @@ export async function handleChat(request: Request, env: Env): Promise<Response> 
   let upstream = await fetchWithTimeout(endpoint, upstreamOptions, upstreamTimeout);
   // 4.82 容错:上游不认思考参数时(典型 400 invalid request)去掉该参数重试一次,
   // 让"开了思考"最多退化成"思考未生效",而不是整个请求挂掉(尤其免费档 NIM)。
+  // The retry builds a different body (`thinkExtra` is now {}), so it is masked on its own — the
+  // same bridge, which keeps placeholders deterministic and thus restorable. A refusal detected on
+  // this path answers here instead of being overwritten by the retry's response.
   if (!upstream.ok && upstream.status === 400 && Object.keys(activeThinkParams).length) {
     thinkingDowngraded = true;
     activeThinkParams = {};
-    upstream = await fetchWithTimeout(endpoint, buildUpstreamOptions(activeThinkParams), upstreamTimeout);
+    upstream = await fetchWithTimeout(endpoint, await buildUpstreamOptions(activeThinkParams), upstreamTimeout);
+    if (gateReject !== null) return resp(gateReject.message, "text/plain; charset=utf-8", gateReject.status);
   }
   // 4.69 G1: DeepSeek 系统繁忙(429/503,对应 insufficient_system_resource)自动重试一次
   if (provider.retryOnBusy && (upstream.status === 429 || upstream.status === 503)) {
     await new Promise((r) => setTimeout(r, 800));
-    upstream = await fetchWithTimeout(endpoint, buildUpstreamOptions(activeThinkParams), upstreamTimeout);
+    upstream = await fetchWithTimeout(endpoint, await buildUpstreamOptions(activeThinkParams), upstreamTimeout);
+    if (gateReject !== null) return resp(gateReject.message, "text/plain; charset=utf-8", gateReject.status);
   }
 
   if (!upstream.ok) {
@@ -331,7 +383,11 @@ export async function handleChat(request: Request, env: Env): Promise<Response> 
       return resp("Upstream returned invalid JSON", "text/plain; charset=utf-8", 502);
     }
     if (_dbg) { data._debug = _dbg; } // dev 回显(非流式/agent 路径)
-    return resp(JSON.stringify(data), "application/json; charset=utf-8", 200, {
+    // Put the masked values back before the caller sees them. A whole reply is restored
+    // synchronously; a failure returns the body as it is (the bridge's own fail-open contract).
+    let outBody = JSON.stringify(data);
+    if (gateway) outBody = gateway.onResponse(outBody);
+    return resp(outBody, "application/json; charset=utf-8", 200, {
       "X-TTFB-Ms": String(ttfb),
       "X-Model": model,
       "X-Mode": mode,

@@ -13,14 +13,13 @@ import {
   costLogAggregate,
   costSummaryHtml,
   costWeekStart,
-  costCardDesc,
   costCardExtra,
   costCardTitle,
 } from "../cost-log";
 import type { CostLogDeps, CostLogEl } from "./deps";
 
 export interface CostLogCard {
-  /** Declare the card into `setCostSlot` through the slot registry. */
+  /** Declare the card into `setAccountSlot` through the slot registry. */
   mount(): void;
   /** Repaint the summary strip and the day list from storage. */
   render(): void;
@@ -46,12 +45,16 @@ export function createCostLogCard(deps: CostLogDeps): CostLogCard {
   }
 
   function mount(): void {
+    deps.copyReady(mountNow);
+  }
+
+  function mountNow(): void {
     // 2026-11-28 card-shell batch 2: shell + declareCard. The old mount probe sat on the inner
     // costSummary div while the card element already carried id costLogCard — declaring under the
     // card id moves the probe onto the card, and the summary/daily-list ids stay untouched (the
-    // render pass still fills them by document id). The card copy comes from the split
-    // costCardTitle/Desc/Extra fragments (services/ui/cost-log.ts), byte-identical to the old
-    // one-string costCardHtml().
+    // render pass still fills them by document id). The title and body come from the split
+    // costCardTitle/costCardExtra fragments (services/ui/cost-log.ts); the description is a catalog
+    // key now, so it cannot drift from the English build.
     deps.slotRegistry()!.declareCard({
       id: "costLogCard",
       slotId: "setCostSlot",
@@ -59,7 +62,6 @@ export function createCostLogCard(deps: CostLogDeps): CostLogCard {
         const shell = deps.cardShell()!.createCardShell({
           id: "costLogCard",
           title: costCardTitle(),
-          desc: costCardDesc(),
           extra: costCardExtra(),
         });
         deps.of(slot)!.appendChild(deps.of(shell.card)!);

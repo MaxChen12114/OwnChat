@@ -16,7 +16,7 @@
  * @module services/memory/char-memory/deps
  */
 import type { DbPort } from "../../../core/db";
-import type { ActiveCardLike, CharMemoryLimits, HostAppLike } from "../char-memory";
+import type { ActiveCardLike, CharMemoryLimits, Copy, HostAppLike, KbScopeOwner } from "../char-memory";
 
 /** The `dbSvc` facade slice this slice reads: the injected port first, then the selected adapter. */
 export interface DbSvcLike {
@@ -37,7 +37,14 @@ export interface CharMemoryDeps {
   settings(): CharMemoryLimits;
   /** The optional panel refresh installed through hostApi. */
   uiRefresh(): void;
-  alertMsg(msg: string): void;
+  /** A user-facing alert; rendered here because `alert` is the page's surface. */
+  alertMsg(msg: Copy): void;
+  /**
+   * Extra knowledge-base owners for one speaker: the folder-library host mounts itself on the
+   * `charMemory` facade (`facade.lib.scopesFor`), so this reads the registry per call. A missing
+   * host, a missing method or a rejected promise all mean "no shared libraries", never an error.
+   */
+  extraScopes(cardId: string): Promise<KbScopeOwner[]>;
   /** `window.indexedDB`, or null on a non-browser host. */
   indexedDb(): IDBFactory | null;
   lsGet(key: string): string | null;
@@ -46,6 +53,17 @@ export interface CharMemoryDeps {
   makeFileInput(): HTMLInputElement;
   appendToBody(el: HTMLElement): void;
   fileReader(): FileReader | null;
+}
+
+/** Render a copy descriptor through the page's i18n engine; a missing engine keeps the key visible. */
+function renderCopy(copy: Copy): string {
+  try {
+    const api = window.hostApi && window.hostApi.get ? window.hostApi.get("i18n") : null;
+    if (api && typeof api.tCopy === "function") return String(api.tCopy(copy));
+  } catch (e) {
+    // fall through: the key is a visible bug, not a silent empty string
+  }
+  return copy.key;
 }
 
 /** A record value; the two predicates below narrow page globals without an assertion. */
@@ -91,6 +109,21 @@ function isMemCoreWithConfig(value: unknown): value is MemCoreWithConfig {
 
 function isRefreshHook(value: unknown): value is CharMemoryRefresh {
   return typeof value === "function";
+}
+
+/**
+ * The library host is another slice: its returned array is untrusted shape at this boundary. Keep
+ * only non-empty owner strings and normalise the label, so the engine never sees a half-record.
+ */
+function scopeOwnersOf(value: unknown): KbScopeOwner[] {
+  const out: KbScopeOwner[] = [];
+  for (const item of Array.isArray(value) ? value : []) {
+    if (!isRecord(item)) continue;
+    const owner = typeof item["owner"] === "string" ? item["owner"] : "";
+    if (!owner) continue;
+    out.push({ owner: owner, label: typeof item["label"] === "string" ? item["label"] : "" });
+  }
+  return out;
 }
 
 /**
@@ -145,8 +178,21 @@ export function resolveCharMemoryDeps(): CharMemoryDeps {
       return { injectMaxChunks: c.injectMaxChunks, injectMaxChars: c.injectMaxChars };
     },
     uiRefresh: uiRefresh,
-    alertMsg(msg: string) {
-      if (typeof alert === "function") alert(msg);
+    alertMsg(msg: Copy) {
+      if (typeof alert === "function") alert(renderCopy(msg));
+    },
+    extraScopes(cardId: string) {
+      // Deferred by design: the library host attaches itself to the facade after this product is
+      // provided (`hostApi.get("charMemory").lib = ...`), and its registry changes at runtime.
+      try {
+        const facade: unknown = window.hostApi.get("charMemory");
+        const lib = isRecord(facade) ? facade["lib"] : null;
+        const fn = isRecord(lib) ? lib["scopesFor"] : null;
+        if (typeof fn !== "function") return Promise.resolve([]);
+        return Promise.resolve(fn(cardId)).then(scopeOwnersOf, function () { return []; });
+      } catch (e) {
+        return Promise.resolve([]);
+      }
     },
     indexedDb() {
       try {

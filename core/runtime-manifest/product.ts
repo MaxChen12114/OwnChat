@@ -3,9 +3,9 @@
  *
  * The member list and order are the old wiring's; `profile()`/`capabilities()`/`limits()` read the
  * last applied pair, `apply()` normalises the raw arg through the parser (never trusting callers), and
- * `refresh()` only re-boots when the kernel is started. `hostKey()` is `origin|adapter`, with the
- * adapter selected first `get()` — an empty name would turn the host key from `origin|unknown` into
- * `origin|d1` once a data-capable profile starts, a false "new host" on the very next boot.
+ * `refresh()` only re-boots when the kernel is started. `hostKey()` is the page origin alone: the
+ * DbPort adapter is a transport choice over the same store (the desktop sidecar proxies the same
+ * worker), so it must not make a stable site look like a new host when it flips.
  * @module core/runtime-manifest/product
  */
 import { parseRuntimeManifest } from "../runtime-manifest";
@@ -64,26 +64,6 @@ export function createRuntimeManifestProduct(deps: ManifestDeps): RuntimeManifes
   const state = createManifestState();
   const flow = createManifestFlow(deps, state);
 
-  /**
-   * The DbPort adapter name, selected first so an empty name is never reported.
-   * A broken facade reads as "no adapter", not as a crash.
-   */
-  function dbAdapter(): string {
-    try {
-      const db = deps.db();
-      if (db) {
-        // Select the adapter before reading its name. `adapter()` is empty until the first get(),
-        // and an empty name would turn the host key from `origin|unknown` into `origin|d1` once a
-        // data-capable profile starts — a false "new host" on the very next boot.
-        if (typeof db.get === "function") db.get();
-        if (typeof db.adapter === "function") return String(db.adapter() || "");
-      }
-    } catch (e) {
-      /* A broken facade must read as "no adapter", not crash the manifest. */
-    }
-    return "";
-  }
-
   const facade: RuntimeManifestFacade = {
     v: 1,
     ready(): boolean {
@@ -135,9 +115,7 @@ export function createRuntimeManifestProduct(deps: ManifestDeps): RuntimeManifes
       };
     },
     hostKey(): string {
-      const origin = deps.origin();
-      if (!origin) return "";
-      return hostKey({ origin: origin, adapter: dbAdapter() });
+      return hostKey({ origin: deps.origin() });
     },
     registerProvider(provider: unknown): boolean {
       if (!isProvider(provider) || !provider.name) return false;

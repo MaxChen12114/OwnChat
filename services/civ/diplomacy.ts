@@ -16,6 +16,7 @@
 
 import type {
   BreachResult,
+  Copy,
   DiplomacyApi,
   DiplomacyPorts,
   DiplomacyRules,
@@ -68,20 +69,22 @@ function copyTerms(terms: ProposalTerm[] | undefined): ProposalTerm[] {
   return out;
 }
 
-function validateTerms(terms: ProposalTerm[]): string {
-  if (terms.length > 12) return "条款过多（最多 12 条）";
+function validateTerms(terms: ProposalTerm[]): Copy | null {
+  if (terms.length > 12) return { key: "civ.diplomacy.tooManyTerms", params: { max: 12 } };
   for (const term of terms) {
-    if (!term || typeof term.id !== "string" || term.id.trim() === "") return "条款缺少 id";
+    if (!term || typeof term.id !== "string" || term.id.trim() === "") {
+      return { key: "civ.diplomacy.termMissingId" };
+    }
     if (term.params) {
       for (const key of Object.keys(term.params)) {
         const value = term.params[key];
         if (typeof value !== "number" && typeof value !== "string") {
-          return "条款 " + term.id + " 的参数 " + key + " 必须是数字或字符串";
+          return { key: "civ.diplomacy.termParamType", params: { id: term.id, key } };
         }
       }
     }
   }
-  return "";
+  return null;
 }
 
 function findProposalKind(rules: DiplomacyRules, id: string): ProposalKindRule | null {
@@ -191,28 +194,28 @@ export function createDiplomacy(rules: DiplomacyRules, ports: DiplomacyPorts): D
 
   function propose(state: DiplomacyState, input: ProposalInput, tick: number): ProposalResult {
     if (typeof input.from !== "string" || typeof input.to !== "string") {
-      return { ok: false, error: "from/to 必须是派系 id", proposal: null };
+      return { ok: false, error: { key: "civ.diplomacy.partyIds" }, proposal: null };
     }
-    if (input.from === input.to) return { ok: false, error: "不能向自己提案", proposal: null };
+    if (input.from === input.to) return { ok: false, error: { key: "civ.diplomacy.selfProposal" }, proposal: null };
     if (!exists(input.from) || !exists(input.to)) {
-      return { ok: false, error: "提案方或对方不是已知派系", proposal: null };
+      return { ok: false, error: { key: "civ.diplomacy.partyUnknown" }, proposal: null };
     }
     const kind = findProposalKind(rules, input.kind);
-    if (kind === null) return { ok: false, error: "未知提案类型: " + input.kind, proposal: null };
+    if (kind === null) return { ok: false, error: { key: "civ.diplomacy.unknownProposal", params: { kind: input.kind } }, proposal: null };
     const terms = copyTerms(input.terms);
     const termError = validateTerms(terms);
     if (termError) return { ok: false, error: termError, proposal: null };
     if (kind.requiresTerms && terms.length === 0) {
-      return { ok: false, error: kind.label + " 需要至少一条条款", proposal: null };
+      return { ok: false, error: { key: "civ.diplomacy.proposalNeedsTerms", params: { kind: kind.label } }, proposal: null };
     }
     const current = status(state, input.from, input.to);
     if (kind.requiresWar && current !== "war" && current !== "ceasefire") {
-      return { ok: false, error: kind.label + " 只能在战争或停火状态提出", proposal: null };
+      return { ok: false, error: { key: "civ.diplomacy.proposalRequiresWar", params: { kind: kind.label } }, proposal: null };
     }
     if (kind.allowedStatus.indexOf(current) < 0) {
       return {
         ok: false,
-        error: "当前关系 " + current + " 不允许提出 " + kind.label,
+        error: { key: "civ.diplomacy.statusDisallows", params: { status: current, kind: kind.label } },
         proposal: null,
       };
     }
@@ -223,7 +226,7 @@ export function createDiplomacy(rules: DiplomacyRules, ports: DiplomacyPorts): D
         existing.to === input.to &&
         existing.kind === input.kind
       ) {
-        return { ok: false, error: "已有同类型的待应答提案", proposal: null };
+        return { ok: false, error: { key: "civ.diplomacy.duplicateProposal" }, proposal: null };
       }
     }
     const rel = ensure(state, input.from, input.to, tick);
@@ -247,7 +250,7 @@ export function createDiplomacy(rules: DiplomacyRules, ports: DiplomacyPorts): D
     };
     state.nextProposalId += 1;
     state.proposals.push(proposal);
-    return { ok: true, error: "", proposal };
+    return { ok: true, error: null, proposal };
   }
 
   function withdraw(state: DiplomacyState, proposalId: string, tick: number): Proposal | null {
@@ -265,14 +268,14 @@ export function createDiplomacy(rules: DiplomacyRules, ports: DiplomacyPorts): D
 
   function signTreaty(state: DiplomacyState, input: SignTreatyInput, tick: number): TreatyResult {
     const kind = findTreatyKind(rules, input.kind);
-    if (kind === null) return { ok: false, error: "未知条约类型: " + input.kind, treaty: null };
+    if (kind === null) return { ok: false, error: { key: "civ.diplomacy.unknownTreaty", params: { kind: input.kind } }, treaty: null };
     if (!Array.isArray(input.parties) || input.parties.length < 2) {
-      return { ok: false, error: "条约至少需要两个签署方", treaty: null };
+      return { ok: false, error: { key: "civ.diplomacy.treatyParties" }, treaty: null };
     }
     const parties: FactionId[] = [];
     for (const party of input.parties) {
-      if (!exists(party)) return { ok: false, error: "未知签署方: " + party, treaty: null };
-      if (parties.indexOf(party) >= 0) return { ok: false, error: "签署方重复: " + party, treaty: null };
+      if (!exists(party)) return { ok: false, error: { key: "civ.diplomacy.unknownSignatory", params: { id: party } }, treaty: null };
+      if (parties.indexOf(party) >= 0) return { ok: false, error: { key: "civ.diplomacy.duplicateSignatory", params: { id: party } }, treaty: null };
       parties.push(party);
     }
     parties.sort();
@@ -308,7 +311,7 @@ export function createDiplomacy(rules: DiplomacyRules, ports: DiplomacyPorts): D
         }
       }
     }
-    return { ok: true, error: "", treaty };
+    return { ok: true, error: null, treaty };
   }
 
   function respond(state: DiplomacyState, input: RespondInput, tick: number): ResponseResult {
@@ -319,23 +322,23 @@ export function createDiplomacy(rules: DiplomacyRules, ports: DiplomacyPorts): D
         break;
       }
     }
-    if (proposal === null) return { ok: false, error: "找不到提案", proposal: null, accepted: false, treaty: null, needsSettlement: false };
+    if (proposal === null) return { ok: false, error: { key: "civ.diplomacy.proposalMissing" }, proposal: null, accepted: false, treaty: null, needsSettlement: false };
     if (proposal.to !== input.responder) {
-      return { ok: false, error: "只有提案的接收方可以应答", proposal, accepted: false, treaty: null, needsSettlement: false };
+      return { ok: false, error: { key: "civ.diplomacy.notRecipient" }, proposal, accepted: false, treaty: null, needsSettlement: false };
     }
     if (proposal.status !== "pending") {
-      return { ok: false, error: "提案已是 " + proposal.status + " 状态", proposal, accepted: false, treaty: null, needsSettlement: false };
+      return { ok: false, error: { key: "civ.diplomacy.proposalStatus", params: { status: proposal.status } }, proposal, accepted: false, treaty: null, needsSettlement: false };
     }
     if (tick <= proposal.createdTick) {
-      return { ok: false, error: "提案需要至少过一回合才能应答", proposal, accepted: false, treaty: null, needsSettlement: false };
+      return { ok: false, error: { key: "civ.diplomacy.proposalTooEarly" }, proposal, accepted: false, treaty: null, needsSettlement: false };
     }
     if (tick >= proposal.expiresTick && proposal.expiresTick > 0) {
       proposal.status = "expired";
-      return { ok: false, error: "提案已过期", proposal, accepted: false, treaty: null, needsSettlement: false };
+      return { ok: false, error: { key: "civ.diplomacy.proposalExpired" }, proposal, accepted: false, treaty: null, needsSettlement: false };
     }
     const kind = findProposalKind(rules, proposal.kind);
     if (kind === null) {
-      return { ok: false, error: "提案类型已不在规则包里", proposal, accepted: false, treaty: null, needsSettlement: false };
+      return { ok: false, error: { key: "civ.diplomacy.proposalKindGone" }, proposal, accepted: false, treaty: null, needsSettlement: false };
     }
     const rel = ensure(state, proposal.from, proposal.to, tick);
     proposal.responseTick = tick;
@@ -344,13 +347,13 @@ export function createDiplomacy(rules: DiplomacyRules, ports: DiplomacyPorts): D
       proposal.status = "rejected";
       rel.trust = clamp(rel.trust + rules.trustOnReject, rules.trustMin, rules.trustMax);
       refreshRelation(state, rel, tick);
-      return { ok: true, error: "", proposal, accepted: false, treaty: null, needsSettlement: false };
+      return { ok: true, error: null, proposal, accepted: false, treaty: null, needsSettlement: false };
     }
     proposal.status = "accepted";
     rel.trust = clamp(rel.trust + rules.trustOnAccept, rules.trustMin, rules.trustMax);
     if (kind.mode === "treaty") {
       if (kind.createsTreaty === null) {
-        return { ok: false, error: "提案规则缺少 createsTreaty", proposal, accepted: true, treaty: null, needsSettlement: false };
+        return { ok: false, error: { key: "civ.diplomacy.missingCreatesTreaty" }, proposal, accepted: true, treaty: null, needsSettlement: false };
       }
       const signed = signTreaty(
         state,
@@ -362,12 +365,12 @@ export function createDiplomacy(rules: DiplomacyRules, ports: DiplomacyPorts): D
     if (kind.mode === "ceasefire") {
       setStatus(rel, "ceasefire", tick);
       rel.ceasefireUntil = tick + rules.ceasefireTicks;
-      return { ok: true, error: "", proposal, accepted: true, treaty: null, needsSettlement: false };
+      return { ok: true, error: null, proposal, accepted: true, treaty: null, needsSettlement: false };
     }
     if (kind.mode === "peace") {
-      return { ok: true, error: "", proposal, accepted: true, treaty: null, needsSettlement: true };
+      return { ok: true, error: null, proposal, accepted: true, treaty: null, needsSettlement: true };
     }
-    return { ok: true, error: "", proposal, accepted: true, treaty: null, needsSettlement: false };
+    return { ok: true, error: null, proposal, accepted: true, treaty: null, needsSettlement: false };
   }
 
   function addGrievance(state: DiplomacyState, input: GrievanceInput, tick: number): Grievance {
@@ -437,12 +440,12 @@ export function createDiplomacy(rules: DiplomacyRules, ports: DiplomacyPorts): D
         break;
       }
     }
-    if (treaty === null) return { ok: false, error: "找不到条约", treaty: null, breach: null, reputationDelta: 0, grievances: [] };
+    if (treaty === null) return { ok: false, error: { key: "civ.diplomacy.treatyMissing" }, treaty: null, breach: null, reputationDelta: 0, grievances: [] };
     if (treaty.status !== "active") {
-      return { ok: false, error: "条约不是生效状态", treaty, breach: null, reputationDelta: 0, grievances: [] };
+      return { ok: false, error: { key: "civ.diplomacy.treatyNotActive" }, treaty, breach: null, reputationDelta: 0, grievances: [] };
     }
     if (treaty.parties.indexOf(by) < 0) {
-      return { ok: false, error: "毁约方不是签署方", treaty, breach: null, reputationDelta: 0, grievances: [] };
+      return { ok: false, error: { key: "civ.diplomacy.breacherNotParty" }, treaty, breach: null, reputationDelta: 0, grievances: [] };
     }
     const penalty = rules.breachPenalties[kind] === undefined ? 0 : rules.breachPenalties[kind];
     const record = { tick, by, kind, penalty };
@@ -470,7 +473,7 @@ export function createDiplomacy(rules: DiplomacyRules, ports: DiplomacyPorts): D
     }
     return {
       ok: true,
-      error: "",
+      error: null,
       treaty,
       breach: record,
       reputationDelta: -penalty,
@@ -510,7 +513,7 @@ export function createDiplomacy(rules: DiplomacyRules, ports: DiplomacyPorts): D
         break;
       }
     }
-    if (peaceKind === null) return { ok: false, error: "规则包没有 status=peace 的条约类型", treaty: null };
+    if (peaceKind === null) return { ok: false, error: { key: "civ.diplomacy.noPeaceKind" }, treaty: null };
     const signed = signTreaty(state, { kind: peaceKind.id, parties: [a, b], terms, signedTick: tick }, tick);
     if (!signed.ok || signed.treaty === null) return signed;
     const rel = ensure(state, a, b, tick);

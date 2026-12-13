@@ -55,6 +55,10 @@ export interface ConvListDeps {
   removeDocListener(type: string, listener: (event: KeyboardEvent) => void): void;
   /** The shared escape port (`escapeSvc.esc`). */
   esc(value: unknown): string;
+  /** `__i18n.t`, falling back to the key when the catalog has not loaded. */
+  t(key: string, params?: Record<string, unknown>): string;
+  /** Run once the active catalog is ready; runs now when there is no engine. */
+  copyReady(fn: () => void): void;
   /** `localStorage.getItem`, guarded (private mode answers null). */
   storageGet(key: string): string | null;
   /** `!!appSvc && !!appSvc.listConversations` — the old render's first gate, member truthiness. */
@@ -167,6 +171,25 @@ export function resolveConvListDeps(): ConvListDeps {
         }
       } catch (e) { swallow("ui.conv-list.deps", e); }
       return String(value);
+    },
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api: unknown = window.hostApi.get("i18n");
+        if (api && typeof api === "object" && "t" in api && typeof api.t === "function") {
+          return String(api.t.call(api, key, params));
+        }
+      } catch (e) { swallow("ui.conv-list.deps", e); }
+      return key;
+    },
+    copyReady(fn: () => void) {
+      try {
+        const api: unknown = window.hostApi.get("i18n");
+        if (api && typeof api === "object" && "whenReady" in api && typeof api.whenReady === "function") {
+          api.whenReady.call(api, fn);
+          return;
+        }
+      } catch (e) { swallow("ui.conv-list.deps", e); }
+      fn();
     },
     storageGet(key: string) {
       try {

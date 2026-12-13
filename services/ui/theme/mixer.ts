@@ -16,6 +16,7 @@
  */
 import type { ThemeDeps, ThemeEvent } from "./deps";
 import type { AmbientDeck, MixerState } from "./state";
+import { isLowEffectsHost } from "./effects";
 import {
   AUDIO_LS_AMB,
   AUDIO_LS_ENABLED,
@@ -133,16 +134,17 @@ export function createThemeMixer(deps: ThemeDeps, state: MixerState): ThemeMixer
   // The shell's low-fx tier stops --pulse driving entirely: its consumers (bubble shadows, input,
   // send button, body gradient) are off or fine static, and 20-60Hz writes were the largest
   // grows-with-session render cost anywhere. The fx-rich tier keeps the pulse on purpose.
+  // One tier for phone/Android is owned by ./effects so the field cannot disagree with the mixer.
   function fxRich(): boolean {
-    try {
-      const el = document.documentElement;
-      return !el.classList.contains("android-app") || el.classList.contains("fx-rich");
-    } catch (e) {
-      return true;
-    }
+    return !isLowEffectsHost();
   }
   function pulseNeeded(): boolean {
     if (!fxRich()) return false;
+    // Focused composer wins over decorative pulse: candle/glass bubble shadows repaint the whole
+    // transcript at 20-60Hz otherwise, which is exactly the keyboard/IME hitch we are removing.
+    try {
+      if (document.documentElement.classList.contains("composer-live")) return false;
+    } catch (e) { /* a DOM stub without classes keeps the old answer */ }
     if (anyPlaying()) return true;
     const t = document.documentElement.getAttribute("data-theme");
     return t === "candle" || t === "glass";

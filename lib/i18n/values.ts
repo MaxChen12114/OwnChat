@@ -13,7 +13,7 @@ export const LS_LANG = "cfw_ui_lang_v1";
 /** Catalog directory; `loadCatalog("en")` fetches `<base>en.json`. */
 export const CATALOG_BASE = "/locales/";
 /** The legacy dictionary data file (loaded lazily, only for the English UI). */
-export const DICT_SRC = "/shared/core/i18n-dict.js?v=49"; // bump when the dictionary content changes
+export const DICT_SRC = "/shared/core/i18n-dict.js?v=68"; // bump when the dictionary content changes
 
 /** Attributes the pass translates. */
 export const ATTRS: readonly string[] = ["title", "placeholder", "aria-label"];

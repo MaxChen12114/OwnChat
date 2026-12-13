@@ -18,8 +18,11 @@ import type { CheckpointStore } from "../roleplay-checkpoint-ui";
 /** The platform global as this slice reads it. */
 export interface CheckpointUiPlatformGlobal {
   document: Document;
-  /** The registry view this slice needs: the contract it reads (narrowed) plus the app facade. */
-  hostApi?: HostServiceReader & { get(name: string): CheckpointStore | null | undefined };
+  /** The registry view this slice needs: the checkpoint store and the catalog arrive as reads. */
+  hostApi?: HostServiceReader & {
+    get(name: "checkpoints"): CheckpointStore | null | undefined;
+    get(name: string): unknown;
+  };
   setTimeout?: (handler: () => void, ms?: number) => unknown;
   MutationObserver?: new (callback: () => void) => MutationObserver;
 }
@@ -36,6 +39,8 @@ export interface CheckpointUiDeps {
   setTimeout(handler: () => void, ms: number): unknown;
   /** Observe `childList` (with the caller's flags) and answer the observer, or null. */
   observe(target: Node, options: MutationObserverInit, callback: () => void): MutationObserver | null;
+  /** `__i18n.t`, falling back to the key when the catalog has not loaded. */
+  t(key: string, params?: Record<string, unknown>): string;
 }
 
 /**
@@ -78,6 +83,17 @@ export function resolveCheckpointUiDeps(global: CheckpointUiPlatformGlobal): Che
       } catch (e) {
         return null;
       }
+    },
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api = global.hostApi && global.hostApi.get ? global.hostApi.get("i18n") : null;
+        if (api && typeof api === "object" && "t" in api && typeof api.t === "function") {
+          return String(api.t.call(api, key, params));
+        }
+      } catch (e) {
+        // no catalog: the key stays visible rather than blanking the dialog
+      }
+      return key;
     },
   };
 }

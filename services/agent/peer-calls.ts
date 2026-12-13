@@ -109,6 +109,10 @@ export interface PeerEnv {
   tools?(): unknown;
   /** One tool group by name — the ones the tools bundle's tiers do not cover are attached by hand. */
   toolGroup?(name: string): unknown;
+  /** Role-play capability groups (defaults live in services/ui/settings-agent-tools.ts). */
+  rpCapGroups?(): ReadonlyArray<{ group: string; key: string; allow: readonly string[] }>;
+  /** Whether the user widened one group in Settings → Agent. */
+  rpCapWidened?(key: string): boolean;
   /** The memory core: injection, enable flag, remember. */
   memCore?(): unknown;
   /** Per-character memory; a separate store from the memory core above. */
@@ -128,6 +132,11 @@ export interface PeerCaps {
   /** One localStorage read; the reply-style stamp and the council knobs both come through here. */
   setting?(key: string): string | null;
   modelFallback?(): unknown;
+  /**
+   * Role-play model binding: character id -> model id (cfw_char_models_v1). Returns "" when the
+   * character has no binding, which means "use the page selection".
+   */
+  charModel?(cid: string): string;
   useBuiltin?(): boolean;
   promptEnabled?(): boolean;
   customPrompt?(): string;
@@ -183,8 +192,31 @@ const EMPTY_PROFILE: PromptProfileLike = {
   stateLayerPayload: () => ({}),
 };
 
-/** Tool groups a peer agent must be handed explicitly; the tools bundle's tiers do not cover them. */
-const EXTRA_TOOL_GROUPS = ["__agentWorkspace", "__sourceTools", "__localExecTools", "__stageTools"];
+/**
+ * Tool groups a peer agent is handed explicitly; the tools bundle's tiers do not cover them.
+ *
+ * The owner's rule: a role-play character is *not* the work agent. Giving it every group and then
+ * relying on the permission gate is capability-layer fake isolation — the model sees the tool, tries
+ * it, and only then gets refused. Groups are cut down at registration time, so a denied tool never
+ * reaches the schema.
+ *
+ * These are **defaults, not a hard ceiling** (owner, 2026-12-05): the profile a role-play character
+ * gets is a mode default, and Settings → Agent may widen any single group. The declaration lives in
+ * services/ui/settings-agent-tools.ts because the settings card draws from the same list.
+ */
+
+/**
+ * The shipped role-play defaults, duplicated here on purpose: this module must not import the UI
+ * layer, and a host without the settings port must still get the narrow profile rather than an
+ * empty one. `test/rp-capability.test.mjs` locks this copy against settings-agent-tools.ts so the
+ * two cannot drift.
+ */
+const DEFAULT_RP_CAP_GROUPS: ReadonlyArray<{ group: string; key: string; allow: readonly string[] }> = [
+  { group: "__agentWorkspace", key: "workspace", allow: ["list_files", "read_file", "search_file"] },
+  { group: "__sourceTools", key: "source", allow: ["list_source", "read_source", "search_source", "list_artifact", "read_artifact"] },
+  { group: "__localExecTools", key: "localexec", allow: ["local_list_dir", "local_read_file"] },
+  { group: "__stageTools", key: "stage", allow: ["stage_list", "stage_view"] },
+];
 
 function isCard(value: unknown): value is Card {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -291,7 +323,22 @@ export function createPeerCalls(caps: PeerCaps): PeerCallsApi {
     return raw ? cardOf(raw) : null;
   }
 
-  function modelFor(byo: Card | null): unknown {
+  /**
+   * Model for one call. The card's own id is looked up in the character->model side map first
+   * (role-play binds identity to the character, so her model follows her across scenes); absent a
+   * binding it falls back to whatever the page has selected. The map is read per call, never
+   * snapshotted — the user can change it while a scene is running.
+   */
+  function modelFor(byo: Card | null, card?: Card | null): unknown {
+    const c = card || byo;
+    if (c && typeof port.charModel === "function") {
+      try {
+        const picked = port.charModel(textOf(c.id));
+        if (picked) return picked;
+      } catch (e) {
+        /* A broken lookup must not lose the call: fall through to the page selection. */
+      }
+    }
     return byo ? byo.model : (typeof port.modelFallback === "function" ? port.modelFallback() : "");
   }
 
@@ -399,7 +446,7 @@ export function createPeerCalls(caps: PeerCaps): PeerCallsApi {
     const body: Record<string, unknown> = {
       stream: false,
       mode: modeNow(),
-      model: modelFor(byo),
+      model: modelFor(byo, card),
       promptProfile: "rp",
       use_builtin_persona: typeof port.useBuiltin === "function" ? port.useBuiltin() : false,
       custom_system_prompt: customPromptNow(),
@@ -433,17 +480,50 @@ export function createPeerCalls(caps: PeerCaps): PeerCallsApi {
     });
   }
 
-  /** Attach the tool groups the tools bundle's tiers leave out; one failing group must not sink the run. */
+  /**
+   * Attach the extra groups through an allow-list filter, so a tool that is not on the list never
+   * reaches the registry (and therefore never reaches the model's schema). Each group is
+   * independent: a broken one is skipped and the rest still load.
+   */
   function attachExtraTools(registry: unknown): void {
-    for (let i = 0; i < EXTRA_TOOL_GROUPS.length; i++) {
-      const group = envRaw(() => (typeof env.toolGroup === "function" ? env.toolGroup(EXTRA_TOOL_GROUPS[i]) : undefined));
+    if (!isFilterableRegistry(registry)) return;
+    // The port may exist and still yield nothing (the settings bundle has not loaded yet, or a bare
+    // test host). An empty answer must fall back to the shipped defaults — otherwise a startup-order
+    // accident silently strips every capability group and the character agent loses its tools.
+    const fromPort = typeof env.rpCapGroups === "function" ? env.rpCapGroups() : null;
+    const groups = Array.isArray(fromPort) && fromPort.length ? fromPort : DEFAULT_RP_CAP_GROUPS;
+    for (let i = 0; i < groups.length; i++) {
+      const spec = groups[i];
+      if (!spec || typeof spec.group !== "string") continue;
+      const group = envRaw(() => (typeof env.toolGroup === "function" ? env.toolGroup(spec.group) : undefined));
       if (!isToolGroup(group)) continue;
+      // The narrow allow-list is the default; the user may widen this one group in Settings → Agent.
+      // Widening loads the group whole — a group the user deliberately opened must not come back
+      // half-populated. Untouched (or unknown values) stay on the list.
+      const widened = typeof env.rpCapWidened === "function" ? !!env.rpCapWidened(spec.key) : false;
+      const allow = Array.isArray(spec.allow) ? spec.allow : [];
       try {
-        group.defineTools(registry);
+        group.defineTools(widened ? registry : filteredRegistry(registry, allow));
       } catch (e) {
         /* Each group is independent: skip the broken one and keep the rest. */
       }
     }
+  }
+
+  /** The registry shape the filter needs: a single `define` entry point. */
+  function isFilterableRegistry(value: unknown): value is { define(def: unknown): unknown } {
+    return value !== null && typeof value === "object" && typeof (value as { define?: unknown }).define === "function";
+  }
+
+  /** A pass-through registry that only forwards the names on `allow`; everything else is dropped. */
+  function filteredRegistry(registry: { define(def: unknown): unknown }, allow: readonly string[]): { define(def: unknown): unknown } {
+    return {
+      define: function (def: unknown): unknown {
+        const name = isCard(def) && typeof def.name === "string" ? def.name : "";
+        if (!name || allow.indexOf(name) < 0) return registry;   // swallow: the tool never registers
+        return registry.define(def);
+      },
+    };
   }
 
   /**

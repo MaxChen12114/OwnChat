@@ -28,7 +28,15 @@
     caps.fetch = function (url, init) {
       return window.fetch(url, init);
     };
-    caps.env = {
+    // Caller-provided env wins per key; the browser globals fill the rest. Hard-overwriting used to
+    // make the whole env un-injectable, so a test (or a future host) could not supply its own.
+    var callerEnv = caps.env && typeof caps.env === "object" ? caps.env : {};
+    var merged = {};
+    for (var ck in callerEnv) {
+      if (Object.prototype.hasOwnProperty.call(callerEnv, ck)) merged[ck] = callerEnv[ck];
+    }
+    caps.env = merged;
+    var browserEnv = {
       sceneCards: function () {
         var multi = window.hostApi.service("multiSvc");
         return multi && multi.getSceneCards ? multi.getSceneCards() : null;
@@ -50,6 +58,33 @@
       toolGroup: function (name) {
         return window[name];
       },
+      // Role-play capability groups: the declaration is shared with the settings card, and the
+      // widening flag is the same localStorage the checkbox writes. Resolved per call like every
+      // other global here, so a settings change lands on the next character-agent run.
+      rpCapGroups: function () {
+        var at = window.hostApi.service("settingsAgentTools");
+        return at && Array.isArray(at.RP_CAP_GROUPS) ? at.RP_CAP_GROUPS : [];
+      },
+      // Role-play model binding: the character->model side map. Read per call so a settings change
+      // lands on her next line without a reload.
+      charModel: function (cid) {
+        var at = window.hostApi.service("settingsAgentTools");
+        try {
+          return at && typeof at.readCharModel === "function" ? at.readCharModel(cid) : "";
+        } catch (e) {
+          return "";
+        }
+      },
+      rpCapWidened: function (key) {
+        // Ask the settings instance rather than rebuilding the key here: one authority for the
+        // literal names (the cfw_* registry scans those literals, so a second copy would drift).
+        var at = window.hostApi.service("settingsAgentTools");
+        try {
+          return !!(at && typeof at.readRpCap === "function" && at.readRpCap(key));
+        } catch (e) {
+          return false;
+        }
+      },
       memCore: function () {
         return window.hostApi.get("memCore");
       },
@@ -60,6 +95,11 @@
         return window.hostApi.service("panelSvc");
       },
     };
+    for (var bk in browserEnv) {
+      if (Object.prototype.hasOwnProperty.call(browserEnv, bk) && !Object.prototype.hasOwnProperty.call(merged, bk)) {
+        merged[bk] = browserEnv[bk];
+      }
+    }
     return caps;
   }
 

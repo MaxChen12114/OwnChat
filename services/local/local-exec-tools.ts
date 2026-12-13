@@ -60,6 +60,11 @@ export interface LexTool {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
+  /**
+   * Forwarded to the kernel registry, which only runs the permission gate on destructive tools.
+   * Write and execute must carry it; a read without it must never prompt the user.
+   */
+  destructive?: boolean | ((a: unknown) => boolean);
   /** Never throws: a failed call comes back as the text the model will read. */
   run(a: unknown): Promise<string>;
 }
@@ -249,6 +254,7 @@ function lexTools(ports: LexPorts): LexTool[] {
     },
     {
       name: "local_write_file",
+      destructive: true,
       description:
         "写本机文件（父目录自动创建，路径必须在工作区内）。\n" +
         "**写完要展示给人看（图/网页/CSV）时**：不要用 /xxx 这种站内相对路径（wrangler 的资产清单是启动时的快照，\n" +
@@ -283,6 +289,7 @@ function lexTools(ports: LexPorts): LexTool[] {
     },
     {
       name: "local_run_command",
+      destructive: true,
       description:
         "在本机执行一个程序（不经 shell：command 是程序路径，args 是参数数组；不能写管道/重定向）。\n" +
         "适合：跑单步脚本、查环境、生成文件。长任务（>2 分钟）请改用 submit_job 派给作业台。\n" +

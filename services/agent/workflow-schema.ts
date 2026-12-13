@@ -6,15 +6,25 @@
  * condition targets must exist. A `condition` op is one of contains/equals/not_equals/exists/
  * not_exists.
  *
- * Zero browser globals: the only value export is a factory. The classic binding in
- * tooling/l0/wiring/workflow-schema.js publishes the workflowSchema contract and resolves
- * nothing lazily — every function here is pure over unknown JSON, bridged through recOf/arrOf.
+ * A prompt step may additionally carry `model` (per-step model override; absent = the host's own
+ * model chain) and `agent` (the agent-card id the step was compiled from). Both are metadata the
+ * runner forwards to `host.callModel`, never template variables; the only template authority is
+ * `text`.
+ *
+ * Zero browser globals: the value exports are the factory plus the two bounds (step ceiling and
+ * legal step-id charset) that the reporting-chain compiler reads through the emit bridge. The
+ * classic binding in tooling/l0/wiring/workflow-schema.ts publishes the workflowSchema contract and
+ * resolves nothing lazily — every function here is pure over unknown JSON, bridged through recOf/arrOf.
  * @module services/agent/workflow-schema
  */
 
-const MAX_STEPS = 20;
+/** Step ceiling. Exported because the reporting-chain compiler must bound itself by the SAME
+ *  number the runner enforces — a second literal there would be the usual drift. */
+export const MAX_STEPS = 20;
 const MAX_TIMEOUT_MS = 10 * 60 * 1000;
-const STEP_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+/** Legal step id charset. Exported for the same reason: the chain compiler validates agent ids
+ *  against exactly the rule the validator will apply to the compiled step ids. */
+export const STEP_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const CONDITION_OPS = ["contains", "equals", "not_equals", "exists", "not_exists"];
 
 /** unknown JSON -> plain-object view; null, arrays and scalars become an empty object. */
@@ -215,6 +225,20 @@ function validateWorkflow(input: unknown, opts?: unknown): ValidationResult {
       if (typeof text !== "string" || !text.trim()) {
         errors.push({ code: "BAD_PROMPT", field: "steps", id: id, message: "prompt 步骤需要非空 text" });
       } else checkRefs(text, allowed, id, "text", errors);
+      // Optional per-step model. Empty/absent means "use the host's chain"; a non-string or an
+      // oversized value is a defect that would silently fall back, so it is rejected here.
+      if (s.model !== undefined) {
+        if (typeof s.model !== "string" || !s.model.trim()) {
+          errors.push({ code: "BAD_MODEL", field: "steps", id: id, message: "prompt 步骤的 model 必须是非空字符串" });
+        } else if (s.model.length > 120) {
+          errors.push({ code: "BAD_MODEL", field: "steps", id: id, message: "prompt 步骤的 model 不能超过 120 字" });
+        }
+      }
+      // Optional origin-agent marker; the runner forwards it so the host can resolve that card's
+      // model chain. Absent is legal (hand-written packs do not have an agent card).
+      if (s.agent !== undefined && (typeof s.agent !== "string" || !s.agent.trim())) {
+        errors.push({ code: "BAD_AGENT", field: "steps", id: id, message: "prompt 步骤的 agent 必须是非空字符串" });
+      }
     } else if (type === "tool") {
       const tool = s.tool;
       if (typeof tool !== "string" || !tool.trim()) {

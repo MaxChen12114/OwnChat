@@ -47,7 +47,7 @@ export interface TurnRuntimePorts {
   getSession?: () => ChatMessage[];
   persistSession?: (convId: string, session: unknown[]) => void;
   onChange?: () => void;
-  afterEnd?: () => void;
+  afterEnd?: (convId?: string) => void;
   newController?: () => AbortController;
   now?: () => number;
   /** Deferred callback (default: one macrotask). Kept injectable so tests can run it inline. */
@@ -87,7 +87,16 @@ export interface TurnRuntimeApi {
   isSending(convId: string): boolean;
   hasAnyRunning(): boolean;
   isCurrent(turn: Turn | null): boolean;
-  begin(kind: string): Turn | null;
+  /**
+   * Start one turn. Without `opts` this is the historical behaviour: the turn belongs to whichever
+   * conversation is on screen and takes the page-level session.
+   *
+   * `opts` targets another conversation (cross-conversation coordination). `convId` and `session`
+   * must be passed TOGETHER: this module has no way to look up a conversation's array, so a caller
+   * that names a target conversation but omits its session would silently mix one conversation's
+   * identity with another's messages.
+   */
+  begin(kind: string, opts?: { convId?: string; session?: ChatMessage[] }): Turn | null;
   end(turn: Turn | null): void;
   hasActive(convId: string): boolean;
   get(convId: string): Turn | null;
@@ -144,13 +153,15 @@ export function createTurnRuntime(host: TurnRuntimePorts | undefined): TurnRunti
     return !cur || cur === turn;
   }
 
-  function begin(kind: string): Turn | null {
-    const convId = getActiveConvId();
+  function begin(kind: string, opts?: { convId?: string; session?: ChatMessage[] }): Turn | null {
+    // A caller that names a conversation owns its array too; see the interface note above.
+    const convId = (opts && typeof opts.convId === "string" && opts.convId) ? opts.convId : getActiveConvId();
+    const session = (opts && Array.isArray(opts.session)) ? opts.session : getSession();
     if (isSending(convId)) return null;
     const turn: Turn = {
       convId: convId,
       kind: kind,
-      session: getSession(),
+      session: session,
       controller: newController(),
       gen: ++seq,
       alive: true,
@@ -203,10 +214,11 @@ export function createTurnRuntime(host: TurnRuntimePorts | undefined): TurnRunti
     } catch (e) { swallow("agent.turn-runtime", e); }
     onChange();
     // Realtime events are held while a turn is active; applying them after it ends keeps the stream
-    // from being interrupted mid-flight.
+    // from being interrupted mid-flight. `convId` is passed so a cross-conversation drain can tell
+    // WHICH conversation just went idle; a no-arg listener keeps working unchanged.
     try {
       defer(() => {
-        afterEnd();
+        afterEnd(turn.convId);
       });
     } catch (e) { swallow("agent.turn-runtime", e); }
   }

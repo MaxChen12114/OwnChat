@@ -53,6 +53,8 @@ export interface CallCtx {
   armIdle(ms: number): void;
   idleMs: number;
   attempt: number;
+  /** Per-call model override; absent = the turn's own model chain. */
+  model?: string;
 }
 
 /** Kernel loop result; the shape is guaranteed by the kernel's own contract. */
@@ -73,7 +75,7 @@ export interface CallLoopLike {
     callOnce(messages: unknown[], schemas: unknown, ctx: CallCtx): Promise<unknown>;
     onResetLive(): void;
     onRetry(attempt: number, code: string): void;
-  }): { call(messages: unknown[], schemas: unknown): Promise<unknown> };
+  }): { call(messages: unknown[], schemas: unknown, overrides?: { model?: string }): Promise<unknown> };
 }
 export interface EventsLike {
   create(o: {
@@ -156,6 +158,22 @@ export interface TurnScope {
   provide(name: string, value: unknown): void;
   get(name: string): unknown;
   dispose(): void;
+  /**
+   * Register a named, explainable activation — what the status panel reads. Optional because this
+   * interface is structural: a test double or a stripped build may offer only the five members
+   * above, in which case the turn still runs and simply cannot be explained.
+   */
+  inject?(deps: readonly string[], activate: (ctx: TurnScope) => (() => void) | void, id?: string): unknown;
+  /** Why one registration is pending, active or gone. Same shape as core/runtime.ts's ExplainResult. */
+  explain?(id: string): TurnExplain | null;
+}
+
+/** What `explain` answers, structurally (this file does not import the kernel's type). */
+export interface TurnExplain {
+  readonly id: string;
+  readonly status: string;
+  readonly missing: readonly string[];
+  readonly error: unknown;
 }
 
 /** Per-turn usage accumulator. Mounted on the turn scope, closed exactly once at teardown. */
@@ -374,7 +392,7 @@ export function createAgentTurn(ports: AgentTurnPorts, args: AgentTurnCreateArgs
       onResetLive: () => host.resetLive(),
       onRetry: (attempt, code) => host.onRetry(attempt, code),
     });
-    const callModel = (messages: unknown[], schemas: unknown) => _callLoop.call(messages, schemas);
+    const callModel = (messages: unknown[], schemas: unknown, overrides?: { model?: string }) => _callLoop.call(messages, schemas, overrides);
 
     // Starting messages: projection, attachment expansion, protocol shaping. That order is
     // locked app-side, so only the result is consumed here.

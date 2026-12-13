@@ -38,8 +38,8 @@
 // corrupt manifest.
 //
 // Bootstrap-loader invariant (ships only after a real-window check):
-//   document.write emits the <script> tags one at a time — parser-inserted and individually
-//   blocking, which matches how the original 107 tags behaved at parse time (same order, same
+//   the loader lives in tooling/boot.ts (createElement + async=false + appendChild: manifest
+//   order is preserved for all local entries); CDN entries stay truly async. The open tag never
 //   DOMContentLoaded timing, same defer semantics for modules). The emitted open tag never contains
 //   the literal `</script` (the string is assembled as '</'+'script>'), so the inline body cannot be
 //   terminated early.
@@ -51,6 +51,7 @@ import { parseScriptTags, planVersions, render, stripComments } from "./manifest
 // Boot-line rendering/hashing lives in boot-line.mjs: the production generator hashes the minified
 // overlay with the same renderer, so `?v=` semantics cannot fork between dev and prod.
 import { BOOT_MARK, bootSpan, renderBootLine, toRenderItems } from "./boot-line.mjs";
+import { renderChatTypographyFromDisk, settleTypography } from "./chat-typography.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -86,6 +87,10 @@ function extractManifest(html, warn) {
     } else if (e.kind === "module") item.c = "module";
     else if (base === "/config.js") item.c = "route";
     else item.c = "classic";
+    // `role` / `provide` / `inject` are manifest metadata for the runtime plugin graph (added
+    // 2026-12-04). They never reach the boot line: toRenderItems() rebuilds every item from a
+    // whitelist (s+v/t, s/x/o for cdn, s for route), and this assignment writes `w` alone — `item`
+    // was constructed field by field above, never spread, so no other field can be carried in.
     if (whys.length) item.w = whys.join(" ");
     out.push(item);
     cursor = html.indexOf("</script", e.offset) + "</script".length;
@@ -134,6 +139,7 @@ async function main() {
   // The manifest follows --root as well: the repo's tooling/l0/scripts.json by default, the fixture's own
   // tooling/l0/ directory under test.
   const SCRIPTS_JSON = path.join(ROOT, "tooling", "l0", "scripts.json");
+  const typographyRender = renderChatTypographyFromDisk(path.resolve(HERE, "..", ".."));
   const html = fs.readFileSync(HTML_PATH, "utf8");
   const isBootEra = html.includes(BOOT_MARK);
 
@@ -187,32 +193,42 @@ async function main() {
     const span = bootSpan(html);
     const current = html.slice(span[0], span[1]);
     const curItems = JSON.parse(/var m=(\[[\s\S]*?\]);/.exec(current)[1]);
-    const drift = JSON.stringify(curItems) !== JSON.stringify(items);
+    // drift 以前只比清单内容（curItems vs items），加载器代码本身改了不算 drift ——
+    // tooling/boot.ts 的 BOOT_LOADER_BODY 升级会被「已是最新，零写入」静默吞掉。
+    // 正确判据是整行逐字比较；清单单独比一次只为了在 --check 的报错里点名是哪一项变了。
+    const drift = fresh !== current;
+    const itemDrift = JSON.stringify(curItems) !== JSON.stringify(items);
+    const typo = typographyRender(html);
+    const typoDrift = typo.changed;
     const pages = scanToolPages(ROOT, (msg) => { console.error(`[tooling/l0/build] ✗ ${msg}`); process.exit(1); });
     const cat = catalogState(html, pages);
     const catalogDrift = cat.drift;
     const st = (d) => (d ? "需更新" : "已是最新");
-    console.log(`[tooling/l0/build] boot 形态：${manifest.length} 项 · boot ${st(drift)} · 工具页 ${pages.length} 个 · 目录 ${st(catalogDrift)}`);
+    console.log(`[tooling/l0/build] boot 形态：${manifest.length} 项 · boot ${st(drift)} · 排版 ${st(typoDrift)} · 工具页 ${pages.length} 个 · 目录 ${st(catalogDrift)}`);
     if (has("--write")) {
-      if (!drift && !catalogDrift) {
+      if (!drift && !typoDrift && !catalogDrift) {
         console.log("[tooling/l0/build] 已是最新，零写入（幂等）");
         return;
       }
       // Catalog sits right before the boot line so the renderer reads it synchronously (no fetch).
       const staged = catalogDrift ? placeCatalog(html, cat.fresh, cat.span, span[0]) : html;
       const span2 = bootSpan(staged);
-      fs.writeFileSync(HTML_PATH, staged.slice(0, span2[0]) + fresh + staged.slice(span2[1]), "utf8");
+      const withBoot = staged.slice(0, span2[0]) + fresh + staged.slice(span2[1]);
+      fs.writeFileSync(HTML_PATH, settleTypography(withBoot, typo, typographyRender), "utf8");
       // Idempotence: re-rendering must reproduce the written boot line byte for byte.
       const again = renderBootLine(toRenderItems(manifest, ROOT));
       if (again !== fresh) {
         console.log("[tooling/l0/build] ✗ boot 行不幂等（清单渲染与写入不同源），已落盘请先修");
         process.exit(1);
       }
-      console.log(`[tooling/l0/build] 已写入 boot 行（清单 ${manifest.length} 项）+ 工具页目录 ${pages.length} 个，幂等自检通过`);
+      console.log(`[tooling/l0/build] 已写入 boot 行（清单 ${manifest.length} 项）+ 排版段 + 工具页目录 ${pages.length} 个，幂等自检通过`);
       return;
     }
     if (has("--check")) {
-      if (drift || catalogDrift) {
+      if (drift || typoDrift || catalogDrift) {
+        // 三类漂移分别点名。原来 catalogDrift 单独一个 if 永远进不去（上一个 if 已 exit）。
+        if (typoDrift) console.log("  ✗ 排版段与权威不一致：跑 --write 重新生成（见 chat-typography.mjs）");
+        if (catalogDrift) console.log(`  ✗ 工具页目录块与 public/tools/*/tool.json 不一致（${pages.length} 个页面）`);
         for (let i = 0; i < Math.max(curItems.length, items.length); i++) {
           if (JSON.stringify(curItems[i]) !== JSON.stringify(items[i])) {
             console.log(`  ✗ 第 ${i} 项：html=${JSON.stringify(curItems[i])} 应为 ${JSON.stringify(items[i])}`);
@@ -220,11 +236,7 @@ async function main() {
         }
         process.exit(1);
       }
-      if (catalogDrift) {
-        console.log(`  ✗ 工具页目录块与 public/tools/*/tool.json 不一致（${pages.length} 个页面）`);
-        process.exit(1);
-      }
-      console.log("[tooling/l0/build] --check 通过：boot 行、工具页目录与磁盘内容一致");
+      console.log("[tooling/l0/build] --check 通过：boot 行、排版段、工具页目录与磁盘内容一致");
       return;
     }
     console.log("[tooling/l0/build] 只读完成（--check 报漂移 / --write 落盘）");
@@ -276,8 +288,8 @@ async function main() {
   console.log("[tooling/l0/build] 只读完成（旧形态：--write 补 ?v=；收敛 boot 用 --adopt）");
 }
 
-// CLI guard (same shape as bundle.mjs / prod.mjs): the module is importable without running the
-// generator, and an async production delegation that throws reports a red, not an unhandled rejection.
+// CLI guard (same shape as bundle.mjs / prod.mjs): importable without running the generator; an
+// async production delegation that throws reports a red, not an unhandled rejection.
 const isCli = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isCli) {
   main().catch((e) => {

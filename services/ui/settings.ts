@@ -14,6 +14,7 @@
  * @module services/ui/settings
  */
 import type { ByoModel, SettingsDeps } from "./settings/deps";
+import { normalizeFontSize as normalizeFontSizeRule } from "./chat-appearance-rules";
 import { createAgentSettings } from "./settings/agent";
 import { createAppearanceSettings } from "./settings/appearance";
 import { createBaseSettings } from "./settings/base";
@@ -69,10 +70,15 @@ export function normalizePromptKeep(raw: unknown): boolean {
   return raw == null ? true : raw === "1";
 }
 
-/** Chat font size: stored value clamped to the slider range, anything invalid falls back to 13px. */
+/**
+ * Chat font size: stored value clamped to the slider range, anything invalid falls back to the
+ * default. 2026-12-06: the range and the fallback live in chat-appearance-rules.ts — this file used
+ * to hardcode `12..22 → 13` while the head script allowed 12–28 and the slider offered 12–22, so a
+ * stored 28 rendered at 28px and was then quietly rewritten to 13. Re-exported under the original
+ * name so the frozen global and every caller keep working.
+ */
 export function normalizeFontSize(raw: unknown): number {
-  const n = parseInt(String(raw ?? ""), 10);
-  return n >= 12 && n <= 22 ? n : 13;
+  return normalizeFontSizeRule(raw);
 }
 
 /** Top-level mode mirror: only the literal `fast` selects fast; everything else is free. */

@@ -36,6 +36,48 @@
     return;
   }
 
+  /** pageId → launcher, so the open tool's row can carry the shared `.active` tint. */
+  var rowOf: Record<string, HTMLButtonElement> = {};
+
+  function syncActive() {
+    var panel = window.hostApi.service("panelSvc");
+    if (!panel || typeof panel.state !== "function") return;
+    var st = null;
+    try { st = panel.state(); } catch (e) { swallow("wiring.tools-pages", e); return; }
+    var activeId = st && st.activeId ? String(st.activeId) : "";
+    var pageId = "";
+    var tabs = st && st.tabs;
+    if (tabs && tabs.length) {
+      for (var i = 0; i < tabs.length; i++) {
+        if (tabs[i] && String(tabs[i].id) === activeId) { pageId = String(tabs[i].pageId || ""); break; }
+      }
+    }
+    for (var id in rowOf) {
+      if (!Object.prototype.hasOwnProperty.call(rowOf, id)) continue;
+      rowOf[id].classList.toggle("active", id === pageId);
+      rowOf[id].setAttribute("aria-current", id === pageId ? "page" : "false");
+    }
+  }
+
+  // panelSvc mounts after this script (runtimeCore applies panel-host once db/transport are
+  // ready), so subscribe on a short retry instead of snapshotting a null service.
+  function wirePanelEvents() {
+    var panel = window.hostApi.service("panelSvc");
+    if (!panel || typeof panel.on !== "function") return false;
+    panel.on(function (ev) {
+      if (!ev) return;
+      if (ev.type === "open" || ev.type === "tab" || ev.type === "close" || ev.type === "state") syncActive();
+    });
+    syncActive();
+    return true;
+  }
+  var panelTries = 0;
+  (function waitPanel() {
+    if (wirePanelEvents()) return;
+    if (typeof window.setTimeout !== "function") return;
+    if (++panelTries < 100) window.setTimeout(waitPanel, 60);
+  })();
+
   function openInBrowser(entry) {
     try { window.open(entry.href, "_blank", "noopener"); } catch (e) { swallow("wiring.tools-pages", e); }
   }
@@ -48,6 +90,7 @@
         if (!r || r.ok !== false) {
           // A collapsed right column would hide the page the user just clicked.
           if (typeof panel.expand === "function") panel.expand();
+          syncActive();
           return;
         }
       } catch (e) { swallow("wiring.tools-pages", e); }
@@ -76,7 +119,7 @@
     var item = visible[v];
     var b = document.createElement("button");
     b.type = "button";
-    b.className = "sidebar-btn";
+    b.className = "sb-row";
     b.id = item.id + "ToolBtn";
     b.title = item.title;
     var handler = bind(item);
@@ -84,15 +127,17 @@
     b.addEventListener("contextmenu", handler);
     b.addEventListener("auxclick", handler);
     var icon = document.createElement("span");
-    icon.className = "sidebar-btn-icon";
+    icon.className = "sb-row-icon";
     icon.innerHTML = item.iconHtml;
     var label = document.createElement("span");
-    label.className = "sidebar-btn-label";
+    label.className = "sb-row-label";
     label.textContent = item.label;
     b.appendChild(icon);
     b.appendChild(label);
+    rowOf[item.id] = b;
     host.appendChild(b);
   }
+  syncActive();
 })();
 
 import type * as UiToolsPages from "../../../services/ui/tools-pages.ts";

@@ -1,0 +1,15 @@
+{
+  "id": "hello-channel",
+  "name": "示例渠道插件",
+  "description": "最小可用的外部插件：声明一个 OpenAI 兼容渠道，用来验证加载链路。装好后在「设置 → 模型渠道」里能看到 hello-channel 这个自定义渠道。",
+  "homepage": "",
+  "defaultEnabled": false,
+  "channel": {
+    "id": "hello",
+    "name": "Hello 渠道",
+    "endpoint": "https://api.example.com/v1",
+    "protocol": "openai",
+    "model": "",
+    "models": []
+  }
+}

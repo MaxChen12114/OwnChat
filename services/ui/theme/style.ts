@@ -18,6 +18,7 @@
  */
 import type { ThemeDeps, ThemeEvent } from "./deps";
 import type { AmbientState, ThemeMixer } from "./mixer";
+import type { ThemeField } from "./field";
 import {
   AUDIO_LS_ENABLED,
   THEME_LS_ACCENT,
@@ -77,8 +78,10 @@ export interface ThemeStyle {
  *
  * @param deps - The window event bus (`theme:changed` subscribe/pub).
  * @param mixer - The ambient mixer; `panic()` stops it and `audio` routes volume to the amb deck.
+ * @param field - The shared background layer (`#themeField`); re-synced on style, scheme and
+ *   custom-background changes so a photo background always outranks a generated one.
  */
-export function createThemeStyle(deps: ThemeDeps, mixer: ThemeMixer): ThemeStyle {
+export function createThemeStyle(deps: ThemeDeps, mixer: ThemeMixer, field: ThemeField): ThemeStyle {
   function bgConf(): Record<string, unknown> {
     let o: UiOverrides = {};
     try {
@@ -123,6 +126,7 @@ export function createThemeStyle(deps: ThemeDeps, mixer: ThemeMixer): ThemeStyle
         if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
         bgBaseClear(false);
         document.documentElement.classList.remove("has-bg");
+        field.sync(getStyle(), getScheme());
         return;
       }
       if (!layer) {
@@ -149,6 +153,7 @@ export function createThemeStyle(deps: ThemeDeps, mixer: ThemeMixer): ThemeStyle
       // bubbles) show the photo straight through — in the shell's low-fx tier (no blur) that reads as
       // "the input is transparent". This class lets that tier make its base solid only in this case.
       document.documentElement.classList.add("has-bg");
+      field.sync(getStyle(), getScheme());
     } catch (e) {
       /* a malformed override must not break the page */
     }
@@ -195,6 +200,9 @@ export function createThemeStyle(deps: ThemeDeps, mixer: ThemeMixer): ThemeStyle
   // The scheme rides on top of data-theme as data-scheme; minimal is the first dual-mode style.
   function applyScheme(): void {
     document.documentElement.setAttribute("data-scheme", getScheme());
+    // The background layer is material + palette: one sync owns both mount points and recolours
+    // the live lumen pass without tearing the canvas down.
+    field.sync(getStyle(), getScheme());
   }
 
   // data-chat-present is orthogonal to data-theme: it selects bubble vs document transcript.

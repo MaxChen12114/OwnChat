@@ -30,6 +30,14 @@ and is labelled **OwnChat Web** without a version.
 
 ## Unreleased
 
+- **Mobile shell v0.7.0 — layout pass** — the left drawer is now a single row list (one
+  `.sb-row` component for studio entries and resource buttons; no per-item borders), the two
+  mode switches became one segmented slider (multi-agent / Agent mode, at most one active), the
+  topbar capsule reads `tier │ model` with a hairline between the segments, the dock is 44px
+  tall, and the composer is standardized at 36 / 32 / 40 px with a 22px frame. Voice input now
+  mounts on mobile too whenever Web Speech is available (same button, same dictation path). The
+  mobile canvas contract is patched after the panel service mounts, so `stage_open` / `stage_call`
+  work again in a real window.
 - **Image sending no longer uses a separate expander model** — the main model already writes the
   structured scene fields (`主体 / 动作 / 场景`); those are now passed to the image model directly.
   The **Settings → Image prompt expander model** card is gone, along with the extra free-model call

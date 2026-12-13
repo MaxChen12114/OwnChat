@@ -123,16 +123,16 @@ export function createStudioShell(deps: EmbedDeps, state: StudioState, ports: Sh
 
   // Enable the left rail's image button at runtime, so the main HTML needs no change.
   function bindSidebarEntry(): void {
-    const btns = dom.all(dom.doc, ".sidebar-btn");
+    const btns = dom.all(dom.doc, ".sb-row");
     let target: El | null = null;
     btns.forEach(function (b) {
-      const lbl = dom.q(b, ".sidebar-btn-label");
+      const lbl = dom.q(b, ".sb-row-label");
       if (lbl && /图像/.test(lbl.textContent || "")) target = b;
     });
     if (!target || target.__imgBound) return;
     target.__imgBound = true;
     target.removeAttribute("disabled");
-    target.classList.remove("sidebar-btn-disabled");
+    target.classList.remove("sb-row-disabled");
     target.title = "🎨 图像工坊：文生图 / 改图";
     dom.on(target, "click", function (e) {
       e.preventDefault();

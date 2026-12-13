@@ -9,7 +9,8 @@ services:
     image: ownchat:deployed
     environment:
       CHAT_PASSWORD: ${CHAT_PASSWORD:-}
-      CHAT_MODE: ${CHAT_MODE:-open}
+      # Default byo so an unset CHAT_MODE never hands anonymous visitors your model quota.
+      CHAT_MODE: ${CHAT_MODE:-byo}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       AMD_API_KEY: ${AMD_API_KEY:-}

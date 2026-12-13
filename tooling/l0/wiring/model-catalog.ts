@@ -42,6 +42,14 @@
       },
       doc: function () { return (typeof document !== "undefined") ? document : null; },
       alertMsg: function (msg) { if (typeof alert === "function") alert(msg); },
+      tCopy: function (copy) {
+        try {
+          var api = window.hostApi && window.hostApi.get ? window.hostApi.get("i18n") : null;
+          return api && typeof api.tCopy === "function" ? api.tCopy(copy) : (copy && copy.key ? copy.key : "");
+        } catch (e) {
+          return "";
+        }
+      },
     };
     var api = {
       v: 1,

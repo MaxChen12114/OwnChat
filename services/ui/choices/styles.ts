@@ -53,14 +53,17 @@ export const CH_META_ICONS: Record<string, string> = {
 
 /** One meta action row definition (`value` doubles as the icon key). */
 export interface MetaAction {
-  label: string;
+  /** Prompt-time value; for the three built-ins it is also the text sent as the user's message. */
+  label?: string;
+  /** Catalog key for the visible label; the built-in bar carries keys, custom callers carry text. */
+  labelKey?: string;
   value: string;
   icon?: string;
 }
 
 /** The default bottom action bar: continue / another direction / compose. */
 export const CH_DEFAULT_META: MetaAction[] = [
-  { label: "继续", value: "继续", icon: CH_META_ICONS.__continue__ },
-  { label: "换个走向", value: "换一个走向，给我新的发展", icon: CH_META_ICONS.__another__ },
-  { label: "自己写", value: "__compose__", icon: CH_META_ICONS.__compose__ },
+  { labelKey: "choices.meta.continue", value: "继续", icon: CH_META_ICONS.__continue__ },
+  { labelKey: "choices.meta.another", value: "换一个走向，给我新的发展", icon: CH_META_ICONS.__another__ },
+  { labelKey: "choices.meta.compose", value: "__compose__", icon: CH_META_ICONS.__compose__ },
 ];

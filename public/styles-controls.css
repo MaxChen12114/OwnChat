@@ -92,7 +92,7 @@
   font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Symbol", sans-serif;
   /* Consolidated from styles-2.css's shared .pill/.iconbtn rule (4.27 base polish); the .pill
      half stays there. Theme-scoped shadows (glass/lumen/candle hover) outrank this anyway. */
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .04);
+  box-shadow: 0 1px 2px var(--c-ink-a28), inset 0 1px 0 rgba(255, 255, 255, .04); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
 }
 /* Moved with the base from styles.css's ≤768px block; must sit after the base to keep winning
    inside the breakpoint (same file, same specificity, source order decides). */
@@ -280,7 +280,7 @@
     opacity var(--ctl-motion-fast) var(--ctl-ease-out);
 }
 .ui-tab-x:hover,
-.ptab-x:hover { opacity: 1; background: rgba(0, 0, 0, .28); }
+.ptab-x:hover { opacity: 1; background: var(--c-ink-a28); }
 
 /* "+" opens the page menu. 28px keeps it above the 26px tab without changing the strip rhythm.
    border-soft is an existing theme token (not a second palette) and stays visible in all themes. */
@@ -357,23 +357,22 @@
 }
 
 /* ── Layer 2 · composer voice input ─────────────────────────────────────────────────────── */
-/* The node is mounted by the composer wiring only when Web Speech exists and the layout is at
-   least 1024px wide, so this block carries geometry plus the one state the shared chip material
-   cannot express. Nothing here runs on a phone: there is no node to style.
-   The plain `.voice-btn` selectors carry the contract; the `#composer` twin is the specificity
-   guard against `.chip-btn:hover` (0,3,0), which would otherwise repaint the listening fill. */
+/* The node is mounted by the composer wiring only when Web Speech exists — on desktop and on
+   mobile alike — so this block carries geometry plus the one state the shared chip material
+   cannot express. Geometry matches the attach button (40×40); the microphone sits between the
+   textarea and send on desktop and becomes the leftmost mode switch on phones. */
 .voice-btn,
 #composer .voice-btn {
   flex: 0 0 auto;
-  width: var(--ctl-h);
-  height: var(--ctl-h);
-  min-height: var(--ctl-h);
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
   padding: 0;
-  border-radius: var(--ctl-r);
+  border-radius: 12px;
   align-self: center;
 }
 .voice-btn svg,
-#composer .voice-btn svg { width: 16px; height: 16px; display: block; }
+#composer .voice-btn svg { width: 22px; height: 22px; stroke-width: 2.2; display: block; }
 
 /* Listening is the only "live" control in the composer, so it borrows the theme accent instead of
    the neutral chip fill: accent-soft background, accent border/text and a soft ring. The breath
@@ -395,16 +394,37 @@
   #composer .voice-btn.listening { animation: none; }
 }
 
+/* ── Layer 2 · composer inner buttons (the only borderless controls) ──────────────────────
+   2026-12-11 owner ruling: the input card keeps its material/border, but the controls INSIDE
+   the composer (attach / think / mic) drop the 1px chip outline and sit directly on the card.
+   The send key is already a filled circle and carries no border. ID specificity is deliberate:
+   the theme layers paint `.chip-btn` white/glass, and this scoped exception must win without
+   another theme branch. */
+#composer #composerAttachBtn,
+#composer #thinkToggle,
+#composer #voiceInputBtn {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#composer #composerAttachBtn:hover:not(:disabled),
+#composer #thinkToggle:hover:not(:disabled),
+#composer #voiceInputBtn:hover:not(:disabled) {
+  background: var(--ctl-fill-hover);
+  border: 0;
+}
+#composer #thinkToggle { font-size: 13px; }
+
 /* ── Layer 2 · chat meta line (consolidated legacy base) ────────────────────────────────── */
-/* styles.css owned 12px + padding; the styles-2.css 4.27 polish overrode the size and added
-   tracking/weight/opacity, winning on load order. The values below are those final effective
-   values — one owner now. Theme scoping (glass/candle/light-minimal) stays in styles-2.css. */
+/* 2026-12-11: the speaker line carries real weight now (13 / 600 / full opacity, secondary ink).
+   Theme-specific letter-spacing/italic copies were deleted with the old 11.5px language; the
+   colour comes from the shared --dg-text-secondary bridge, which every theme already defines. */
 .meta {
-  font-size: 11.5px;
-  letter-spacing: .2px;
-  font-weight: 500;
-  opacity: .92;
-  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: 0;
+  font-weight: 600;
+  opacity: 1;
+  color: var(--dg-text-secondary, var(--muted));
   padding: 0 4px;
 }
 
@@ -424,6 +444,11 @@
   justify-content: center;
   pointer-events: none;
   padding: 0 clamp(16px, 7%, 64px);
+  /* 2026-12-13: above the themed #history (position:relative; z-index:1), below drawers (7/20)
+     and panels (10/40). Without it the fixed dock keeps z-index:auto and the chat column paints
+     over the composer on glass/lumen/candle: elementFromPoint() returns #chat, so the bar looks
+     dead even though its own rect and state are correct. One base number, no per-theme copies. */
+  z-index: 2;
 }
 @media (min-width: 1024px) {
   .input-floating { left: 240px; right: 240px; width: auto; }
@@ -435,7 +460,7 @@
    card's exact inline values so the swap renders pixel-equal. One-off layout (a width/flex the
    variants do not cover) may stay inline on the element. */
 .field-input {
-  border: 1px solid var(--border, #333);
+  border: 1px solid var(--border, #333); /* token-allow: var() fallback 位，兜底不是设计色 */
   background: transparent;
   color: inherit;
   font-size: 13px;
@@ -452,13 +477,38 @@
 .field-label--block { display: block; margin-bottom: 4px; }
 .field-label--w56 { min-width: 56px; }
 .field-label--w72 { min-width: 72px; }
+
+/* 「左标题 + 右当前值」行（滑块/下拉/复选框上方的标题行）。
+   2026-12-06：这段样式在设置卡里逐字重复了 7 次（chat.ts 的字号行、appearance.ts 的四条
+   背景/特效行、以及两处带固定标签宽的变体）—— 它是同一个组件，不是七处巧合。
+   与 `.field-label` 的分工：`.field-label` 是「单独一串标签」，本类独占「一行里左右两段」。 */
+.field-label-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+/* 原间距是 4px 的那几处走这个修饰类。保留 4px 而不是统一成 6px：4px→6px 是观感变化，
+   得单独评审，不该夹在去重里偷偷改掉。 */
+.field-label-row--tight { margin-bottom: 4px; }
+
+/* 说明小字：一行 11px 的灰色提示（输入框下面那句「仅本设备」「保存后生效」等）。
+   2026-12-06：`font-size:11px;color:var(--muted)` 在设置卡里出现 38 次 —— 全仓最重复的一条。
+   间距不入类：`margin-top` 有 4/6/8px 三种既有取值，逐个搬进类会改变观感；
+   调用方按需用 `.field-hint--mt*` 或留在元素上。 */
+.field-hint { font-size: 11px; color: var(--muted); }
+.field-hint--mt4 { margin-top: 4px; }
+.field-hint--mt6 { margin-top: 6px; }
+.field-hint--mt8 { margin-top: 8px; }
+.field-hint--nowrap { white-space: nowrap; }
 .field-btn {
   cursor: pointer;
   text-align: left;
   width: 100%;
   padding: 7px 9px;
   border-radius: 8px;
-  border: 1px solid var(--border, #333);
+  border: 1px solid var(--border, #333); /* token-allow: var() fallback 位，兜底不是设计色 */
   background: transparent;
   color: inherit;
   font-size: 12px;
@@ -560,3 +610,8 @@ html .smallbtn:focus-visible {
    gone because the item height is now fixed at 26px and the label is centred. */
 html.i18n-en .rs-tabs { gap: 2px; }
 html.i18n-en .rs-tab { font-size: 10.5px; gap: 2px; padding: 0 2px; }
+
+/* ===== 2026-12-02 · index.html 内联样式迁移（S1，原样等价） =====
+   原 <input id="composerAttachInput" style="display:none">，迁到语义 class。
+   仓库内没有任何其它规则给该元素设 display，计算值保持 none。 */
+.composer-attach-input { display: none; }

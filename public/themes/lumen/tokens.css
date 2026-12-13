@@ -29,7 +29,9 @@ html[data-theme="lumen"] {
   --dg-window-gradient: radial-gradient(circle 92vmax at 64% 100%, #ffe6cf 17%, #ffe6e0 33%, #d6e8ff 100%);
 
   /* panel */
-  --dg-panel-fill: rgba(251, 251, 251, 0.58);
+  /* 2026-12-11：浮板从 .58 降到 .40 —— 流光层从纸面下流过去时，玻璃板必须让颜色
+     透上来；.58 会把动画洗成一块几乎不动的白。 */
+  --dg-panel-fill: rgba(251, 251, 251, 0.40);
   --dg-panel-border: rgba(255, 255, 255, 0.88);
   --dg-panel-shadow: 0 4px 28px rgba(48, 34, 24, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.72);
   /* The primary glass slab. A generous radius is the single strongest cue that
@@ -289,7 +291,7 @@ html[data-theme="lumen"][data-scheme="dark"] {
   --dg-titlebar-border: rgba(255, 255, 255, 0.07);
   --dg-window-gradient: linear-gradient(75deg, rgb(48, 60, 91) 21%, rgb(49, 51, 72) 53%, rgb(59, 41, 75) 105%);
 
-  --dg-panel-fill: linear-gradient(140deg, rgba(39, 41, 58, 0.82) 9%, rgba(30, 35, 48, 0.84) 80%);
+  --dg-panel-fill: linear-gradient(140deg, rgba(39, 41, 58, 0.70) 9%, rgba(30, 35, 48, 0.74) 80%);
   --dg-panel-border: rgba(255, 255, 255, 0.1);
   --dg-panel-shadow: 0 12px 36px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   /* Same role as in the light palette: the raised surface behind content,

@@ -22,8 +22,11 @@ chance to ship a fix before publishing details.
 - The desktop shell grants local capabilities (file access under a user-chosen directory, command
   execution behind a native confirmation dialog) **to the origin configured in `tauri.conf.json`**.
   Only point it at deployments you trust — that origin effectively holds the same trust as a local app.
-- Deployments without `CHAT_PASSWORD` are open to anyone who has the URL (including your model
-  quota). That's documented behavior, not a vulnerability — but it's worth setting the password.
+- Since 2026-12 `CHAT_MODE` defaults to `byo`: with no access code set, an anonymous request must
+  carry its own provider (`payload.customProvider`) or it is rejected with 403. Deployments that
+  explicitly set `CHAT_MODE=open` remain open to anyone who has the URL (including your model quota)
+  — that is documented behaviour, not a vulnerability, but setting `CHAT_PASSWORD` + `private` is
+  still the safer choice.
 
 ## Supported versions
 

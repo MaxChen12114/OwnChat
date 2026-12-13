@@ -128,6 +128,8 @@ export interface FeedbackEnv {
   doc: FeedbackDoc;
   /** `requestAnimationFrame`; the toast entrance is a CSS transition triggered on the next frame. */
   raf?(fn: () => void): void;
+  /** Renders a `{ key, params }` copy descriptor; absent on an old page, which falls back to the key. */
+  tCopy?(copy: unknown): string;
   /** Fallbacks used only when the DOM path throws. */
   prompt?(message: string, value: string): string | null;
   confirm?(message: string): boolean;
@@ -158,6 +160,25 @@ function recOf(value: unknown): Record<string, unknown> {
 
 export function createFeedback(env: FeedbackEnv): FeedbackApi {
   const doc = env.doc;
+
+  /**
+   * User-facing text from a port. A `{ key, params }` descriptor is rendered through the injected
+   * `tCopy` seam (the service layer never imports the engine); a missing seam falls back to the key,
+   * which is a visible bug rather than `[object Object]`.
+   */
+  function messageOf(value: unknown): string {
+    if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+      const key = recOf(value)["key"];
+      if (typeof key === "string") {
+        try {
+          return env.tCopy ? String(env.tCopy(value)) : key;
+        } catch (e) {
+          return key;
+        }
+      }
+    }
+    return value == null ? "" : String(value);
+  }
   const raf = typeof env.raf === "function" ? env.raf : (fn: () => void) => setTimeout(fn, 0);
 
   function ensureCss(): void {
@@ -197,7 +218,7 @@ export function createFeedback(env: FeedbackEnv): FeedbackApi {
       el.innerHTML = '<span class="fb-ico">' + FEEDBACK_ICONS[type] + "</span>";
       const txt = doc.createElement("span");
       txt.className = "fb-txt";
-      txt.textContent = msg == null ? "" : String(msg);
+      txt.textContent = messageOf(msg);
       el.appendChild(txt);
       host.appendChild(el);
       while (host.children.length > FEEDBACK_MAX_STACK) host.firstElementChild.remove();
@@ -244,13 +265,13 @@ export function createFeedback(env: FeedbackEnv): FeedbackApi {
         ico.innerHTML = typeof o.icon === "string" && o.icon ? o.icon : o.danger ? FEEDBACK_ICONS.warn : FEEDBACK_ICONS.info;
         const title = doc.createElement("h4");
         title.className = "fb-c-title";
-        title.textContent = typeof title0 === "string" && title0 ? title0 : "确认";
+        title.textContent = title0 == null ? "确认" : messageOf(title0);
         head.appendChild(ico);
         head.appendChild(title);
 
         const msgEl = doc.createElement("p");
         msgEl.className = "fb-c-msg";
-        msgEl.textContent = o.message == null ? "" : String(o.message);
+        msgEl.textContent = messageOf(o.message);
 
         card.appendChild(head);
         card.appendChild(msgEl);

@@ -15,6 +15,8 @@
 const UPSTREAM = "https://ai.gitee.com/v1";
 
 import { isPrivateHost } from "./net-guard.ts";
+// 恒定时间比较复用 worker 鉴权那份实现,不另造第二份。
+import { timingSafeEqual } from "./worker/auth.ts";
 
 /** 内网地址拦截的统一 403(与 /api/fetch 的 400 拒绝语义区分开:这里是明确禁止) */
 function json403() {
@@ -78,7 +80,13 @@ function checkSync(request: Request, env: Env): boolean {
   const alt = (request.headers.get("X-Sync-Token") || "").trim();
   // 2026-11-08: 与 worker 主鉴权同口径 —— secret 两侧都 trim(尾换行导致永远 401 的老坑)
   const expected = String(env.CHAT_PASSWORD || "").trim();
-  return tok === expected || alt === expected;
+  // 2026-12-02: 原来是 `tok === expected || alt === expected`,明文比较会因首个不同字节提前返回,
+  // 用响应时序可以逐字符猜出访问码。改成恒定时间比较(与 worker/auth.ts 同一份实现)。
+  // 语义不变:两个头任一命中即通过,所以两边都必须算完 —— 用位或 `|` 强制不短路,
+  // `||` 的短路本身也是时序信号(第一个头命中就跳过第二个比较)。
+  const okTok = timingSafeEqual(tok, expected) ? 1 : 0;
+  const okAlt = timingSafeEqual(alt, expected) ? 1 : 0;
+  return (okTok | okAlt) === 1;
 }
 function jsonResp(obj: unknown, status?: number) {
   return new Response(JSON.stringify(obj), { status: status || 200, headers: { "Content-Type": "application/json", ...corsHeaders() } });

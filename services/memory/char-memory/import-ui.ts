@@ -28,7 +28,7 @@ export function createImportUi(deps: CharMemoryDeps, api: ImportUiApi): () => vo
   return function ui(): void {
     const card = deps.activeCard() || null;
     if (!card || !card.id) {
-      deps.alertMsg("先挂一张角色卡（左栏角色面板）—— 知识库是「每个角色一套」的。");
+      deps.alertMsg({ key: "memory.kb.needCard" });
       return;
     }
     const input = deps.makeFileInput();
@@ -41,17 +41,19 @@ export function createImportUi(deps: CharMemoryDeps, api: ImportUiApi): () => vo
       }
       const reader = deps.fileReader();
       if (!reader) {
-        deps.alertMsg("读取文件失败");
+        deps.alertMsg({ key: "memory.kb.readFailed" });
         input.remove();
         return;
       }
       reader.onload = async function () {
         try {
           const r = await api.importText(card.id, f.name, String(reader.result || ""), "file");
-          deps.alertMsg("已导入《" + f.name + "》到「" + card.name + "」的知识库：分 " + r.chunks + " 段，共 " + r.chars
-            + " 字。\n发消息时会按话题自动命中注入；agent 也能用 kb_search / kb_read 深挖。");
+          deps.alertMsg({
+            key: "memory.kb.imported",
+            params: { name: f.name, character: card.name, chunks: r.chunks, chars: r.chars },
+          });
         } catch (e) {
-          deps.alertMsg("导入失败：" + String((e && e.message) || e));
+          deps.alertMsg({ key: "memory.kb.importFailed", params: { error: String((e && e.message) || e) } });
         }
       };
       reader.readAsText(f);

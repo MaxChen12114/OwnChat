@@ -6,9 +6,11 @@
  * does the other half of the seam: resolve the dependencies, mount the product, publish the frozen
  * global app.js spreads, and register the boot sequence on DOMContentLoaded.
  *
- * Why DOMContentLoaded and not an immediate call: the script loads in <head> (boot row 118), before
- * the topbar, the settings slot and the composer exist. Every boot step looks nodes up, so it must
- * run after the document is parsed — the same timing the old single-IIFE adapter had.
+ * Why DOMContentLoaded and not an immediate call: the boot scripts are appended dynamically, so
+ * this file can finish loading after the document is already parsed. Every boot step looks nodes up
+ * and must run once every node exists — either later than DOMContentLoaded (immediate call) or
+ * before it (listener). Registering the listener unconditionally meant a slow mobile load silently
+ * skipped the whole boot: the developer tab stayed empty forever (2026-12-08 phone report).
  */
 (function () {
   "use strict";
@@ -19,7 +21,8 @@
   // member names and count inside the handle are an external contract (see console/handle.ts).
   window.devSvc = dev.api;
 
-  document.addEventListener("DOMContentLoaded", dev.boot);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", dev.boot);
+  else dev.boot();
 })();
 
 import type * as ConsoleDeps from "../../../services/dev/console/deps.ts";

@@ -7,7 +7,10 @@
   "common": {
     "confirm": "确定？",
     "unknownReason": "未知原因",
-    "unknownError": "未知错误"
+    "unknownError": "未知错误",
+    "cancel": "取消",
+    "close": "关闭",
+    "listSeparator": "、"
   },
   "oobe": {
     "title": "欢迎使用 OwnChat",
@@ -95,9 +98,11 @@
     "done": "完成"
   },
   "settings": {
+    "card": {
+      "more": "说明"
+    },
     "memory": {
       "title": "角色记忆",
-      "intro": "角色会从对话里抽取长期记忆（L1 事件 / L2 结论）并按话题召回注入；知识库文档命中也会随请求带上。存在统一存储（本机 SQLite / 自托管 D1），<b>跟随宿主同步</b>。关掉总开关后不再抽取、不再注入。",
       "enabled": "启用角色记忆",
       "vecEnabled": "启用向量召回（首次加载本地向量模型；关掉只用关键词/实体）",
       "recallK": "召回条数",
@@ -106,25 +111,21 @@
       "injectChunksHint": "知识库最多几段",
       "injectChars": "注入字数",
       "injectCharsHint": "知识库块总字数上限",
-      "autoWrite": "每轮对话后自动写入记忆（每轮会多一次记忆抽取调用，有成本）",
-      "tip": "自动写入默认关闭：开启后每个正常结束的对话回合都会多发一次抽取请求（计入你的模型费用）。向量腿只在首次启用时加载模型，失败会自动退回关键词检索。"
+      "autoWrite": "每轮对话后自动写入记忆"
     },
     "compact": {
       "title": "上下文压缩",
-      "intro": "长对话会触发自动压缩：早期消息压成剧情摘要，后续请求只带摘要与最近几条原文。两条通道取其一即触发 —— 条数达到阈值，或会话估算 token 达到上下文窗口的比例。<b>摘要按会话隔离保存</b>，不会串到别的对话。",
       "enabled": "启用自动压缩",
       "trigger": "触发条数",
       "triggerHint": "达到即压缩（10-200）",
       "keep": "保留条数",
       "keepHint": "最近几条保留原文（2-50）",
       "ratio": "水位比例",
-      "ratioHint": "占上下文窗口的比例（0.3-0.95，默认 0.7）",
-      "tip": "压缩成功会调用一次摘要模型（有成本）。比例越小越早压缩、上下文越省，但更早丢掉原文；会话不足 5 条时不会触发。"
+      "ratioHint": "占上下文窗口的比例（0.3-0.95，默认 0.7）"
     },
     "deploy": {
       "card": {
         "title": "部署",
-        "intro": "把 OwnChat 部署到你自己的 Cloudflare Worker 或 VPS（Docker + Caddy TLS），完成后回填宿主 profile。",
         "target": "目标宿主",
         "preview": "预览命令",
         "run": "开始部署",
@@ -144,7 +145,7 @@
       },
       "manifestPending": "运行时 manifest 尚未加载",
       "plan": {
-        "empty": "（没有可预览的步骤）",
+        "empty": "没有可预览的步骤",
         "line": "{index}. {title} [{kind}]",
         "skipped": "    （跳过：{reason}）",
         "preview": "    {text}",
@@ -159,12 +160,12 @@
         "stepFailed": "步骤失败，已停止",
         "aborted": "已取消",
         "invalid": "部署包或输入不合法",
-        "other": "部署结束（{reason}）",
-        "otherUnknown": "部署结束（未知原因）",
+        "other": "部署结束",
+        "otherUnknown": "部署结束",
         "detail": "：{error}"
       },
       "status": {
-        "executorMissing": "部署执行器未加载（deployer.js）",
+        "executorMissing": "部署执行器未加载",
         "invalidPack": "部署包或输入不合法",
         "previewed": "预览完成：确认后才会执行（secret 值显示为 ***）。",
         "running": "执行中…",
@@ -256,12 +257,10 @@
     "backup": {
       "card": {
         "title": "数据备份",
-        "intro": "把统一存储里的会话事件、消息、摘要、角色卡、记忆、知识库、工作区、附件与画廊打包成一个 ZIP。不含 API Key、界面设置与同步游标。导入会替换本机数据，并从事件日志重建消息索引。",
         "includeKv": "一并导出本机热窗口（native_kv；自动跳过密钥、设置与同步游标命名空间）",
         "export": "导出备份",
         "import": "导入备份",
-        "reading": "正在读取本机数据量…",
-        "tip": "导入前请先导出一份当前备份。单表超过 50 万行或 200 MB 会直接拒绝（不做静默截断）；导入失败会回滚到导入前的数据。"
+        "reading": "正在读取本机数据量…"
       },
       "progress": {
         "counter": "（{done}/{total}）",
@@ -300,6 +299,497 @@
         "cancel": "取消"
       },
       "dialogTitle": "数据备份"
+    },
+    "agent": {
+      "multiAgent": {
+        "delegate": "子代理分派",
+        "meeting": "角色内议",
+        "invite": "角色发言",
+        "meetingGroup": "角色内议",
+        "meetMaxLabel": "人数上限",
+        "meetMaxTitle": "每次角色内议最多参与的角色数量；每位角色都是一次独立计费调用。",
+        "meetRoundsLabel": "轮数",
+        "meetRoundsTitle": "设为 2 时，第二轮参与者会看到彼此的结论并补充或反驳，成本约翻倍。",
+        "ctxLabel": "上下文条数",
+        "ctxTitle": "角色内议引用对话历史时，每位角色携带的上下文条数；0 表示全部，条数越多成本越高。",
+        "desc": "多智能体编排：角色卡作为平级 Agent，子 Agent 由主 Agent 临时创建、任务结束后回收。",
+        "tip": "成本提示：角色内议与子代理调用独立计费，任务结束即回收。"
+      },
+      "devTools": {},
+      "workMode": {
+        "roundsLabel": "轮数",
+        "roundsPlaceholder": "不限",
+        "roundsTitle": "一次回复内模型可执行的最大工具往返次数。留空或填 0 表示不限，实际上限为 1000。",
+        "roundsHint": "留空表示不限；填入 1 至 1000 可设置一次回复的最大工具轮数。修改后在下一次启动 Agent 时生效。",
+        "toolsCore": "给选项 / 载技能 / 角色卡增删改 / 发图 / 好感度 / 朗读，外加多智能体编排（子代理分派 / 角色内议 / 角色发言，见「多智能体编排」卡）。文件与联网工具两档都有。",
+        "toolsFull": "在常用基础上再加：设定集 / 指令模块 / 换主题 / 换模型 / 改设置 / 开编辑器 / 查费用 / 生成视频故事。其中视频故事一跑就是一两小时且不能关页 —— 只建议临时开。"
+      },
+      "rpCaps": {
+        "label": "RP 能力",
+        "hint": "角色扮演中的角色默认仅启用只读能力；勾选后放开该组全部工具，于下一轮生效。",
+        "groupSuffix": "（默认 {count} 个只读工具）"
+      },
+      "genParams": {
+        "hint": "留空为推荐状态。开启思考时，max_tokens 会被推理内容占用；设置过小会导致正文被截断或为空，写长文时建议设为 8192。温度设为 0 并不代表更准确，长对话容易出现重复；更换模型后若服务商报错，应清空或调低该值。"
+      }
+    },
+    "appearance": {
+      "topbar": {},
+      "background": {},
+      "theme": {},
+      "ambient": {},
+      "fx": {},
+      "language": {},
+      "panel": {
+        "listTitle": "已挂载的内容服务",
+        "empty": "暂未挂载可配置的内容服务",
+        "open": "打开",
+        "externalLabel": "外部内容源",
+        "externalPlaceholder": "https://…",
+        "externalTip": "仅本设备生效；留空表示未配置，填写后右栏会重新加载该来源。",
+        "save": "保存",
+        "clear": "清除"
+      },
+      "autoname": {}
+    },
+    "base": {
+      "neutral": {},
+      "version": {},
+      "registry": {},
+      "webSearch": {},
+      "persona": {}
+    },
+    "chat": {
+      "state": {},
+      "replyStyle": {},
+      "display": {},
+      "auth": {},
+      "sync": {},
+      "history": {},
+      "personalize": {},
+      "autopilot": {}
+    },
+    "images": {
+      "style": {},
+      "key": {},
+      "quota": {},
+      "portrait": {},
+      "cache": {},
+      "album": {},
+      "cloudTts": {}
+    },
+    "models": {
+      "deepseekKit": {},
+      "byo": {
+        "storageTitle": "密钥存储",
+        "storageBody": "预设渠道的密钥保存在服务端 Worker，本页仅显示连接状态。自定义渠道支持任意 OpenAI 兼容端点，API Key 随账号同步至你的 Cloudflare KV。"
+      },
+      "pricing": {}
+    },
+    "costLog": {},
+    "skills": {},
+    "imageChannels": {
+      "requirementsTitle": "连通要求",
+      "requirementsBody": "内置 Gitee 预设经由本站代理转发。自定义渠道由浏览器直接连接，服务商与本机 ComfyUI 均需允许 CORS。API Key 随账号同步至你的 Cloudflare KV。"
     }
+  },
+  "civ": {
+    "war": {
+      "selfTarget": "不能对自己宣战",
+      "alreadyAtWar": "双方已经在战争中",
+      "ceasefireDeclare": "停火期内不能重新宣战（等停火到期或先签和约）",
+      "casusBelliNotMet": "开战理由不成立：{id}",
+      "noCasusBelli": "没有成立的开战理由",
+      "missing": "找不到战争",
+      "notActive": "战争不在交战状态",
+      "battleThisTurn": "本回合已经打过一场",
+      "partyMissing": "战争一方不存在",
+      "armyTooSmall": "进攻方兵力不足（至少 {min}）",
+      "ended": "战争已经结束",
+      "proposerNotParty": "提案方不是战争参与方",
+      "noTerms": "和平提案至少需要一条条款",
+      "unknownTerm": "未知和平条款：{id}",
+      "scoreTooLow": "战争分数不足，不能要求{term}",
+      "scoreTooHigh": "战争分数过高，不能提出{term}",
+      "reparationsResource": "赔款条款缺少资源字段",
+      "payerMissing": "赔款方不存在：{id}",
+      "cederMissing": "割让方不存在：{id}",
+      "unknownEffect": "未知和平条款效果：{type}"
+    },
+    "diplomacy": {
+      "tooManyTerms": "条款过多（最多 {max} 条）",
+      "termMissingId": "条款缺少 id",
+      "termParamType": "条款 {id} 的参数 {key} 必须是数字或字符串",
+      "partyIds": "提案双方必须是派系 id",
+      "selfProposal": "不能向自己提案",
+      "partyUnknown": "提案方或对方不是已知派系",
+      "unknownProposal": "未知提案类型：{kind}",
+      "proposalNeedsTerms": "{kind}需要至少一条条款",
+      "proposalRequiresWar": "{kind}只能在战争或停火状态提出",
+      "statusDisallows": "当前关系（{status}）不允许提出{kind}",
+      "duplicateProposal": "已有同类型的待应答提案",
+      "unknownTreaty": "未知条约类型：{kind}",
+      "treatyParties": "条约至少需要两个签署方",
+      "unknownSignatory": "未知签署方：{id}",
+      "duplicateSignatory": "签署方重复：{id}",
+      "proposalMissing": "找不到提案",
+      "notRecipient": "只有提案的接收方可以应答",
+      "proposalStatus": "提案状态为 {status}，无法应答",
+      "proposalTooEarly": "提案需要至少过一回合才能应答",
+      "proposalExpired": "提案已过期",
+      "proposalKindGone": "提案类型已不在规则包里",
+      "missingCreatesTreaty": "提案规则未指定要签署的条约",
+      "treatyMissing": "找不到条约",
+      "treatyNotActive": "条约不是生效状态",
+      "breacherNotParty": "毁约方不是签署方",
+      "noPeaceKind": "规则包里没有和平条约类型"
+    },
+    "channels": {
+      "refsArray": "refs 必须是字符串数组",
+      "refsTooMany": "refs 超过上限 {max}",
+      "refNotString": "refs 里每一项都必须是字符串",
+      "refEmpty": "refs 不能有空字符串",
+      "refTooLong": "ref 超过长度上限 {max}：{ref}",
+      "speakerUnknown": "发言方不是已知派系：{id}",
+      "unknownKind": "未知消息类型：{kind}",
+      "textNotString": "text 必须是字符串",
+      "textEmpty": "text 不能为空",
+      "textTooLong": "text 超过上限 {max} 字符",
+      "refsRequired": "{kind} 消息必须带可核验 refs",
+      "envoyNeedsRecipient": "envoy 需要 to（收件人）",
+      "selfEnvoy": "不能给自己发私信",
+      "recipientUnknown": "收件人不是已知派系：{id}",
+      "blocNeedsId": "bloc 消息需要 blocId",
+      "blocMissing": "找不到小圈子：{id}",
+      "notBlocMember": "发言方不是该小圈子成员",
+      "unknownChannel": "未知频道：{channel}",
+      "blocNeedsFounder": "小圈子需要 founder",
+      "founderUnknown": "founder 不是已知派系",
+      "blocNeedsName": "小圈子需要名称",
+      "memberInvalid": "成员 id 非法",
+      "memberUnknown": "成员不是已知派系：{id}",
+      "blocMinMembers": "小圈子至少需要两个成员",
+      "blocTooMany": "小圈子成员超过上限 {max}",
+      "inviterNotMember": "邀请方不是小圈子成员",
+      "noNewMembers": "没有可加入的新成员",
+      "notMember": "不是该小圈子成员",
+      "operatorNotMember": "操作方不是小圈子成员",
+      "selfExpel": "请用 leave 退出，不要踢自己",
+      "targetNotMember": "被踢方不是该小圈子成员"
+    },
+    "intent": {
+      "termsArray": "terms 必须是数组",
+      "termParamsObject": "条款 {id} 的 params 必须是对象",
+      "channelInvalid": "channel 只能是 council 或 envoy",
+      "notObject": "intent 必须是 JSON 对象",
+      "missingFaction": "intent 缺少 faction",
+      "unknownFaction": "未知派系：{id}",
+      "councilNeedsText": "council_speech 需要 text",
+      "envoyNeedsTo": "envoy 需要 to",
+      "envoyNeedsText": "envoy 需要 text",
+      "unknownRecipient": "未知收件人：{id}",
+      "blocCreateNeedsName": "bloc_create 需要 name",
+      "blocInviteNeedsId": "bloc_invite 需要 blocId",
+      "blocLeaveNeedsId": "bloc_leave 需要 blocId",
+      "blocExpelNeedsId": "bloc_expel 需要 blocId",
+      "blocExpelNeedsMember": "bloc_expel 需要 member",
+      "blocMessageNeedsId": "bloc_message 需要 blocId",
+      "blocMessageNeedsText": "bloc_message 需要 text",
+      "proposeNeedsTo": "{type} 需要 to",
+      "unknownProposalTarget": "未知提案对象：{id}",
+      "proposeNeedsKind": "propose 需要 kind",
+      "offerPeaceNeedsTerms": "offer_peace 需要至少一条 terms",
+      "respondNeedsProposalId": "respond 需要 proposalId",
+      "respondNeedsAccept": "respond 需要布尔 accept",
+      "declareWarNeedsTo": "declare_war 需要 to",
+      "unknownWarTarget": "未知宣战对象：{id}",
+      "attackNeedsTo": "attack 需要 to",
+      "unknownAttackTarget": "未知攻击对象：{id}",
+      "recruitNeedsAmount": "recruit 需要正整数 amount",
+      "unknownType": "未知 intent 类型：{type}"
+    },
+    "actions": {
+      "noWarToEnd": "当前没有可结束的战争",
+      "settlementIncomplete": "资源条款字段不完整",
+      "payerShort": "赔款方资源不足：{resource}",
+      "factionMissing": "派系不存在",
+      "ceasefireDeclare": "停火期内不能宣战",
+      "notAtWar": "双方不在战争中",
+      "warGone": "战争已不存在",
+      "recruitPositive": "招募人数必须是正整数",
+      "recruitLimit": "单回合招募上限为 {max}",
+      "recruitCost": "资源不足以招募 {amount} 名士兵",
+      "unknownFailure": "操作失败"
+    }
+  },
+  "conv": {
+    "store": {
+      "rememberedCharacter": "已按会话记住的角色切到「{name}」；如需更换，用左侧角色面板"
+    },
+    "lifecycle": {
+      "generating": "生成中…"
+    }
+  },
+  "memory": {
+    "kb": {
+      "needCard": "请先挂一张角色卡：知识库按角色分开",
+      "readFailed": "读取文件失败",
+      "imported": "已导入《{name}》到「{character}」的知识库：{chunks} 段，共 {chars} 字。发消息时会按话题自动命中注入；agent 也能用 kb_search / kb_read 深挖。",
+      "importFailed": "导入失败：{error}"
+    }
+  },
+  "modelRouter": {
+    "catalog": {
+      "guestKey": "访客模式：请先在 设置 → 模型 API 新增自己的渠道并填写 Key",
+      "placeholder": "当前模型仍是占位符。已尝试自动拉取模型列表；如果下拉仍为空，请到 设置 → 模型 API → 渠道管理 拉取并勾选模型，或配置自定义直连",
+      "pickModel": "选择新模型",
+      "refreshed": "已刷新当前渠道的模型列表；在渠道管理里勾选新模型",
+      "mayBeRetired": "这个模型在当前渠道里可能已下线或改名"
+    }
+  },
+  "image": {
+    "avatar": {
+      "editMissing": "发图模块未就绪",
+      "generating": "正在生成头像（{expression}）…首次无基准图会先造一张，约 30-45 秒",
+      "generated": "头像已生成并保存，也存入了本地画廊",
+      "noResult": "未返回结果",
+      "failed": "生成失败：{error}",
+      "emptyPreview": "当前角色还没有头像",
+      "noAvatar": "还没有头像",
+      "baseSet": "已把头像设为该角色的发图基准图",
+      "cleared": "已清除当前角色头像"
+    },
+    "expressions": {
+      "editMissing": "发图模块未就绪，无法生成",
+      "generating": "正在生成「{expression}」…首次无基准图会先造一张，约 30-45 秒",
+      "generated": "「{expression}」已生成，已存入本地画廊",
+      "noResult": "「{expression}」未返回结果",
+      "failed": "生成失败：{error}",
+      "allDone": "全套表情已生成完毕，可在本地画廊查看"
+    },
+    "chatText": {
+      "sending": "正在发送图片…",
+      "photoAlt": "AI 发来的照片",
+      "sendFailed": "发送失败",
+      "retry": "点重试",
+      "timeout": "出图超时（上游可能排队过久），点重试",
+      "noBaseNote": "未设基准图：这张按角色卡即时生成，样貌可能与设定有出入。在设置 → 微信发图 上传基准图后，自拍会锁定长相",
+      "emptyResult": "出图无返回"
+    }
+  },
+  "scene": {
+    "panel": {
+      "state": {
+        "idle": "待启动",
+        "running": "进行中",
+        "paused": "已暂停",
+        "ended": "已结束"
+      },
+      "end": {
+        "maxRounds": "达到最大轮数",
+        "tag": "AI 触发 [end] 标签",
+        "stopped": "手动终止",
+        "error": "运行出错"
+      },
+      "engineMissing": "鱼缸引擎未加载（fishbowl-engine.js）",
+      "multiOn": "多智能体",
+      "multiOff": "单智能体",
+      "multiHint": {
+        "title": "已切换为多人场景模式。",
+        "howto": "玩法：",
+        "step1": "① 点 🎭 打开角色面板 →「我的」标签 → 点多张卡的「+场景」加成员",
+        "step2": "② 编排模式：AI 点名(Tags/名字)让对应角色发言",
+        "step3": "③ 接龙模式：点输入框上方的群聊控制台切换发言者（可选议题）",
+        "step4": "④ 好感度 / 指令模块都按当前发言者处理",
+        "step5": "⑤ 与 Agent 模式同开时：多智能体是「给 agent 开的能力」—— 讨论 / 派子 agent / 请角色上台（设置→Agent 里有开关），时间线仍由主 agent 说话"
+      }
+    }
+  },
+  "sandbox": {
+    "base": {
+      "empty": "沙盘根地址为空：设置 {storageKey}",
+      "invalidUrl": "沙盘根地址不是合法 URL（需以 http:// 或 https:// 开头）",
+      "scheme": "沙盘根地址只接受 http/https，得到 {protocol}",
+      "credentials": "沙盘根地址不得带用户名/密码"
+    },
+    "seed": {
+      "range": "seed 必须是 0..{max} 的整数",
+      "type": "seed 只接受数字或十进制字符串",
+      "decimal": "seed 只接受十进制数字"
+    },
+    "body": {
+      "type": "body 只接受数字或十进制字符串",
+      "range": "body 必须是 0..{max} 的整数"
+    },
+    "auto": {
+      "invalid": "auto 只接受布尔值 / 0 / 1 / on / land / off"
+    },
+    "config": {
+      "readFailed": "读取沙盘配置失败",
+      "notConfigured": "未配置沙盘根地址"
+    },
+    "plan": {
+      "requestNotObject": "视图请求必须是对象",
+      "unknownView": "未知视图：只支持 starmap / play",
+      "notConfigured": "沙盘视图未配置",
+      "starmapSeedOnly": "星图只接受 seed（body/auto 属于 play 页）"
+    }
+  },
+  "convList": {
+    "section": {
+      "title": "对话"
+    },
+    "new": "新建会话",
+    "empty": "尚未创建会话。使用上方「新建会话」开始。",
+    "running": "后台生成中",
+    "more": "更多",
+    "rename": "重命名",
+    "delete": "删除会话",
+    "deleteTitle": "删除会话",
+    "deleteMessage": "确定删除「{name}」？此操作不可撤销，云端备份将同时删除。",
+    "deleteMessageWithCount": "确定删除「{name}」？该会话的 {count} 条消息将被删除。此操作不可撤销，云端备份将同时删除。",
+    "deleteShort": "确定删除「{name}」？"
+  },
+  "chatActions": {
+    "failed": "失败",
+    "stop": "停止",
+    "copy": "复制",
+    "retry": "重试",
+    "delete": "删除"
+  },
+  "choices": {
+    "title": "AI 提供选项",
+    "titleContinue": "继续",
+    "hint": "点一条直接发送 · 或继续打字",
+    "hintCompose": "或自己打字",
+    "meta": {
+      "continue": "继续",
+      "another": "换个走向",
+      "compose": "自己写"
+    }
+  },
+  "statusPanel": {
+    "capacity": {
+      "title": "上下文容量",
+      "limit": "上限",
+      "limitTitle": "上下文窗口上限（tokens）。默认按当前模型自动识别；可手动填写 1000000 / 1m / 128k 等写法，点「自动」恢复识别。",
+      "auto": "自动",
+      "autoTitle": "恢复按当前模型自动识别",
+      "note": "估算仅包含客户端可见的 payload 组成块，服务端系统底座与合规层不计入；实际以发送时的 Worker 装配为准。"
+    },
+    "system": {
+      "title": "系统状态"
+    },
+    "lastReq": {
+      "empty": "发送消息后显示真实 usage 与耗时。"
+    },
+    "runtime": {
+      "container": "运行时容器",
+      "missing": "未接线",
+      "error": "读取失败",
+      "plugins": "插件",
+      "pluginSummary": "{count} 个",
+      "pending": "{count} 项待激活",
+      "pendingLabel": "待激活",
+      "ready": "全部就绪",
+      "services": "服务",
+      "none": "无",
+      "missingServices": "缺失服务",
+      "unknown": "未知",
+      "lastDispose": "最近卸载"
+    },
+    "ctx": {
+      "manual": "上限为手动指定。点右上「自动」恢复按模型识别。",
+      "auto": "上限按当前模型自动识别：<code>{model}</code> → {tokens}",
+      "unknown": "未能识别当前模型 <code>{model}</code> 的窗口，暂用默认值 {tokens}（可手动指定）。"
+    }
+  },
+  "agentConsole": {
+    "stop": "停止",
+    "interrupted": "已中断",
+    "stopRequested": "已请求停止",
+    "idle": "待命",
+    "tool": "工具",
+    "running": "运行中",
+    "noContent": "（无内容）",
+    "denied": "已拒绝",
+    "waitingPerm": "等待放行 · {name}",
+    "permTitle": "请求放行：{name}",
+    "autoApproved": "已自动放行",
+    "reject": "拒绝",
+    "approve": "放行",
+    "approved": "已放行",
+    "rejected": "已拒绝",
+    "approvedContinue": "已放行，继续…",
+    "rejectedAction": "已拒绝该操作",
+    "interruptedClear": "已中断（面板清空）"
+  },
+  "checkpoint": {
+    "listTitle": "存档列表（{count}）",
+    "close": "关闭",
+    "empty": "这个会话还没有存档。使用消息行下方的「存档」创建。",
+    "preRestore": "恢复前自动存档",
+    "restoreHere": "回退到此",
+    "saveTitle": "存档：将当前状态保存为快照",
+    "save": "存档",
+    "restoreTitle": "回退到这条消息时的状态",
+    "restore": "回退"
+  },
+  "attachment": {
+    "imageAlt": "附件图片",
+    "imageName": "图片",
+    "file": "文件",
+    "remove": "移除",
+    "truncated": "已截断",
+    "truncatedInline": "（已截断）",
+    "truncatedTitle": "原文 {chars} 字，超过 {max} 字上限，仅前 {max} 字会发送。",
+    "chipTitle": "{name} · {size}",
+    "imageUnavailable": "图片不可用（未同步到本设备）",
+    "fileChars": "{name}（{count} 字）",
+    "readFailedInline": "{name}（读取失败）",
+    "moduleNotReady": "附件模块未就绪，请刷新页面重试。",
+    "truncatedFiles": "以下文件超过 {max} 字上限，仅前 {max} 字会发送给模型：\n{list}",
+    "skippedFiles": "以下文件已跳过（仅支持纯文本与代码文件）：\n{list}",
+    "tooManyImages": "每条消息最多附加 {max} 张图片，已加入前 {take} 张。",
+    "imageReadFailed": "图片读取失败：{name}",
+    "lightbox": {
+      "download": "下载",
+      "openTab": "在新标签页打开",
+      "hint": "双击放大 · 捏合缩放 · 放大后可拖动",
+      "saved": "已保存：{path}",
+      "saveFailed": "保存失败：{error}",
+      "prev": "上一张",
+      "next": "下一张"
+    }
+  },
+  "conflict": {
+    "title": "聊天同步冲突",
+    "later": "稍后处理",
+    "note": "同一会话在多台设备上均有修改。请选择保留的版本：「保留本机」使用本设备版本，「保留云端」使用另一台设备版本，「两个都留」会将云端版本另存为新会话。",
+    "notInList": " · 不在会话列表中（可能已被删除）",
+    "localLine": "本机：{count} 条 · {preview}",
+    "remoteLine": "云端：{count} 条 · {preview}",
+    "keepLocal": "保留本机",
+    "keepRemote": "保留云端",
+    "keepBoth": "两个都留",
+    "unnamed": "未命名会话"
+  },
+  "costLog": {
+    "exported": "已导出到剪贴板",
+    "copyPrompt": "复制下方 JSON：",
+    "clearConfirm": "确定清空全部费用日志？此操作不可恢复。\n建议先导出备份。",
+    "syncNotReady": "云同步模块未就绪",
+    "enableSync": "请先在设置中启用云同步（需密码），再同步费用。",
+    "syncing": "同步中…",
+    "synced": "✓ 已同步",
+    "syncFailed": "费用同步失败：{error}"
+  },
+  "wechatGroup": {
+    "noCards": "尚无角色卡。请先在角色卡中创建或导入，再组建群聊。",
+    "needTwoMembers": "至少选择 2 位成员才能建群。",
+    "moduleNotReady": "多人模块未就绪。"
+  },
+  "agentMode": {
+    "loading": "Agent 控制台加载中，或刷新重试"
   }
 }

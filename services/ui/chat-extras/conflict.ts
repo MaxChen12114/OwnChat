@@ -84,10 +84,10 @@ export function createConflictPort(deps: ChatExtrasDeps, engine: ChatExtrasApi):
     head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(127,127,127,.18);";
     const title = deps.make("div");
     title.style.cssText = "font-weight:600;font-size:15px;";
-    title.textContent = "聊天同步冲突";
+    title.textContent = deps.t("conflict.title");
     const closeBtn = deps.make("button");
     closeBtn.className = "ce-btn";
-    closeBtn.textContent = "稍后处理";
+    closeBtn.textContent = deps.t("conflict.later");
     closeBtn.addEventListener("click", () => closeConflictModal());
     head.appendChild(title);
     head.appendChild(closeBtn);
@@ -95,7 +95,7 @@ export function createConflictPort(deps: ChatExtrasDeps, engine: ChatExtrasApi):
     listEl.style.cssText = "overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px;";
     const note = deps.make("div");
     note.style.cssText = "font-size:11px;opacity:.6;padding:0 16px 14px;line-height:1.6;";
-    note.textContent = "同一会话在多台设备上都被修改了。请选择保留哪一份:「保留本机」用本设备版本,「保留云端」用另一台设备版本,「两个都留」会把云端版本另存为一条新会话。";
+    note.textContent = deps.t("conflict.note");
     panel.appendChild(head);
     panel.appendChild(listEl);
     panel.appendChild(note);
@@ -123,7 +123,7 @@ export function createConflictPort(deps: ChatExtrasDeps, engine: ChatExtrasApi):
 
   function slotLabel(slotKey: unknown): string {
     const raw = deps.convMetaRaw();
-    if (raw === null) return "未命名会话";
+    if (raw === null) return deps.t("conflict.unnamed");
     return engine.slotLabel(raw, slotKey);
   }
 
@@ -148,12 +148,12 @@ export function createConflictPort(deps: ChatExtrasDeps, engine: ChatExtrasApi):
       box.style.cssText = "border:1px solid rgba(127,127,127,.22);border-radius:10px;padding:12px;";
       box.innerHTML =
         '<div style="font-weight:600;font-size:13px;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + deps.esc(slotLabel(c.slotKey)) + '</div>' +
-        '<div style="font-size:10.5px;opacity:.5;font-family:ui-monospace,Consolas,monospace;margin:0 0 8px;word-break:break-all;">' + deps.esc(c.slotKey) + (convMetaOf(c.slotKey) ? '' : ' · 不在会话列表里（可能已被删除）') + '</div>' +
-        '<div style="font-size:11.5px;opacity:.7;line-height:1.6;margin-bottom:4px;">本机:' + (c.localCount != null ? c.localCount : (c.localMsgs ? lengthOf(c.localMsgs) : 0)) + ' 条 · ' + deps.esc(previewOf(c.localMsgs)) + '</div>' +
-        '<div style="font-size:11.5px;opacity:.7;line-height:1.6;margin-bottom:10px;">云端:' + (c.remoteCount != null ? c.remoteCount : (c.remoteMsgs ? lengthOf(c.remoteMsgs) : 0)) + ' 条 · ' + deps.esc(previewOf(c.remoteMsgs)) + '</div>' +
+        '<div style="font-size:10.5px;opacity:.5;font-family:ui-monospace,Consolas,monospace;margin:0 0 8px;word-break:break-all;">' + deps.esc(c.slotKey) + (convMetaOf(c.slotKey) ? '' : deps.t('conflict.notInList')) + '</div>' +
+        '<div style="font-size:11.5px;opacity:.7;line-height:1.6;margin-bottom:4px;">' + deps.esc(deps.t('conflict.localLine', { count: c.localCount != null ? c.localCount : (c.localMsgs ? lengthOf(c.localMsgs) : 0), preview: previewOf(c.localMsgs) })) + '</div>' +
+        '<div style="font-size:11.5px;opacity:.7;line-height:1.6;margin-bottom:10px;">' + deps.esc(deps.t('conflict.remoteLine', { count: c.remoteCount != null ? c.remoteCount : (c.remoteMsgs ? lengthOf(c.remoteMsgs) : 0), preview: previewOf(c.remoteMsgs) })) + '</div>' +
         '<div class="cf-acts" style="display:flex;gap:8px;flex-wrap:wrap;"></div>';
       const acts = chatExtrasElOf(box.querySelector(".cf-acts"));
-      const defs: [string, string, boolean][] = [["保留本机", "local", true], ["保留云端", "remote", false], ["两个都留", "fork", false]];
+      const defs: [string, string, boolean][] = [[deps.t("conflict.keepLocal"), "local", true], [deps.t("conflict.keepRemote"), "remote", false], [deps.t("conflict.keepBoth"), "fork", false]];
       defs.forEach((def) => {
         const b = deps.make("button");
         b.className = "ce-btn" + (def[2] ? " ce-btn-primary" : "");

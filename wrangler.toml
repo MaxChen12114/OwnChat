@@ -5,19 +5,49 @@ name = "ownchat"
 main = "src/worker.ts"
 compatibility_date = "2026-03-11"
 
+# 2026-12-02: 访问模式 CHAT_MODE（wrangler secret put CHAT_MODE）默认已从 open 改为 byo。
+# 未设置 = byo：匿名请求必须自带 payload.customProvider（endpoint + apiKey），否则 /api/chat 403。
+#   显式 open    = 旧行为，匿名放行（向后兼容，仍保留）；
+#   显式 private = 只认访问码，且必须同时配 CHAT_PASSWORD，否则自动降级为 byo（避免站点锁死）。
+# 只有在需要公开匿名访问时才写 open —— 默认不再悄悄替你付 Token 费用。
+
 # 2026-10-05: 提示词注册表自动发现 ——
 # 每次 dev/deploy 前扫 bases/ 与 neutrals/ 两个目录，各生成一份注册表。
 # 加新版 = 往对应目录放一个 .md/.txt，不碰代码(白名单与前端下拉自动包含它)。
 # 再跑一遍真语法门(wrangler 只解析 worker 的 import 链，不会碰 public/**；
 # 而 `node --check` 对本仓库的 .js 会漏报 —— 理由与正控写在 tooling/scripts/check-syntax.mjs 顶部)。
 [build]
-# 公开镜像的 public/ 也是生成目录：产物不随仓库提交。部署/本地构建先装最小工具链
-# tooling/build（唯一依赖 esbuild），再由 prepare 从 TS 真源重建页面脚本、bundle 侧车与
-# 提示词注册表；真语法门留在链尾（生成出的 index.html 与 public/** 都要过它）。
-command = "npm ci --prefix tooling/build && node tooling/l0/prepare.mjs && node tooling/scripts/check-syntax.mjs"
+# 2026-12-01: public/ 是生成目录 —— public/**/*.js、bundle 侧车与 src/prompts/**/index.js 都不入库。
+# `tooling/l0/prepare.mjs` 是唯一物化入口（gen-prompts → emit → bundle → tools-manifest → build），
+# 按序重建全部产物；`wrangler dev` / `deploy` 因此永远拿到与 TS 源一致的页面脚本。
+# 真语法门留在链尾：生成出的 index.html 与 public/** 都要过它（wrangler 只解析 worker import 链，
+# 对 public/** 一律漏报；理由与正控写在 tooling/scripts/check-syntax.mjs 顶部）。
+# 首次在干净克隆上开发：先到 tooling/typecheck 下 npm ci（esbuild 是 bundle 步骤唯一的外部工具）。
+#
+# 2026-12-06: 生产压缩接进链尾（三步，顺序即正确性）。
+# 在此之前 `[assets] directory` 直接指向 public/，也就是**未压缩开发产物**：209 个脚本共 4.5MB
+# 原文，手机要逐个解析。仓库里那套 prod.mjs 能把字节砍掉一半，却从来没有任何部署路径调用它。
+#   ① prod.mjs --write            产出压缩脚本覆盖层 build/prod/public（+ sourcemap）
+#   ② build.mjs --minify --write  用**压缩字节的哈希**渲染 build/prod/public/index.html
+#   ③ dist.mjs                    把 public/（CSS/图片/工具页）与覆盖层合成 build/dist/public
+# 为什么需要第 ③ 步：覆盖层只有 .js/.map，CSS 与静态资源仍在 public/ 里，直接指过去会整站 404。
+# 为什么不能省第 ② 步：?v= 必须是压缩后字节的哈希，否则手机拿到的缓存键和内容对不上。
+# 2026-12-08: 第一步必须是 npm ci —— Cloudflare 的自动构建是干净检出，没有
+# tooling/typecheck/node_modules；12-01 起产物改为构建时物化后，bundle/prod 两步都要 esbuild，
+# 缺依赖会让构建在 deploy 之前失败（本地 node_modules 常驻，所以本地复现不了）。同时 CF 侧
+# 构建环境需 Node ≥ 22.13（emit 用 stripTypeScriptTypes），面板里 NODE_VERSION=24 最稳。
+# 2026-12-13（方案 A：动态 UI 包，两条渠道）：dist 之后生成 ui-manifest.json（内容指纹）。
+# Worker 构建**没有也不该有签名私钥**：这里只写 unsigned 清单（--no-sign 永远不签）。
+# 私有渠道的签名由私有仓库 GHA 完成（校验站点指纹 → 用 TAURI_SIGNING_PRIVATE_KEY 签 →
+# 提交 ui-release/ → 下次部署时由 --signed-source 把逐字节一致的已签名清单复制进部署树）。
+# 因此站点上可能是一份已签名清单；对不上当前树时退回 unsigned，桌面端会安全地拒绝更新。
+# 公开渠道不经过 Worker：公开 Tauri 从自己仓库的 ui release 取清单 + zip（无任何域名）。
+# 契约与排障见 docs/ui-bundle.md。
+command = "npm ci --prefix tooling/typecheck --include=dev && node tooling/l0/prepare.mjs && node tooling/scripts/check-syntax.mjs && node tooling/l0/prod.mjs --write && node tooling/l0/build.mjs --minify --write && node tooling/l0/dist.mjs && node tooling/l0/ui-manifest.mjs --write --no-sign --signed-source ui-release"
 
 [assets]
-directory = "./public"
+# 2026-12-06: 指向合成树而不是 public/。build/dist/public = public/ 全量 ⊕ 压缩脚本覆盖层。
+directory = "./build/dist/public"
 binding = "ASSETS"
 # 2026-10-05: 工具页移入 /tools/* 后,旧路径(/write 等)靠 worker 302 兜底旧书签 ——
 # 这些前缀必须先进 worker 才有机会重定向;新路径 /tools/* 直接走静态资产,不进 worker。

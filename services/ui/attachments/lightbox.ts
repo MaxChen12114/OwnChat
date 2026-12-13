@@ -85,11 +85,11 @@ export function createAttachLightbox(deps: AttachDeps, ensureCss: () => void): A
     let cur = Math.max(0, Math.min(items.length - 1, index || 0));
     const img = deps.dom.make("img");
     img.src = src;
-    img.alt = name || "附件图片";
+    img.alt = name || deps.t("attachment.imageAlt");
     img.draggable = false;
     const hint = deps.dom.make("div");
     hint.className = "att-lb-hint";
-    hint.textContent = "双击放大 · 捏合缩放 · 放大后可拖动";
+    hint.textContent = deps.t("attachment.lightbox.hint");
     const count = deps.dom.make("div");
     count.className = "att-lb-count";
     const bar = deps.dom.make("div");
@@ -97,7 +97,7 @@ export function createAttachLightbox(deps: AttachDeps, ensureCss: () => void): A
     const dl = deps.dom.make("a");
     dl.href = src;
     dl.download = name || "image";
-    dl.textContent = "下载";
+    dl.textContent = deps.t("attachment.lightbox.download");
     // The mobile shell does not support <a download> — route through the shell's
     // export_binary_file (writes into the Android/media visible dir); the web build keeps the
     // native download untouched.
@@ -108,7 +108,9 @@ export function createAttachLightbox(deps: AttachDeps, ensureCss: () => void): A
       e.stopPropagation();
       const it = items[cur] || { src: img.src, name: "" };
       sf.saveBinaryFile(it.src || img.src, it.name || "image.png").then(function (r) {
-        const msg = r && r.ok ? "已保存：" + (r.path || r.filename || "文件") : "保存失败：" + ((r && r.error) || "未知错误");
+        const msg = r && r.ok
+          ? deps.t("attachment.lightbox.saved", { path: r.path || r.filename || deps.t("attachment.file") })
+          : deps.t("attachment.lightbox.saveFailed", { error: (r && r.error) || deps.t("common.unknownError") });
         try {
           const feedback = deps.services.feedback;
           if (feedback && feedback.toast) feedback.toast(msg, 3200);
@@ -119,7 +121,7 @@ export function createAttachLightbox(deps: AttachDeps, ensureCss: () => void): A
     });
     const op = deps.dom.make("button");
     op.type = "button";
-    op.textContent = "新标签打开";
+    op.textContent = deps.t("attachment.lightbox.openTab");
     op.addEventListener("click", function (e) {
       e.stopPropagation();
       try {
@@ -130,7 +132,7 @@ export function createAttachLightbox(deps: AttachDeps, ensureCss: () => void): A
     });
     const cl = deps.dom.make("button");
     cl.type = "button";
-    cl.textContent = "关闭";
+    cl.textContent = deps.t("common.close");
     bar.appendChild(dl);
     bar.appendChild(op);
     bar.appendChild(cl);
@@ -138,12 +140,12 @@ export function createAttachLightbox(deps: AttachDeps, ensureCss: () => void): A
     prev.type = "button";
     prev.className = "att-lb-nav prev";
     prev.textContent = "‹";
-    prev.setAttribute("aria-label", "上一张");
+    prev.setAttribute("aria-label", deps.t("attachment.lightbox.prev"));
     const next = deps.dom.make("button");
     next.type = "button";
     next.className = "att-lb-nav next";
     next.textContent = "›";
-    next.setAttribute("aria-label", "下一张");
+    next.setAttribute("aria-label", deps.t("attachment.lightbox.next"));
     root.appendChild(img);
     root.appendChild(bar);
     root.appendChild(hint);
@@ -161,7 +163,7 @@ export function createAttachLightbox(deps: AttachDeps, ensureCss: () => void): A
       const it = items[cur];
       reset();
       img.src = it.src;
-      img.alt = it.name || "附件图片";
+      img.alt = it.name || deps.t("attachment.imageAlt");
       dl.href = it.src;
       dl.download = it.name || "image";
       const many = items.length > 1;

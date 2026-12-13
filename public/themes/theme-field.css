@@ -1,0 +1,186 @@
+/* public/themes/theme-field.css — 两个材质主题共用的背景层（lumen 流光 / glass 毛玻璃）
+ * ─────────────────────────────────────────────────────────────────────────────
+ * 一条机制，两种材质。层的唯一创建/销毁点是 services/ui/theme/field.ts 的 sync()：
+ *   · #themeField 是插在 body 首个子节点上的 fixed 层（inset:0 / z-index:0 /
+ *     pointer-events:none / aria-hidden）；
+ *   · lumen/glass 下 .app-shell 抬到 position:relative; z-index:1，于是 #app::before 的
+ *     backdrop-filter 采样到的就是这一层 —— 模糊第一次有东西可模糊；
+ *   · 主题切换 = sync() 重建或移除；切走时 canvas / WebGL program / 监听器全部销毁；
+ *   · document.hidden 停 rAF；prefers-reduced-motion 下流光只画一帧、毛玻璃不漂移；
+ *   · android-app:not(.fx-rich) 下流光不用 WebGL（CSS 色斑静态），毛玻璃背板也静止。
+ * lumen 的 WebGL2 全屏单 pass 由 field.ts 持有（≤0.9M 像素 / ≤30fps / DPR≤1.5）；
+ * 无 WebGL2 时 field.ts 给 .tf-fallback 插入三个色斑，这里的 transform 动画是回退材质。
+ */
+
+#themeField {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* 浮板必须在新层之上，否则 z-index:0 的定位层会盖住正常流里的 .app-shell。 */
+html[data-theme="lumen"] .app-shell,
+html[data-theme="glass"] .app-shell {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Lumen：流光 ─────────────────────────────────────────────────────────────── */
+/* 调色板与 Daygo 基质同源：冷（#d6e8ff）/ 暖（#ffe6cf）/ 粉（#ffe6e0）。暗色取
+   window-gradient 的三段（#303c5b / #3b294b）并留一点 accent 作光带。 */
+html[data-theme="lumen"] {
+  --tf-cool: #d6e8ff;
+  --tf-warm: #ffe6cf;
+  --tf-pink: #ffe6e0;
+  --tf-ink: #c9d9ee;
+  --tf-root: #fde7df;
+}
+html[data-theme="lumen"][data-scheme="dark"] {
+  --tf-cool: #303c5b;
+  --tf-warm: #3b294b;
+  --tf-pink: #4a3358;
+  --tf-ink: #1c1e30;
+  --tf-root: #262838;
+}
+
+/* 层挂上后 html/body 的静态渐变让位给 canvas（与 bgBaseClear 同一种做法：
+   类由 JS 贴，没 JS 时静态渐变仍是完整回退）。 */
+html[data-theme="lumen"].tf-active,
+html[data-theme="lumen"].tf-active body {
+  background: transparent;
+}
+
+html[data-theme="lumen"] #themeField.tf-lumen {
+  background: var(--tf-root);
+}
+
+#themeField .tf-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 无 WebGL2 / 低特效回退：三个超大径向色斑，只动 transform（translate3d / rotate /
+   scale），绝不动 background-position；blur(40px) 静态挂在元素上。 */
+html[data-theme="lumen"] #themeField .tf-blot {
+  position: absolute;
+  width: 78vmax;
+  height: 78vmax;
+  border-radius: 50%;
+  filter: blur(40px);
+  opacity: .82;
+  will-change: transform;
+}
+html[data-theme="lumen"] #themeField .tf-blot:nth-child(1) {
+  left: -20vmax;
+  top: -24vmax;
+  background: radial-gradient(circle, var(--tf-warm) 0%, transparent 66%);
+  animation: tfLumenA 26s ease-in-out infinite alternate;
+}
+html[data-theme="lumen"] #themeField .tf-blot:nth-child(2) {
+  right: -24vmax;
+  top: -8vmax;
+  background: radial-gradient(circle, var(--tf-pink) 0%, transparent 64%);
+  animation: tfLumenB 31s ease-in-out infinite alternate;
+}
+html[data-theme="lumen"] #themeField .tf-blot:nth-child(3) {
+  left: 8vmax;
+  bottom: -30vmax;
+  background: radial-gradient(circle, var(--tf-cool) 0%, transparent 68%);
+  animation: tfLumenC 23s ease-in-out infinite alternate;
+}
+
+@keyframes tfLumenA {
+  from { transform: translate3d(-6%, -4%, 0) rotate(-8deg) scale(1); }
+  to   { transform: translate3d(10%, 7%, 0) rotate(16deg) scale(1.16); }
+}
+@keyframes tfLumenB {
+  from { transform: translate3d(5%, 8%, 0) rotate(10deg) scale(1.08); }
+  to   { transform: translate3d(-9%, -6%, 0) rotate(-14deg) scale(.96); }
+}
+@keyframes tfLumenC {
+  from { transform: translate3d(-4%, 6%, 0) rotate(4deg) scale(.98); }
+  to   { transform: translate3d(8%, -8%, 0) rotate(-18deg) scale(1.2); }
+}
+
+/* ── Glass：毛玻璃的高频背板 ──────────────────────────────────────────────────── */
+/* feTurbulence 噪点 + 细网格打进一张 200×200 的 SVG data URI，重复铺满视口；上面再叠两团
+   柔光。它提供的是「被 26px blur 采样之后仍看得出颗粒」的高频细节，不是又一层大渐变。 */
+html[data-theme="glass"] #themeField.tf-glass {
+  background:
+    radial-gradient(44vmax 32vmax at 15% 8%, rgba(255, 255, 255, .52), transparent 68%),
+    radial-gradient(38vmax 28vmax at 86% 82%, rgba(170, 205, 225, .34), transparent 70%);
+}
+html[data-theme="glass"] #themeField.tf-glass::before {
+  content: "";
+  position: absolute;
+  inset: -6%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='.55'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3Cpath d='M200 .5H0M.5 0V200' fill='none' stroke='%235b82a0' stroke-opacity='.16'/%3E%3Cpath d='M100 .5V200M.5 100H200' fill='none' stroke='%2382a4bb' stroke-opacity='.09'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+  background-repeat: repeat;
+  opacity: .62;
+  animation: tfGlassDrift 140s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes tfGlassDrift {
+  from { transform: translate3d(-1.5%, -1%, 0) scale(1.02); }
+  to   { transform: translate3d(1.5%, 1%, 0) scale(1.06); }
+}
+
+/* ── 静止档：reduced-motion 与 Android 低特效 ─────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  #themeField .tf-blot,
+  html[data-theme="glass"] #themeField.tf-glass::before {
+    animation: none !important;
+  }
+}
+html.android-app:not(.fx-rich) #themeField .tf-blot,
+html.android-app:not(.fx-rich) #themeField.tf-glass::before {
+  animation: none !important;
+}
+
+/* 2026-12-13: coarse pointer at phone width (a real phone, not an Android shell, and not a
+   touch laptop in desktop layout) takes the same static tier. The materials stay (blots / noise
+   tile / palette), only the always-on motion stops — the composer and the soft keyboard own the
+   frame budget there. Desktop pointer and >1023px touch devices stay untouched. */
+@media (pointer: coarse) and (max-width: 1023px) {
+  #themeField .tf-blot,
+  #themeField.tf-glass::before,
+  html[data-theme="glass"] body,
+  html[data-theme="candle"] body,
+  html[data-theme="glass"] .bubble.user::after,
+  html[data-theme="glass"] .avatar {
+    animation: none !important;
+  }
+}
+
+/* ── 输入优先档（2026-12-13）：composer 获得焦点时，装饰动效让位于输入 ───────────
+ * phone.ts 在输入框 focus 时给 html 贴 .composer-live，失焦/收起即摘掉。
+ * 只停“一直在跑”的动效，材质、配色、模糊都在；桌面未聚焦时观感不变。
+ * lumen 的 WebGL 循环由 field.ts 同步降到 12fps（不销毁上下文），这里管 CSS 与其它主题。 */
+html.composer-live #themeField .tf-blot,
+html.composer-live #themeField.tf-glass::before,
+html.composer-live[data-theme="glass"] body,
+html.composer-live[data-theme="candle"] body,
+html.composer-live[data-theme="glass"] .bubble.user::after,
+html.composer-live[data-theme="glass"] .avatar {
+  animation: none !important;
+}
+/* On phones the slab's full-screen backdrop filter is the single biggest per-frame GPU cost
+   (12–16px over the whole viewport). While the keyboard is up, drop it to a light 4px: the input
+   card keeps its own fill/material, the page behind stays frosted, and typing gets the frames. */
+@media (max-width: 1023px) {
+  html.composer-live[data-theme="lumen"] #app::before {
+    -webkit-backdrop-filter: blur(4px) saturate(150%);
+    backdrop-filter: blur(4px) saturate(150%);
+  }
+  html.composer-live[data-theme="glass"] #app::before {
+    -webkit-backdrop-filter: blur(4px) saturate(140%);
+    backdrop-filter: blur(4px) saturate(140%);
+  }
+}

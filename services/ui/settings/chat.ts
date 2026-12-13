@@ -10,6 +10,7 @@
  */
 import type { MemoryConfig } from "../../memory/config";
 import type { El, SettingsDeps } from "./deps";
+import { chatFontSizeRule } from "../chat-appearance-rules";
 
 import type { DomApi } from "../../../lib/dom";
 
@@ -48,6 +49,10 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
    * that single rule. Off keeps the character card and drops the state block only.
    */
   function mountStateLayerCard(): void {
+    deps.copyReady(mountStateLayerCardNow);
+  }
+
+  function mountStateLayerCardNow(): void {
     // The card-level id is new; the toggle keeps its id because the prompt layer reads it at
     // request time.
     services.slotRegistry.declareCard({
@@ -58,9 +63,7 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
         const shell = services.cardShell.createCardShell({
           id: "stateLayerCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V10"/><path d="M6 20v-6"/><path d="M18 20V4"/></svg>角色状态层',
-          desc: "有角色卡时，服务端会把「【当前状态】」那一段（关系 / 情绪 / 好感度 / 场景 / 剧情摘要）接在 system 末尾。<b>关掉后角色卡照旧生效，只是不再注入这些状态</b>——想让它纯按角色卡演、不吃好感度与场景提示时用。",
           extra: '<div class="rowline"><div class="toggle"><input type="checkbox" id="stateLayerToggle"><label for="stateLayerToggle">注入角色状态层（【当前状态】/ 场景 / 摘要）</label></div></div>',
-          tip: "切换后<b>下一轮</b>生效。默认开 —— 不是按模型判的，就一条规则：有角色卡就注入。工具/Agent 那条路径本来就不吃状态层。",
         });
         host.appendChild(dom.of(shell.card));
         return shell.card;
@@ -74,6 +77,10 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
    * replyStyleSel so a toggle move cannot leave a stale mount probe.
    */
   function mountChatModeCard(): void {
+    deps.copyReady(mountChatModeCardNow);
+  }
+
+  function mountChatModeCardNow(): void {
     // The card-level id is new; the select keeps replyStyleSel (the page shell reads it by id).
     services.slotRegistry.declareCard({
       id: "chatModeCard",
@@ -83,9 +90,7 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
         const shell = services.cardShell.createCardShell({
           id: "chatModeCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19l8.5-8.5"/><path d="M15 4.5l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9z"/><path d="M6.5 4.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg>回复风格',
-          desc: '控制 AI 回复的取材与排版。<span data-nsfw>内容尺度已改为跟随私人模式:解锁即固定拉满,锁定即关闭,不再有等级或开关(退出按钮在设置面板底部)。</span>',
-          extra: '<div style="margin-top:10px;"><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">回复风格</div><select id="replyStyleSel" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--border, #333);background:transparent;color:inherit;font-size:13px;"><option value="default">默认（交由角色卡决定）</option><option value="wechat">微信连发（1-2 句一条，多气泡连发）</option><option value="verbose">长段叙事（小说式丰满段落，写小说）</option></select></div>',
-          tip: "单人普通对话<b>没有字数限制</b>,写小说请选 <b>长段叙事</b> 档。字数限制(150-250 字)只存在于鱼缸接龙/讨论模式,保持多人轮转节奏。",
+          extra: '<div style="margin-top:10px;"><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">回复风格</div><select id="replyStyleSel" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--border, #333);background:transparent;color:inherit;font-size:13px;"><option value="default">默认</option><option value="wechat">微信连发</option><option value="verbose">长段叙事</option></select></div>',
         });
         host.appendChild(dom.of(shell.card));
         return shell.card;
@@ -99,6 +104,10 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
    * finds them by id, so the move did not touch it.
    */
   function mountDisplayCard(): void {
+    deps.copyReady(mountDisplayCardNow);
+  }
+
+  function mountDisplayCardNow(): void {
     // Card-level id chatDisplayCard (the old mount guard sat on the font-size slider). Every
     // control id is unchanged: the page shell and the sync module look them up by id. Named
     // chatDisplayCard, not displayCard, because the sync module already uses that local name.
@@ -110,9 +119,7 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
         const shell = services.cardShell.createCardShell({
           id: "chatDisplayCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h8M16 7h4M4 12h2M10 12h10M4 17h6M14 17h6"/><circle cx="14" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="12" cy="17" r="2"/></svg>显示设置',
-          desc: "调整聊天区字号、字体，以及聊天内容里的显示开关。<b>仅本设备生效</b>(不进云同步)，刷新页面也会保留。",
-          extra: `<div style="margin-top:8px;"><label for="chatFontSizeRange" style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:6px;"><span>聊天字号</span><span id="chatFontSizeLabel" style="font-variant-numeric:tabular-nums;">13px</span></label><input type="range" id="chatFontSizeRange" min="12" max="22" step="1" value="13" style="width:100%;"></div><div style="margin-top:14px;"><div style="font-size:12px;color:var(--muted);margin-bottom:6px;">聊天字体</div><select id="chatFontFamilySel" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--border, #333);background:transparent;color:inherit;font-size:13px;"><option value="">系统默认（苹方/微软雅黑）</option><option value='"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif'>圆体（PingFang）</option><option value='"Noto Serif SC", "Source Han Serif SC", "SimSun", serif'>宋体（Noto Serif）</option><option value='"Kaiti SC", "STKaiti", KaiTi, serif'>楷体（Kaiti）</option><option value='FangSong, STFangsong, serif'>仿宋（FangSong）</option><option value='ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'>等宽（Monospace）</option><option value="__custom__">自定义字体…</option></select></div><div class="rowline" style="margin-top:8px;align-items:center;gap:8px;"><input type="text" id="chatFontCustom" maxlength="200" placeholder="自定义字体名，如 LXGW WenKai, serif" style="flex:1;min-width:0;padding:8px 10px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"><button class="smallbtn" id="chatFontCustomApply" type="button">应用</button><button class="smallbtn" id="chatFontCustomClear" type="button">清除</button></div><div class="font-preview" id="chatFontPreview" data-text-fx="off"><div class="font-preview-label">字体与出字效果</div><div class="font-preview-line" id="chatFontPreviewLine">落霞与孤鹜齐飞，秋水共长天一色。</div><div class="font-preview-foot"><span class="font-preview-text">改字体或换效果，这句话会重新演示一遍</span><button type="button" class="font-preview-replay" id="chatFontPreviewReplay">再看一遍</button></div></div><div style="margin-top:14px;"><div style="font-size:12px;color:var(--muted);margin-bottom:6px;">文字特效</div><select id="chatTextFxSel" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--border, #333);background:transparent;color:inherit;font-size:13px;"><option value="off">无（默认）</option><option value="soft">轻（柔和投影）</option><option value="strong">强（更清晰的文字层次）</option></select></div><div class="rowline" style="margin-top:14px;"><div class="toggle"><input type="checkbox" id="hideMsgActionsToggle"><label for="hideMsgActionsToggle">隐藏消息行下方的小按钮(重试/删除/复制)</label></div></div><div class="rowline"><div class="toggle"><input type="checkbox" id="hideStatsToggle"><label for="hideStatsToggle">隐藏统计小字(token / 速度 / 累计费用)</label></div></div>`,
-          tip: "字体预览与文字特效<b>仅本设备生效</b>，特效只作用于聊天正文，不影响设置/按钮；主题请到「外观风格」卡切换。wechat 连发模式会自动隐藏小按钮(同时被上面的 toggle 接管)。",
+          extra: `<div style="margin-top:8px;"><label for="chatFontSizeRange" class="field-label-row"><span>聊天字号</span><span id="chatFontSizeLabel" style="font-variant-numeric:tabular-nums;">${chatFontSizeRule().fallback}px</span></label><input type="range" id="chatFontSizeRange" min="${chatFontSizeRule().min}" max="${chatFontSizeRule().max}" step="1" value="${chatFontSizeRule().fallback}" style="width:100%;"></div><div style="margin-top:14px;"><div style="font-size:12px;color:var(--muted);margin-bottom:6px;">聊天字体</div><select id="chatFontFamilySel" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--border, #333);background:transparent;color:inherit;font-size:13px;"><option value="">系统默认</option><option value='"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif'>圆体</option><option value='"Noto Serif SC", "Source Han Serif SC", "SimSun", serif'>宋体</option><option value='"Kaiti SC", "STKaiti", KaiTi, serif'>楷体</option><option value='FangSong, STFangsong, serif'>仿宋</option><option value='ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'>等宽</option><option value="__custom__">自定义字体…</option></select></div><div class="rowline" style="margin-top:8px;gap:8px;"><input type="text" id="chatFontCustom" maxlength="200" placeholder="自定义字体名，如 LXGW WenKai, serif" style="flex:1;min-width:0;padding:8px 10px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"><button class="smallbtn" id="chatFontCustomApply" type="button">应用</button><button class="smallbtn" id="chatFontCustomClear" type="button">清除</button></div><div class="font-preview" id="chatFontPreview" data-text-fx="off"><div class="font-preview-label">字体与出字效果</div><div class="font-preview-line" id="chatFontPreviewLine">落霞与孤鹜齐飞，秋水共长天一色。</div><div class="font-preview-foot"><button type="button" class="font-preview-replay" id="chatFontPreviewReplay">再看一遍</button></div></div><div style="margin-top:14px;"><div style="font-size:12px;color:var(--muted);margin-bottom:6px;">文字特效</div><select id="chatTextFxSel" style="width:100%;padding:8px 10px;border-radius:6px;border:1px solid var(--border, #333);background:transparent;color:inherit;font-size:13px;"><option value="off">无</option><option value="soft">轻</option><option value="strong">强</option></select></div><div class="rowline" style="margin-top:14px;"><div class="toggle"><input type="checkbox" id="hideMsgActionsToggle"><label for="hideMsgActionsToggle">隐藏消息行下方的小按钮(重试/删除/复制)</label></div></div><div class="rowline"><div class="toggle"><input type="checkbox" id="hideStatsToggle"><label for="hideStatsToggle">隐藏统计小字(token / 速度 / 累计费用)</label></div></div>`,
         });
         host.appendChild(dom.of(shell.card));
         return shell.card;
@@ -125,6 +132,10 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
    * buttons are bound by id in the sync module, so the mount entry stays decoupled from wiring.
    */
   function mountAuthCard(): void {
+    deps.copyReady(mountAuthCardNow);
+  }
+
+  function mountAuthCardNow(): void {
     services.slotRegistry.declareCard({
       id: "authCard",
       slotId: "setAccountSlot",
@@ -133,7 +144,7 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
         const card = dom.make("div");
         card.className = "card";
         card.id = "authCard";
-        domSvc.setHtml(card, domSvc.htmlRaw(`<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>访问码</h4><p>云同步需要访问码。登录后请求自动带访问码；退出后以访客身份使用你自己的模型渠道与 API Key。</p><div class="rowline"><div class="btns"><button class="smallbtn" id="authLoginBtn" type="button">输入访问码</button><button class="smallbtn danger" id="authLogoutBtn" title="清除本地保存的访问码">退出登录</button></div></div><div id="authStatus"></div>`));
+        domSvc.setHtml(card, domSvc.htmlRaw(`<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>访问码</h4><div class="rowline"><div class="btn-row"><button class="smallbtn" id="authLoginBtn" type="button">输入访问码</button><button class="smallbtn danger" id="authLogoutBtn" title="清除本地保存的访问码">退出登录</button></div></div><div id="authStatus"></div>`));
         host.appendChild(card);
         return card;
       },
@@ -142,6 +153,10 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
 
   /** Cloud sync card. Toggle and every button/status id are read by the sync module by id. */
   function mountSyncCard(): void {
+    deps.copyReady(mountSyncCardNow);
+  }
+
+  function mountSyncCardNow(): void {
     // Card-level id syncCard (the old mount guard sat on syncEnableToggle). No trailing tip: the
     // hint line and the exclude details block ride in extra verbatim to keep their order.
     services.slotRegistry.declareCard({
@@ -152,8 +167,7 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
         const shell = services.cardShell.createCardShell({
           id: "syncCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5a4.5 4.5 0 0 1-.7-8.95A5.5 5.5 0 0 1 17 9.1 3.7 3.7 0 0 1 16.8 18.5z"/></svg>云同步',
-          desc: "同步到 Cloudflare KV，换浏览器或设备都能自动看到角色卡、指令模块、亲密度、费用与对话。<b>打开即全同步</b>：改动 30 秒内自动上传，其他设备自动跟进；「强制刷新」只在怀疑不一致时用。<b>不同步：</b>访问码与同步状态。渠道（聊天/图像）与 API Key 也随账号同步，换设备不用重填。",
-          extra: '<div class="rowline"><div class="toggle"><input type="checkbox" id="syncEnableToggle"><label for="syncEnableToggle">启用云同步（聊天、角色卡、设置全部跟随）</label></div></div><div class="btns"><button class="smallbtn" id="syncNowBtn" title="立即把本机改动推上云（平时 30 秒内会自动推）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v3.5h-3.5"/></svg>立即上传</button><button class="smallbtn" id="syncPullBtn" title="诊断用：重新对齐本机与云端（平时不需要点，改动会自动同步）">强制刷新</button><button class="smallbtn" id="syncExportBtn" data-dev-only><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5V5"/><path d="M8 8.5L12 4.5l4 4"/><path d="M5 14.5v3.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-3.5"/></svg>导出备份</button><button class="smallbtn" id="syncImportBtn" data-dev-only><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5V15"/><path d="M8 11l4 4 4-4"/><path d="M5 14.5v3.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-3.5"/></svg>导入备份</button><input type="file" id="syncImportFile" accept=".json" style="display:none"><button class="smallbtn danger" id="syncWipeBtn" title="用本机数据覆盖云端：先清空云端副本，再把本机数据完整上传。其他设备重新打开后自动跟上；本机数据不受影响。"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5h15"/><path d="M9 6.5V5.2A1.7 1.7 0 0 1 10.7 3.5h2.6A1.7 1.7 0 0 1 15 5.2V6.5"/><path d="M6.8 6.5l.7 12.2a1.8 1.8 0 0 0 1.8 1.7h5.4a1.8 1.8 0 0 0 1.8-1.7l.7-12.2"/></svg>覆盖云端</button></div></div><div style="font-size:11px;color:var(--muted);margin-top:6px;">角色卡已随统一存储同步（D1 即同步）——「立即上传 / 强制刷新」只搬运设置与对话，不再推送/拉取角色卡。</div><div id="syncStatus" style="font-size:11px;color:var(--muted);margin-top:8px;"></div><div id="syncRealtimeStatus" style="font-size:11px;color:var(--muted);margin-top:4px;"></div><div id="syncQuotaWarn" style="font-size:11px;color:#f80;margin-top:4px;display:none;"></div><details id="cloudExcludeSection" style="margin-top:10px;"><summary style="cursor:pointer;font-size:12px;color:var(--muted);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 16.5a4.2 4.2 0 0 1-.6-8.35A5.2 5.2 0 0 1 16.5 8"/><path d="M14.5 14l5 5M19.5 14l-5 5"/></svg>按角色/会话 只清云端（保留本地）</summary><div style="font-size:11px;color:var(--muted);margin:6px 0;line-height:1.5;">只把选中项从云端 KV 抹掉,本地保留且本设备不再上传(tombstone)。<b>会话</b>的云端副本随云同步自动维护。<b>跨设备注意:</b>排除清单仅本设备生效,其他仍持有该数据且未排除的设备改动后可能把它推回。</div><div id="cloudExcludeList" style="display:flex;flex-direction:column;gap:6px;"></div></details>',
+          extra: '<div class="rowline"><div class="toggle"><input type="checkbox" id="syncEnableToggle"><label for="syncEnableToggle">启用云同步（聊天、角色卡、设置全部跟随）</label></div></div><div class="btn-row"><button class="smallbtn" id="syncNowBtn" title="立即把本机改动推上云（平时 30 秒内会自动推）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v3.5h-3.5"/></svg>立即上传</button><button class="smallbtn" id="syncPullBtn" title="诊断用：重新对齐本机与云端（平时不需要点，改动会自动同步）">强制刷新</button><button class="smallbtn" id="syncExportBtn" data-dev-only><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5V5"/><path d="M8 8.5L12 4.5l4 4"/><path d="M5 14.5v3.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-3.5"/></svg>导出备份</button><button class="smallbtn" id="syncImportBtn" data-dev-only><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5V15"/><path d="M8 11l4 4 4-4"/><path d="M5 14.5v3.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-3.5"/></svg>导入备份</button><input type="file" id="syncImportFile" accept=".json" style="display:none"><button class="smallbtn danger" id="syncWipeBtn" title="用本机数据覆盖云端：先清空云端副本，再把本机数据完整上传。其他设备重新打开后自动跟上；本机数据不受影响。"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5h15"/><path d="M9 6.5V5.2A1.7 1.7 0 0 1 10.7 3.5h2.6A1.7 1.7 0 0 1 15 5.2V6.5"/><path d="M6.8 6.5l.7 12.2a1.8 1.8 0 0 0 1.8 1.7h5.4a1.8 1.8 0 0 0 1.8-1.7l.7-12.2"/></svg>覆盖云端</button></div></div><div class="field-hint field-hint--mt6">角色卡已随统一存储同步（D1 即同步）——「立即上传 / 强制刷新」只搬运设置与对话，不再推送/拉取角色卡。</div><div id="syncStatus" class="field-hint field-hint--mt8"></div><div id="syncRealtimeStatus" class="field-hint field-hint--mt4"></div><div id="syncQuotaWarn" style="font-size:11px;color:#f80;margin-top:4px;display:none;"></div><details id="cloudExcludeSection" style="margin-top:10px;"><summary style="cursor:pointer;font-size:12px;color:var(--muted);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 16.5a4.2 4.2 0 0 1-.6-8.35A5.2 5.2 0 0 1 16.5 8"/><path d="M14.5 14l5 5M19.5 14l-5 5"/></svg>按角色/会话 只清云端（保留本地）</summary><div style="font-size:11px;color:var(--muted);margin:6px 0;line-height:1.5;">只把选中项从云端 KV 抹掉,本地保留且本设备不再上传(tombstone)。<b>会话</b>的云端副本随云同步自动维护。<b>跨设备注意:</b>排除清单仅本设备生效,其他仍持有该数据且未排除的设备改动后可能把它推回。</div><div id="cloudExcludeList" class="row-stack"></div></details>',
         });
         host.appendChild(dom.of(shell.card));
         return shell.card;
@@ -176,6 +190,10 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
    * button keeps its id because app.js wires #clearHistory by id.
    */
   function mountLocalHistoryCard(): void {
+    deps.copyReady(mountLocalHistoryCardNow);
+  }
+
+  function mountLocalHistoryCardNow(): void {
     services.slotRegistry.declareCard({
       id: "localHistoryCard",
       slotId: "setAccountSlot",
@@ -184,10 +202,9 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
         const shell = services.cardShell.createCardShell({
           id: "localHistoryCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-6"/><path d="M4.5 11.5v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-6"/></svg>对话数据',
-          desc: "对话会自动保存在本机，并随「云同步」同步；刷新或重开会自动恢复。",
-          extra: '<div class="settings-tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.6h.01"/></svg><span>想清掉个别会话，到左栏「对话」里删；这里只保留清空全部会话的入口。</span></div>'
+          extra: ''
             + '<div class="settings-warn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><span>清空全部会话会删除本设备所有会话的对话记录与剧情摘要，并同步删除云端备份，不可撤销。</span></div>'
-            + '<div class="rowline" style="margin-top:8px;justify-content:flex-end;"><div class="btns"><button class="smallbtn danger" id="clearHistory">清空全部会话</button></div></div>',
+            + '<div class="rowline" style="margin-top:8px;"><div class="btn-row--end"><button class="smallbtn danger" id="clearHistory">清空全部会话</button></div></div>',
         });
         host.appendChild(dom.of(shell.card));
         return shell.card;
@@ -209,21 +226,25 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
    * engine's request injection; this card keeps the textarea, the counter and the events.
    */
   function mountPersonalizeCard(): void {
+    deps.copyReady(mountPersonalizeCardNow);
+  }
+
+  function mountPersonalizeCardNow(): void {
     // The card element carries id agentPersonalizeCard; the mount guard sat on the inner textarea.
     // The probe moves onto the card, the textarea keeps its id (the page shell reads the card's
     // __agentPersonalizeReset and app-side code wires the textarea by id).
     services.slotRegistry.declareCard({
       id: "agentPersonalizeCard",
+      // 2026-12-07 设置瘦身：原属独立的「个性化」分类。那一页只有这一张卡，却占掉一个 tab 位。
+      // 它的内容是「给 Agent 的追加指令」，与 Agent 分类同域，合并后零功能损失。
       slotId: "setPersonalizeSlot",
       build: function (slot) {
         const host = dom.of(slot);
         const shell = services.cardShell.createCardShell({
           id: "agentPersonalizeCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M5.5 19a6.5 6.5 0 0 1 13 0"/><path d="M18.6 5.1l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/></svg>个性化',
-          desc: "添加自定义指令来个性化 Agent 的回复，指令会应用到你本机 Agent 的后续会话；远程设备需单独配置。仅本设备。",
           extra: '<textarea id="agentPersonalize" rows="10" spellcheck="false" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid var(--border,#333);background:transparent;color:inherit;font:inherit;font-size:13px;line-height:1.65;resize:vertical;min-height:220px;"></textarea>'
-            + '<div class="rowline" style="justify-content:space-between;align-items:center;margin-top:6px;gap:12px;"><span id="agentPersonalizeCount" style="font-size:11px;color:var(--muted);white-space:nowrap;">0 B / 100 KB</span><div class="btns"><button class="smallbtn" id="agentPersonalizeSave" type="button">保存</button><button class="smallbtn" id="agentPersonalizeCancel" type="button">取消</button></div></div>',
-          tip: "保存后从下一条消息开始生效；清空并保存 = 关闭。指令只存本机，不上云。",
+            + '<div class="rowline" style="justify-content:space-between;align-items:center;margin-top:6px;gap:12px;"><span id="agentPersonalizeCount" class="field-hint field-hint--nowrap">0 B / 100 KB</span><div class="btn-row--end"><button class="smallbtn" id="agentPersonalizeSave" type="button">保存</button><button class="smallbtn" id="agentPersonalizeCancel" type="button">取消</button></div></div>',
         });
         const card = dom.of(shell.card);
         host.appendChild(card);
@@ -275,6 +296,31 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
    * start/stop call the runtime directly. This device only, mounted in the chat slot.
    */
   function mountAutopilotCard(): void {
+    deps.copyReady(mountAutopilotCardNow);
+  }
+
+  /** Bounded retry while autopilot.js (boot row 186) is still loading after settings.js (row 140). */
+  let apRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function mountAutopilotCardNow(): void {
+    // autopilotCfg arrives later than settings.js. Opening the panel in that window used to
+    // declareCard with an undefined service, fence the card on `apCfg.LS`, and keep the error
+    // forever. Wait for the service (bounded) and only then let declareCard build.
+    if (!services.autopilotCfg) {
+      if (apRetryTimer !== null) return;
+      let tries = 0;
+      const tick = (): void => {
+        apRetryTimer = null;
+        tries++;
+        if (services.autopilotCfg) {
+          mountAutopilotCardNow();
+          return;
+        }
+        if (tries < 50) apRetryTimer = setTimeout(tick, 200);
+      };
+      apRetryTimer = setTimeout(tick, 200);
+      return;
+    }
     services.slotRegistry.declareCard({
       id: "autopilotCard",
       slotId: "setChatSlot",
@@ -301,16 +347,14 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
         const shell = services.cardShell.createCardShell({
           id: "autopilotCard",
           title: "自驱叙事",
-          desc: "让 AI 自己一段段往下写,不用每次催。<b>半自动</b>每段停下给「继续 / 选项 / 自己写」,<b>全自动</b>按节拍连演。「一句话把活干完」的工作模式不在这,走 Agent。随时 <b>Shift+Esc</b> 全停。<b>仅本设备</b>。",
-          extra: '<div class="rowline" style="align-items:center;gap:10px;"><label class="field-label field-label--w56">模式</label><select id="apMode" class="field-input field-input--grow"><option value="">关</option><option value="novel">小说叙事</option></select></div>'
-            + '<div class="rowline" style="align-items:center;gap:10px;"><label class="field-label field-label--w56">推进</label><select id="apAuto" class="field-input field-input--grow"><option value="half">半自动（每段停一下）</option><option value="full">全自动（连续演）</option></select></div>'
-            + '<div class="rowline" style="align-items:center;gap:10px;"><label class="field-label field-label--w56">视角</label><select id="apAddress" class="field-input field-input--grow"><option value="dialogue">对话（只对你说话）</option><option value="immersive">沉浸（带动作旁白）</option><option value="narration">小说（第三人称）</option></select></div>'
-            + '<div class="rowline" style="align-items:center;gap:10px;"><label class="field-label field-label--w56">选项</label><select id="apChoices" class="field-input field-input--grow"><option value="off">不给选项</option><option value="fork">岔路口才给(默认)</option><option value="every">每段都给</option></select></div>'
-            + '<div class="rowline" style="align-items:center;gap:10px;"><label class="field-label field-label--w56">最多段</label><input type="number" id="apMaxSeg" min="1" max="1000" class="field-input field-input--num" style="width:90px;"></div>'
+          extra: '<div class="rowline"><label class="field-label field-label--w56">模式</label><select id="apMode" class="field-input field-input--grow"><option value="">关</option><option value="novel">小说叙事</option></select></div>'
+            + '<div class="rowline"><label class="field-label field-label--w56">推进</label><select id="apAuto" class="field-input field-input--grow"><option value="half">半自动</option><option value="full">全自动</option></select></div>'
+            + '<div class="rowline"><label class="field-label field-label--w56">视角</label><select id="apAddress" class="field-input field-input--grow"><option value="dialogue">对话</option><option value="immersive">沉浸</option><option value="narration">小说</option></select></div>'
+            + '<div class="rowline"><label class="field-label field-label--w56">选项</label><select id="apChoices" class="field-input field-input--grow"><option value="off">不给选项</option><option value="fork">岔路口才给(默认)</option><option value="every">每段都给</option></select></div>'
+            + '<div class="rowline"><label class="field-label field-label--w56">最多段</label><input type="number" id="apMaxSeg" min="1" max="1000" class="field-input field-input--num" style="width:90px;"></div>'
             + '<div class="rowline"><div class="toggle"><input type="checkbox" id="apGateTts"><label for="apGateTts">读完一段再演下一段(仅桌面 TTS)</label></div></div>'
-            + '<div class="rowline"><div></div><div class="btns"><button class="smallbtn" id="apStart" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.9v14.2L19.5 12z"/></svg>开始自驱</button><button class="smallbtn danger" id="apStop" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.8"/></svg>停止</button></div></div>'
-            + '<div id="apStatus" style="font-size:11px;color:var(--muted);margin-top:8px;"></div>',
-          tip: "半自动暂停时直接在输入框打字发送会自动接管。需 index.html 已引入 autopilot.js。",
+            + '<div class="rowline"><div class="btn-row--end"><button class="smallbtn" id="apStart" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.9v14.2L19.5 12z"/></svg>开始自驱</button><button class="smallbtn danger" id="apStop" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.8"/></svg>停止</button></div></div>'
+            + '<div id="apStatus" class="field-hint field-hint--mt8"></div>',
         });
         const card = dom.of(shell.card);
         host.appendChild(card);
@@ -375,33 +419,12 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
     });
   }
 
-  /**
-   * Copy readiness for the memory/compaction cards: every string goes through the catalog
-   * (public/locales/<lang>.json). On an extremely slow disk the mount is deferred instead of
-   * painting raw keys. Key semantics live in docs/i18n/rules.md.
-   */
-  function copyReady(fn: () => void): void {
-    try {
-      if (services.i18n && typeof services.i18n.whenReady === "function") {
-        services.i18n.whenReady(fn);
-        return;
-      }
-    } catch (e) {
-      /* engine absent: paint directly with the legacy dictionary */
-    }
-    fn();
-  }
-  function T(key: string, params?: Record<string, unknown>): string {
-    try {
-      return services.i18n.t(key, params);
-    } catch (e) {
-      return key;
-    }
-  }
-
+  // Copy readiness: every string below goes through the catalog (public/locales/<lang>.json).
+  // `deps.copyReady` defers the mount instead of painting raw keys on an extremely slow disk;
+  // `deps.t` answers the key. Key semantics live in docs/i18n/rules.md.
   /** Context compaction parameters card: trigger / keep / token-watermark ratio. */
   function mountContextCard(): void {
-    copyReady(mountContextCardNow);
+    deps.copyReady(mountContextCardNow);
   }
 
   function mountContextCardNow(): void {
@@ -420,13 +443,11 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
         const cfg = ctxApi.compactConfig();
         const shell = services.cardShell.createCardShell({
           id: "contextCompactCard",
-          title: T("settings.compact.title"),
-          desc: T("settings.compact.intro"),
-          extra: '<div class="rowline"><div class="toggle"><input type="checkbox" id="ctxCompactEnabled"><label for="ctxCompactEnabled">' + T("settings.compact.enabled") + "</label></div></div>"
-            + '<div class="rowline" style="align-items:center;gap:10px;"><label class="field-label field-label--w72">' + T("settings.compact.trigger") + '</label><input type="number" id="ctxTrigger" min="10" max="200" step="1" class="field-input field-input--num field-input--w96"><span style="font-size:11px;color:var(--muted);">' + T("settings.compact.triggerHint") + "</span></div>"
-            + '<div class="rowline" style="align-items:center;gap:10px;"><label class="field-label field-label--w72">' + T("settings.compact.keep") + '</label><input type="number" id="ctxKeep" min="2" max="50" step="1" class="field-input field-input--num field-input--w96"><span style="font-size:11px;color:var(--muted);">' + T("settings.compact.keepHint") + "</span></div>"
-            + '<div class="rowline" style="align-items:center;gap:10px;"><label class="field-label field-label--w72">' + T("settings.compact.ratio") + '</label><input type="number" id="ctxRatio" min="0.3" max="0.95" step="0.05" class="field-input field-input--num field-input--w96"><span style="font-size:11px;color:var(--muted);">' + T("settings.compact.ratioHint") + "</span></div>",
-          tip: T("settings.compact.tip"),
+          title: deps.t("settings.compact.title"),
+          extra: '<div class="rowline"><div class="toggle"><input type="checkbox" id="ctxCompactEnabled"><label for="ctxCompactEnabled">' + deps.t("settings.compact.enabled") + "</label></div></div>"
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.compact.trigger") + '</label><input type="number" id="ctxTrigger" min="10" max="200" step="1" class="field-input field-input--num field-input--w96"><span class="field-hint">' + deps.t("settings.compact.triggerHint") + "</span></div>"
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.compact.keep") + '</label><input type="number" id="ctxKeep" min="2" max="50" step="1" class="field-input field-input--num field-input--w96"><span class="field-hint">' + deps.t("settings.compact.keepHint") + "</span></div>"
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.compact.ratio") + '</label><input type="number" id="ctxRatio" min="0.3" max="0.95" step="0.05" class="field-input field-input--num field-input--w96"><span class="field-hint">' + deps.t("settings.compact.ratioHint") + "</span></div>",
         });
         const card = dom.of(shell.card);
         host.appendChild(card);
@@ -460,7 +481,7 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
 
   /** Character memory parameters: master switch, vector leg, recall/inject caps, auto-write. */
   function mountMemoryCard(): void {
-    copyReady(mountMemoryCardNow);
+    deps.copyReady(mountMemoryCardNow);
   }
 
   function mountMemoryCardNow(): void {
@@ -479,15 +500,13 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
         const lim = api.limits;
         const shell = services.cardShell.createCardShell({
           id: "memorySettingsCard",
-          title: T("settings.memory.title"),
-          desc: T("settings.memory.intro"),
-          extra: '<div class="rowline"><div class="toggle"><input type="checkbox" id="memEnabledToggle"><label for="memEnabledToggle">' + T("settings.memory.enabled") + "</label></div></div>"
-            + '<div class="rowline"><div class="toggle"><input type="checkbox" id="memVecToggle"><label for="memVecToggle">' + T("settings.memory.vecEnabled") + "</label></div></div>"
-            + '<div class="rowline" style="align-items:center;gap:10px;"><label class="field-label field-label--w72">' + T("settings.memory.recallK") + '</label><input type="number" id="memRecallK" min="' + lim.recallK.min + '" max="' + lim.recallK.max + '" step="1" class="field-input field-input--num field-input--w88"><span style="font-size:11px;color:var(--muted);">' + T("settings.memory.recallKHint") + "</span></div>"
-            + '<div class="rowline" style="align-items:center;gap:10px;"><label class="field-label field-label--w72">' + T("settings.memory.injectChunks") + '</label><input type="number" id="memInjectChunks" min="' + lim.injectMaxChunks.min + '" max="' + lim.injectMaxChunks.max + '" step="1" class="field-input field-input--num field-input--w88"><span style="font-size:11px;color:var(--muted);">' + T("settings.memory.injectChunksHint") + "</span></div>"
-            + '<div class="rowline" style="align-items:center;gap:10px;"><label class="field-label field-label--w72">' + T("settings.memory.injectChars") + '</label><input type="number" id="memInjectChars" min="' + lim.injectMaxChars.min + '" max="' + lim.injectMaxChars.max + '" step="50" class="field-input field-input--num field-input--w88"><span style="font-size:11px;color:var(--muted);">' + T("settings.memory.injectCharsHint") + "</span></div>"
-            + '<div class="rowline"><div class="toggle"><input type="checkbox" id="memAutoWrite"><label for="memAutoWrite">' + T("settings.memory.autoWrite") + "</label></div></div>",
-          tip: T("settings.memory.tip"),
+          title: deps.t("settings.memory.title"),
+          extra: '<div class="rowline"><div class="toggle"><input type="checkbox" id="memEnabledToggle"><label for="memEnabledToggle">' + deps.t("settings.memory.enabled") + "</label></div></div>"
+            + '<div class="rowline"><div class="toggle"><input type="checkbox" id="memVecToggle"><label for="memVecToggle">' + deps.t("settings.memory.vecEnabled") + "</label></div></div>"
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.memory.recallK") + '</label><input type="number" id="memRecallK" min="' + lim.recallK.min + '" max="' + lim.recallK.max + '" step="1" class="field-input field-input--num field-input--w88"><span class="field-hint">' + deps.t("settings.memory.recallKHint") + "</span></div>"
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.memory.injectChunks") + '</label><input type="number" id="memInjectChunks" min="' + lim.injectMaxChunks.min + '" max="' + lim.injectMaxChunks.max + '" step="1" class="field-input field-input--num field-input--w88"><span class="field-hint">' + deps.t("settings.memory.injectChunksHint") + "</span></div>"
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.memory.injectChars") + '</label><input type="number" id="memInjectChars" min="' + lim.injectMaxChars.min + '" max="' + lim.injectMaxChars.max + '" step="50" class="field-input field-input--num field-input--w88"><span class="field-hint">' + deps.t("settings.memory.injectCharsHint") + "</span></div>"
+            + '<div class="rowline"><div class="toggle"><input type="checkbox" id="memAutoWrite"><label for="memAutoWrite">' + deps.t("settings.memory.autoWrite") + "</label></div></div>",
         });
         const card = dom.of(shell.card);
         host.appendChild(card);

@@ -2,7 +2,7 @@
 use tauri::menu::{Menu, MenuItem};
 #[cfg(desktop)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{webview::PageLoadEvent, Emitter, Manager};
+use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 use base64::Engine;
 
@@ -11,6 +11,7 @@ mod runtime;       // 4.70 测试扩展:Node 运行时定位(自包含优先 / �
 mod agent_local;   // 4.70 本地能力:工作目录内的文件读写 + 通用命令执行
 mod services;      // 4.72 本地服务管家:随 App 启停/重启，替代计划任务与看护脚本
 mod db;            // 2026-11-28(统一存储):DbPort 桌面适配器 —— db_migrate / db_exec / db_tx
+mod kb_local;      // 2026-11-26 知识库:选择/扫描/读取用户指定的文件夹（只读，根目录门控）
 
 #[tauri::command]
 fn ping() -> String {
@@ -1079,6 +1080,156 @@ const NAV_PATCH_JS: &str = r##"
 })();
 "##;
 
+// 2026-12-13（方案 A：动态 UI 包）：
+//
+// 主窗由 setup 里手动创建（tauri.conf.json 的 windows[0].create = false），唯一目的是能挂上
+// initialization_script。它不是一次性的 eval：按 Tauri 2 的语义，初始化脚本在**每次顶层导航**
+// 的文档解析之前执行——兜底页 → 本地 sidecar 托管页的跳转之后，桌面标记、导航补丁和 host API
+// 仍然存在。页面加载完成后的 eval 做不到这一点（那时页面脚本已经跑过）。
+const DESKTOP_MARKER_JS: &str = r##"
+(function () {
+  // 手机端没有本机 sidecar，也没有 Service Worker 版本的 UI 包；标记只属于桌面。
+  if (__OWNCHAT_MOBILE__) return;
+  try {
+    window.__OWNCHAT_DESKTOP__ = true;
+    window.__OWNCHAT_HOST_BASE__ = "http://127.0.0.1:8787";
+  } catch (e) {}
+})();
+"##;
+
+// 首启闸门：兜底页先加载，问本机 sidecar 有没有可用的下载版 UI；有就 replace 到 sidecar 根，
+// 没有就请求一次更新再决定。离线/失败则撤掉 splash、留在兜底页——兜底页本身是完整应用。
+//
+// 只在随包 origin（tauri://localhost / http(s)://tauri.localhost）运行：下载版 UI 也走这份
+// 初始化脚本，但它不能再触发跳转，否则就是无限循环。sidecar 不可达时最多重试几次（进程冷启动
+// 需要一点时间），总等待有界。
+const UI_BOOT_GATE_JS: &str = r##"
+(function () {
+  if (__OWNCHAT_MOBILE__) return;
+  if (window.__ownchatUiGate) return;
+  window.__ownchatUiGate = 1;
+  var ORIGIN = String(location.origin || "");
+  var BUNDLED = ORIGIN === "tauri://localhost" || /^https?:\/\/tauri\.localhost$/.test(ORIGIN);
+  if (!BUNDLED) return;
+
+  var BASE = String(window.__OWNCHAT_HOST_BASE__ || "http://127.0.0.1:8787");
+  var ZH = /^zh/i.test(String(navigator.language || ""));
+  var MSG_WAIT = ZH ? "正在准备界面…" : "Preparing the interface…";
+  var MSG_FIRST = ZH ? "首次启动会下载最新界面，之后离线可用" : "The latest UI is downloaded on first launch, then cached for offline use";
+
+  function splash() {
+    if (document.getElementById("__ownchatSplash")) return;
+    var root = document.documentElement;
+    if (!root) {
+      setTimeout(splash, 30);
+      return;
+    }
+    var style = document.createElement("style");
+    style.id = "__ownchatSplashStyle";
+    style.textContent = "@keyframes __ownchatSpin{to{transform:rotate(360deg)}}";
+    (document.head || root).appendChild(style);
+    var el = document.createElement("div");
+    el.id = "__ownchatSplash";
+    el.setAttribute("style", "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#0b0b0e;color:#e9e9ef;font:14px/1.6 system-ui,-apple-system,'Segoe UI',sans-serif;");
+    var box = document.createElement("div");
+    box.setAttribute("style", "display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center;padding:24px;max-width:320px;");
+    var dot = document.createElement("div");
+    dot.setAttribute("style", "width:26px;height:26px;border-radius:50%;border:3px solid rgba(255,255,255,.16);border-top-color:#e9e9ef;animation:__ownchatSpin 1s linear infinite;");
+    var label = document.createElement("div");
+    label.textContent = MSG_WAIT;
+    var hint = document.createElement("div");
+    hint.setAttribute("style", "opacity:.55;font-size:12px;line-height:1.5;");
+    hint.textContent = MSG_FIRST;
+    box.appendChild(dot);
+    box.appendChild(label);
+    box.appendChild(hint);
+    el.appendChild(box);
+    root.appendChild(el);
+  }
+
+  function unsplash() {
+    var el = document.getElementById("__ownchatSplash");
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+
+  // A bounded fetch: status is cheap and retried briefly while the sidecar process starts; the
+  // update call is one request with the 15s budget the sidecar itself uses per HTTP request.
+  function call(url, opts, ms) {
+    var ctl = typeof AbortController === "function" ? new AbortController() : null;
+    var timer = setTimeout(function () { try { if (ctl) ctl.abort(); } catch (e) {} }, ms);
+    var o = opts || {};
+    o.cache = "no-store";
+    if (ctl) o.signal = ctl.signal;
+    return fetch(url, o).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(function (v) {
+      clearTimeout(timer);
+      return v;
+    }, function (e) {
+      clearTimeout(timer);
+      throw e;
+    });
+  }
+
+  function status(attempt) {
+    return call(BASE + "/__ui/status", { method: "GET" }, 2500).catch(function (e) {
+      if (attempt <= 1) throw e;
+      return new Promise(function (resolve) { setTimeout(resolve, 600); }).then(function () {
+        return status(attempt - 1);
+      });
+    });
+  }
+
+  function update() {
+    return call(BASE + "/__ui/update", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}"
+    }, 15000);
+  }
+
+  function go() {
+    try { location.replace(BASE + "/"); } catch (e) { unsplash(); }
+  }
+
+  setTimeout(splash, 0);
+  status(4).then(function (s) {
+    if (s && s.downloaded === true) { go(); return; }
+    return update().then(function (u) {
+      if (u && u.ready === true && u.update && u.update.ok === true) { go(); return; }
+      unsplash();
+    }, unsplash);
+  }, unsplash);
+})();
+"##;
+
+fn host_init_script() -> String {
+  let js = format!("{}\n{}\n{}", DESKTOP_MARKER_JS, NAV_PATCH_JS, UI_BOOT_GATE_JS);
+  js.replace(
+    "__OWNCHAT_MOBILE__",
+    if cfg!(mobile) { "true" } else { "false" },
+  )
+}
+
+/// Create the main window from the tauri.conf.json entry, with the boot script attached.
+///
+/// The config entry has `create: false` because Tauri otherwise builds config windows before the
+/// user setup hook runs, leaving no place to attach an initialization script. `from_config` keeps
+/// title/size/url in the config (one source); this only adds the script.
+fn create_main_window(app: &mut tauri::App) -> tauri::Result<()> {
+    let Some(config) = app.config().app.windows.first().cloned() else {
+        return Ok(());
+    };
+    // `from_config` is the same call Tauri itself makes for create:true windows, so the window is
+    // identical apart from the script. On Windows it must not run inside a synchronous command;
+    // setup is the same context Tauri's own window creation uses.
+    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .initialization_script(host_init_script())
+        .build()?;
+    Ok(())
+}
+
 // 自动更新：启动时检查 GitHub Releases 上的 latest.json，有新版本就询问用户并安装
 #[cfg(desktop)]
 async fn check_for_updates(app: tauri::AppHandle) -> tauri_plugin_updater::Result<()> {
@@ -1134,19 +1285,12 @@ pub fn run() {
         .manage(TtsProcess(std::sync::Mutex::new(None)))
         .manage(services::ServiceManager::default())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![ping, open_external, open_panel_window, close_panel_window, get_server_url, set_server_url, host_admin_password, read_text_file, import_text_file, export_text_file, export_binary_file, get_storage_dir, set_storage_dir, pick_storage_dir, open_storage_dir, kv_set, kv_get, kv_list, kv_delete, http_request, http_stream::http_request_stream, tts_get_config, tts_set_config, tts_start, tts_stop, tts_pick_dir, tts_list_models, tts_pick_file, tts_pick_files, agent_local::agent_workdir_get, agent_local::agent_workdir_pick, agent_local::agent_workdir_set, agent_local::local_list_dir, agent_local::local_read_file, agent_local::local_write_file, agent_local::local_run_command, agent_local::local_env_info, services::svc_list, services::svc_set_enabled, services::svc_start, services::svc_stop, services::svc_restart, db::db_migrate, db::db_exec, db::db_tx])
-        // 每次页面加载完成后注入导航补丁：站内 _blank 子页面同窗口打开 + 外链走系统浏览器
-        .on_page_load(|webview, payload| {
-            if let PageLoadEvent::Finished = payload.event() {
-                // 手机壳：站内子页面走应用内 iframe（聊天页不卸载）；桌面：保持同窗口跳转。
-                let js = NAV_PATCH_JS.replace(
-                    "__OWNCHAT_MOBILE__",
-                    if cfg!(mobile) { "true" } else { "false" },
-                );
-                let _ = webview.eval(js.as_str());
-            }
-        })
+        .invoke_handler(tauri::generate_handler![ping, open_external, open_panel_window, close_panel_window, get_server_url, set_server_url, host_admin_password, read_text_file, import_text_file, export_text_file, export_binary_file, get_storage_dir, set_storage_dir, pick_storage_dir, open_storage_dir, kv_set, kv_get, kv_list, kv_delete, http_request, http_stream::http_request_stream, tts_get_config, tts_set_config, tts_start, tts_stop, tts_pick_dir, tts_list_models, tts_pick_file, tts_pick_files, agent_local::agent_workdir_get, agent_local::agent_workdir_pick, agent_local::agent_workdir_set, agent_local::local_list_dir, agent_local::local_read_file, agent_local::local_write_file, agent_local::local_run_command, agent_local::local_env_info, kb_local::kb_pick_dir, kb_local::kb_scan_dir, kb_local::kb_read_file, services::svc_list, services::svc_set_enabled, services::svc_start, services::svc_stop, services::svc_restart, db::db_migrate, db::db_exec, db::db_tx])
         .setup(|app| {
+            // 2026-12-13（方案 A）：主窗在这里创建，初始化脚本随窗口注册；配置里 create=false。
+            // 脚本负责桌面标记、站内导航补丁与首启“兜底页 → 下载版 UI”的闸门，且在后续每次
+            // 顶层导航（tauri:// → http://127.0.0.1:8787）都会重新执行。
+            create_main_window(app)?;
             #[cfg(desktop)]
             {
             // 系统托盘：菜单 + 左键点击切换显隐

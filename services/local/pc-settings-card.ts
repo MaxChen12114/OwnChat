@@ -218,12 +218,15 @@ function pcEsc(value: string): string {
 export function pcCardHtml(isTauri: boolean, bridgeHost: string): string {
   return '<h4>远程电脑</h4>' +
     '<p>私密模式下，让 agent 用手机操作这台电脑（屏幕 / 控件树 / 键鼠 / 剪贴板）。' +
-    '需要电脑上 <code>pc-bridge</code> 与 <code>cloudflared</code> 在跑；' +
+    // 2026-12-10：这段是整段翻译键（i18n-dict 按文本节点整串匹配）。原先 pc-bridge /
+    // cloudflared 包了 <code>，把段落拆成 5 个文本节点，英文 UI 永远命中不了整段键；
+    // 去标签后成为一个文本节点，字典整段替换即可（视觉损失只是这两个词不再是等宽）。
+    '需要电脑上 pc-bridge 与 cloudflared 在跑；' +
     '远程桌面另走 Cloudflare Access 邮箱验证码。</p>' +
     '<div class="rowline">' +
     '  <div class="toggle"><input type="checkbox" id="pcRemoteEnable"><label for="pcRemoteEnable">允许 agent 操作</label></div>' +
     '  <div class="toggle"><input type="checkbox" id="pcSkipConfirm"><label for="pcSkipConfirm">操作免确认</label></div>' +
-    '  <div class="btns">' +
+    '  <div class="btn-row">' +
     '    <button class="smallbtn" id="pcRemoteRefresh" type="button">刷新状态</button>' +
     '    <button class="smallbtn" id="pcRemoteDesk" type="button">打开远程桌面</button>' +
     '    <button class="smallbtn danger" id="pcRemotePanic" type="button">断开</button>' +

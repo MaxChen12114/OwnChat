@@ -105,11 +105,16 @@ export interface ChatStreamApi {
   modeForModel(model?: string): string;
   buildBody(opts?: ChatStreamOpts): Record<string, unknown>;
   call(opts?: ChatStreamOpts): Promise<string>;
+  /**
+   * Read the body to EOF and deliver every SSE data frame to `onData`.
+   * @returns The number of data frames actually delivered (0 means the 200 body was not Chat SSE —
+   *   the empty-reply diagnosis distinguishes that from "frames arrived but carried no content").
+   */
   readSse(
     res: StreamResponse | null,
     onData: (data: string, isTail: boolean) => void,
     opts?: SseReadOpts
-  ): Promise<void>;
+  ): Promise<number>;
 }
 
 /**
@@ -194,7 +199,7 @@ export function createChatStream(ports: ChatStreamPorts): ChatStreamApi {
     res: StreamResponse | null,
     onData: (data: string, isTail: boolean) => void,
     opts?: SseReadOpts
-  ): Promise<void> {
+  ): Promise<number> {
     const o: SseReadOpts = opts === undefined || opts === null ? {} : opts;
     if (!res || !res.body || typeof res.body.getReader !== "function") {
       throw new Error("响应没有可读的流");
@@ -202,6 +207,10 @@ export function createChatStream(ports: ChatStreamPorts): ChatStreamApi {
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = "";
+    // 真正投递给 onData 的帧数。调用方靠它区分两种"空回复"：
+    // 上游一个 data 帧都没发（协议/路由不对，body 可能是一段 JSON 或 HTML），
+    // 和发了帧但帧里没有正文（预算被思考吃光这类）。零帧是最难查的形态。
+    let frames = 0;
 
     function take(line: string, isTail: boolean): void {
       let data: string;
@@ -215,6 +224,7 @@ export function createChatStream(ports: ChatStreamPorts): ChatStreamApi {
         data = line.slice(6).trim();
       }
       if (data === "" || data === "[DONE]") return;
+      frames++;
       onData(data, isTail);
     }
 
@@ -245,6 +255,7 @@ export function createChatStream(ports: ChatStreamPorts): ChatStreamApi {
         reader.releaseLock();
       } catch (e) { swallow("data.chat-stream", e); }
     }
+    return frames;
   }
 
   async function call(opts?: ChatStreamOpts): Promise<string> {

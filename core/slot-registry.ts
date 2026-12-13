@@ -225,7 +225,8 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../services/ui/settings/chat.ts:130",
+    // 2026-12-06：chat.ts 顶部多了一行 import（排版常量权威），槽位出现位置 130 → 131。
+    evidence: "../services/ui/settings/chat.ts:141",
   },
   {
     id: "setAppearanceTopSlot",
@@ -235,7 +236,7 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../services/ui/settings/appearance.ts:43",
+    evidence: "../services/ui/settings/appearance.ts:48",
   },
   {
     // The two appearance slots are treated as one landing spot in 5 places: `Theme || Top`.
@@ -246,7 +247,7 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     fallbacks: ["setAppearanceTopSlot"],
     rootFallback: false,
     owner: "module",
-    evidence: "../services/ui/settings/appearance.ts:68",
+    evidence: "../services/ui/settings/appearance.ts:75",
   },
   {
     id: "setChatSlot",
@@ -256,7 +257,7 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../services/ui/settings/chat.ts:55",
+    evidence: "../services/ui/settings/chat.ts:60",
   },
   {
     // Agent config is its own section; pages without the slot fall back to chat. The anchor is
@@ -268,7 +269,7 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     fallbacks: ["setChatSlot"],
     rootFallback: false,
     owner: "module",
-    evidence: "../services/ui/settings/agent.ts:42",
+    evidence: "../services/ui/settings/agent.ts:47",
   },
   {
     id: "setPersonalizeSlot",
@@ -278,7 +279,7 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     fallbacks: ["setAgentSlot"],
     rootFallback: false,
     owner: "module",
-    evidence: "../services/ui/settings/chat.ts:217",
+    evidence: "../services/ui/settings/chat.ts:240",
   },
   {
     id: "setSkillSlot",
@@ -291,7 +292,7 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     // 2026-11-30 core/data debt wave: the skills card moved into the typed factory; the slot id is
     // declared in card.ts and forwarded by deps.declareCard. The artifact line number moved with it,
     // so the evidence now points at the source of truth (same spelling as the settings cards).
-    evidence: "../services/agent/skills/card.ts:278",
+    evidence: "../services/agent/skills/card.ts:286",
   },
   {
     id: "setImageChatSlot",
@@ -327,7 +328,7 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     fallbacks: [],
     rootFallback: true,
     owner: "module",
-    evidence: "../services/image/channels-ui/panel.ts:56",
+    evidence: "../services/image/channels-ui/panel.ts:60",
   },
   {
     // The only slot that returns null instead of falling back when its host category is missing.
@@ -358,7 +359,7 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../services/ui/cost-log/card.ts:57",
+    evidence: "../services/ui/cost-log/card.ts:60",
   },
   {
     // The mobile shell moves the whole right sidebar into its console, so the slot travels with its
@@ -373,7 +374,7 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../core/slot-registry.ts:367",
+    evidence: "../core/slot-registry.ts:612",
   },
   {
     // The mobile shell moves this slot (inside #rightSidebar) into the console; body is no longer
@@ -387,7 +388,7 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../core/slot-registry.ts:381",
+    evidence: "../core/slot-registry.ts:612",
   },
 ];
 
@@ -537,7 +538,7 @@ export const INDEX_INLINE_SCRIPTS: readonly InlineScriptSpec[] = [
   },
   {
     id: "inline-10",
-    anchor: "navigator.serviceWorker.register('/service-worker.js')",
+    anchor: "navigator.serviceWorker.register('/service-worker.js'",
     line: 1628,
     role: "serviceWorker 注册（window load 之后）",
     mounts: [],
@@ -580,14 +581,18 @@ export const INDEX_INLINE_SCRIPTS: readonly InlineScriptSpec[] = [
   },
   {
     id: "inline-15",
-    anchor: "querySelector('.settings-cat-nav')",
+    // 2026-12-06：原先外置到 services/ui/settings-nav-init.js。那份实现与
+    // services/ui/settings/page.ts 的 initCatNav 是同一件事的两套（各自绑 .scn-item 点击、
+    // 各自写 cfw_settings_cat_v1、各自复位滚动），本次合并进 initCatNav 并删除该产物。
+    // 归属因此转到 settings.js 产物：锚点按那边的真实写法（dom.q 包装）重新登记，仍恰好命中一次。
+    anchor: "dom.q(dom.doc, \".settings-cat-nav\")",
     line: 1732,
     role: "设置页分类导航 init（横屏渐隐/scroll-snap，DCL 后生效）",
     mounts: [],
     observes: [],
     positionSensitive: false,
-    externalizable: true, externalizedAs: "services/ui/settings-nav-init.js",
-    note: "DCL 守卫；分类导航节点在 591 行",
+    externalizable: true, externalizedAs: "services/ui/settings.js",
+    note: "DCL 守卫；分类导航节点在 591 行。2026-12-06 已并入 settings/page.ts 的 initCatNav（原 settings-nav-init.js 删除）",
   },
   {
     id: "inline-16",

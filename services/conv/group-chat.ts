@@ -129,5 +129,5 @@ export function isGroupChatActive(inputs: {
 export function groupChatInjection(names: readonly string[], self: unknown): string {
   if (names.length < 2) return "";
   const speaker = self ? String(self) : "当前角色";
-  return "\n\n【群聊接力】当前是多人群聊,在场角色:" + names.join("、") + "。你只能以「" + speaker + "」的身份说话,绝不替别人代言。用户消息里若出现 @某人,主要是在对那个人说话。当你这句话明显在喊某个在场的人、或话题更适合交给在场的另一个人接时,就在整条回复的最末尾追加一个交棒标记 [next:对方名字](只能点在场的人,不能点自己);不需要交棒时就完全不要输出这个标记。该标记只放在最后,用方括号包裹。";
+  return "\n\n【群聊接龙】当前是多人群聊,在场角色:" + names.join("、") + "。你只能以「" + speaker + "」的身份说话,绝不替别人代言。用户消息里若出现 @某人,主要是在对那个人说话。当你这句话明显在喊某个在场的人、或话题更适合交给在场的另一个人接时,就在整条回复的最末尾追加一个交棒标记 [next:对方名字](只能点在场的人,不能点自己);不需要交棒时就完全不要输出这个标记。该标记只放在最后,用方括号包裹。";
 }

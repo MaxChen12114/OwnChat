@@ -5,8 +5,8 @@
   "identifier": "app.ownchat.desktop",
   "build": {
     "frontendDist": "host/runtime/public",
-    "beforeDevCommand": "node -e \"const fs=require('fs'),cp=require('child_process');const p=fs.existsSync('src-tauri/tauri.conf.json')?'tooling/stage-host.mjs':'../tooling/stage-host.mjs';const r=cp.spawnSync(process.execPath,[p],{stdio:'inherit'});process.exit(r.status||0)\"",
-    "beforeBuildCommand": "node -e \"const fs=require('fs'),cp=require('child_process');const p=fs.existsSync('src-tauri/tauri.conf.json')?'tooling/stage-host.mjs':'../tooling/stage-host.mjs';const r=cp.spawnSync(process.execPath,[p],{stdio:'inherit'});process.exit(r.status||0)\""
+    "beforeDevCommand": "node tooling/stage-host.mjs || node ../tooling/stage-host.mjs",
+    "beforeBuildCommand": "node tooling/stage-host.mjs || node ../tooling/stage-host.mjs"
   },
   "app": {
     "withGlobalTauri": true,
@@ -15,6 +15,7 @@
         "label": "main",
         "title": "OwnChat",
         "url": "index.html",
+        "create": false,
         "width": 1200,
         "height": 800,
         "minWidth": 360,

@@ -31,7 +31,7 @@ export const SETTINGS_CARDS: readonly SettingsCardStep[] = [
   { id: "mountDisplayCard", why: "字号/字体属于外观" },
   { id: "mountAppFxCard", why: "壳内特效档位（仅壳内出现）" },
   { id: "mountI18nCard", why: "界面语言" },
-  { id: "mountPanelToolsCard", why: "内容面板（GEO / 沙盘地址），外观分类尾卡" },
+  { id: "mountPanelToolsCard", why: "内容面板（工具目录动态清单），外观分类尾卡" },
   { id: "mountNeutralCard", why: "锁定态准则，与底座卡互斥显隐" },
   { id: "mountStateLayerCard", why: "角色状态层开关把手" },
   { id: "mountWebSearchCard", why: "联网搜索（Worker 代查）" },
@@ -40,6 +40,8 @@ export const SETTINGS_CARDS: readonly SettingsCardStep[] = [
   { id: "mountChatModeCard", why: "聊天模式卡" },
   { id: "mountAutopilotCard", why: "自动驾驶卡" },
   { id: "mountAgentToolsCard", why: "Agent 工具开关" },
+  // 2026-12-10：工作室模型 / 工作室协作两张卡从左栏「智能体控制台」承载（每会话日常操作，
+  // 不是配置一次的设置），本表随卡删除，步骤数 34 → 32。
   { id: "mountMultiAgentCard", why: "多智能体独立成卡" },
   { id: "mountDevToolsCard", why: "开发工具卡" },
   { id: "mountPersonaCard", why: "Persona 卡（M1）" },

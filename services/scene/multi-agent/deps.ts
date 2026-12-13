@@ -123,6 +123,8 @@ export interface SceneDom {
   byId(id: string): HTMLElement | null;
   make(tag: string): HTMLElement;
   body(): HTMLElement | null;
+  /** `document.readyState`: boot scripts are injected dynamically, so "already parsed" is common. */
+  readyState(): string;
   q(root: HTMLElement, selector: string): HTMLElement | null;
   all(root: HTMLElement, selector: string): HTMLElement[];
   on(el: HTMLElement, type: string, listener: () => void): void;
@@ -146,6 +148,8 @@ export interface SceneDeps {
   readonly dom: SceneDom;
   readonly win: SceneWin;
   readonly services: SceneServices;
+  /** Catalog lookup for the console's status labels and its two dialogs. */
+  t(key: string, params?: Record<string, unknown>): string;
 }
 
 /** A record value; used to read untrusted facades without an assertion. */
@@ -199,6 +203,14 @@ function elOf(value: unknown): HTMLElement | null {
  * @returns The dependency object the wiring hands to the scene product factory.
  */
 export function resolveSceneDeps(): SceneDeps {
+  const t = function (key: string, params?: Record<string, unknown>): string {
+    try {
+      const api = window.hostApi && window.hostApi.get ? window.hostApi.get("i18n") : null;
+      return api && typeof api.t === "function" ? String(api.t(key, params)) : key;
+    } catch (e) {
+      return key;
+    }
+  };
   const dom: SceneDom = {
     byId(id: string) {
       try {
@@ -212,6 +224,13 @@ export function resolveSceneDeps(): SceneDeps {
     },
     body() {
       return document.body || null;
+    },
+    readyState() {
+      try {
+        return document.readyState;
+      } catch (e) {
+        return "complete";
+      }
     },
     q(root: HTMLElement, selector: string) {
       try {
@@ -303,5 +322,5 @@ export function resolveSceneDeps(): SceneDeps {
     },
   };
 
-  return { dom: dom, win: win, services: services };
+  return { dom: dom, win: win, services: services, t: t };
 }

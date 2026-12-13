@@ -76,6 +76,13 @@ export const HOST_API_TARGETS: HostApiTargets & Record<string, string> = {
  */
 export const HOST_CONTRACTS = {
   abortCurrent: "__abortCurrent",
+  // Agent control console (2026-12-10): the left-sidebar surface for the two model-binding chains
+  // and the studio protocol. `provide` mirrors the facade into __agentControl; agents and tools
+  // open it by name through hostApi.get("agentControl").
+  agentControl: "__agentControl",
+  // Agent flow (2026-12-10, phase 3): the `run_agent_flow` tool shell. It owns no UI; the registry
+  // reads it by name during every turn's tool assembly.
+  agentFlow: "__agentFlow",
   agentEvents: "__agentEvents",
   agentImageBubble: "__agentImageBubble",
   agentPushImage: "__agentPushImage",
@@ -120,6 +127,7 @@ export const HOST_CONTRACTS = {
   messageList: "__messageList",
   mobileShell: "__mobileShell",
   modelCatalog: "__modelCatalog",
+  modelPool: "__modelPool",
   modelThink: "__modelThink",
   navHideReset: "__navHideReset",
   openSettingsCat: "__openSettingsCat",
@@ -159,6 +167,10 @@ export const HOST_CONTRACTS = {
   usageStats: "__usageStats",
   workflowRunner: "__workflowRunner",
   workflowSchema: "__workflowSchema",
+  crossConvTools: "__crossConvTools",
+  convClaims: "__convClaims",
+  convQueue: "__convQueue",
+  crossConvHop: "__crossConvHop",
 };
 
 /** Runtime name guard: narrows a string coming from JS to a contract name. */
@@ -192,6 +204,8 @@ export function isHostContractName(name: string): name is keyof typeof HOST_CONT
  * if a table target is not its own key, or if a service read bypasses `hostApi.service`.
  */
 export const SERVICE_CONTRACTS = {
+  agentCardsSvc: "agentCardsSvc",
+  agentGraphSvc: "agentGraphSvc",
   agentConsoleSvc: "agentConsoleSvc",
   AgentKernel: "AgentKernel",
   AgentLocalTools: "AgentLocalTools",
@@ -215,6 +229,7 @@ export const SERVICE_CONTRACTS = {
   backupCard: "backupCard",
   backupSvc: "backupSvc",
   bindEl: "bindEl",
+  botAvatar: "botAvatar",
   byoProviderSvc: "byoProviderSvc",
   cardShell: "cardShell",
   characterSvc: "characterSvc",

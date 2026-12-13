@@ -79,6 +79,12 @@ const GROUP_RULES: Array<[RegExp, string]> = [
   [/^(send_image$|generate_)/, "图像"],
   [/^(manage_|adjust_|speak$)/, "角色"],
   [/^(delegate_|convene_|invite_|whisper$)/, "多智能体"],
+  // Reporting-chain execution (2026-12-10): orchestration, but its own shell — keep it beside the
+  // other multi-agent tools in the directory.
+  [/^run_agent_flow$/, "多智能体"],
+  // Cross-conversation studio protocol (2026-12-06): every member names the target conversation,
+  // so they share one directory group rather than falling into 其他.
+  [/^(list_conversations|read_conversation|wait_for_conversation|send_to_conversation|interrupt_conversation|claim_scope|force_claim_scope|release_scope|list_claims|drain_incoming)$/, "会话"],
   [/^(web_|fetch_|search_|read_rss$)/, "联网"],
 ];
 

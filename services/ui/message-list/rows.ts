@@ -2,8 +2,12 @@
  * The row factory: one chat row as the renderer and the live turn path expect it.
  *
  * The structure is load-bearing (the whole chat CSS and every row-button/handler depends on it):
- * user rows put `.content` before `.avatar` and carry no reasoning block; AI rows put `.avatar`
- * first and get a collapsed `.reasoning-block` details whose summary is the linear thinking icon.
+ * every row is vertical — `.row-head` owns the avatar + speaker line, `.content` owns the bubble,
+ * the collapsed `.reasoning-block` and the stats. The avatar therefore sits ABOVE the bubble
+ * (2026-12-11 WorkBuddy layout) instead of indenting it from the side. AI rows put the avatar
+ * before the meta; user rows put the meta before the avatar (right-aligned) and carry no reasoning
+ * block. The bot avatar's emoji lives in `.bot-face` so the animated blob can be a sibling and
+ * textContent writes cannot erase it.
  * The row is inserted before the spacer, and inserting one while the user is near the bottom pulls
  * the view down.
  * @module services/ui/message-list/rows
@@ -61,12 +65,22 @@ export function createRowsPort(
     if (opts && opts.moderator) row.classList.add("moderator");
     const avatar = deps.make("div");
     avatar.className = "avatar " + (role === "user" ? "human" : "bot");
-    avatar.textContent = role === "user" ? "U" : "B";
+    if (role === "user") {
+      avatar.textContent = "U";
+    } else {
+      // The emoji is the no-JS fallback; bot-avatar.js paints the blob as a sibling `.ba`.
+      const face = deps.make("span");
+      face.className = "bot-face";
+      face.textContent = "B";
+      avatar.appendChild(face);
+    }
     const content = deps.make("div");
     content.className = "content";
     const meta = deps.make("div");
     meta.className = "meta";
     meta.textContent = role === "user" ? "User" : "Bot";
+    const head = deps.make("div");
+    head.className = "row-head";
     const bubble = deps.make("div");
     bubble.className = "bubble " + (role === "user" ? "user" : "ai");
     const stats = deps.make("div");
@@ -86,17 +100,18 @@ export function createRowsPort(
       details.appendChild(rtxt);
       reasoning = details;
     }
-    content.appendChild(meta);
+    if (role === "user") {
+      head.appendChild(meta);
+      head.appendChild(avatar);
+    } else {
+      head.appendChild(avatar);
+      head.appendChild(meta);
+    }
     if (reasoning) content.appendChild(reasoning);
     content.appendChild(bubble);
     content.appendChild(stats);
-    if (role === "user") {
-      row.appendChild(content);
-      row.appendChild(avatar);
-    } else {
-      row.appendChild(avatar);
-      row.appendChild(content);
-    }
+    row.appendChild(head);
+    row.appendChild(content);
     if (chatEl) {
       if (spacerEl) chatEl.insertBefore(row, spacerEl);
       else chatEl.appendChild(row);

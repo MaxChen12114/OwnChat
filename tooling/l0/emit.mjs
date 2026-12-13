@@ -52,6 +52,9 @@ export const WIRINGS = {
   // intentionally-silent catches. Boot row is the FIRST business module — every later wiring may
   // call `swallow` from inside a catch, and the dev console (early in the list) already does.
   "services/ui/swallow.ts": "tooling/l0/wiring/swallow.ts",
+  // Bot avatar (2026-12-11): one original animated blob + one rAF ticker for every `.avatar.bot`.
+  // Must exist before the first chat row is painted; the service also rescans on mutation.
+  "services/ui/bot-avatar.ts": "tooling/l0/wiring/bot-avatar.ts",
   // Platform port (B4): the only shell-name reader; must load before version-painter and every
   // other Tauri consumer in tooling/l0/scripts.json.
   "services/platform/tauri.ts": "tooling/l0/wiring/tauri.ts",
@@ -111,6 +114,9 @@ export const WIRINGS = {
   // B3（2026-11-14）：char-memory L3/L4 层并入 memory 域。T3-A（2026-11-28）：底座换 kb_* SQL，
   // 一次性 IDB 迁移与 v1 导入 UI 在接线层
   "services/memory/char-memory.ts": "tooling/l0/wiring/char-memory.ts",
+  // 2026-11-26 文件夹知识库：库实体 + 文件夹索引/增量同步 + 可见范围；接线拆成 kb/*.ts 四段，
+  // 宿主编在 tooling/l0/wiring/kb-library.ts。产物只挂 charMemory.lib（零新冻结名）。
+  "services/memory/kb-library.ts": "tooling/l0/wiring/kb-library.ts",
   // B1 chat 域（2026-11-14）：实现迁 services/chat/，冻结名在接线层继续挂
   "services/chat/retry.ts": "tooling/l0/wiring/retry.ts",
   "services/chat/request.ts": "tooling/l0/wiring/request.ts",
@@ -327,6 +333,11 @@ export const WIRINGS = {
   // SillyTavern preset import, card mapping both ways, PNG chunks, world-row summaries and the import
   // report here; the modal, three panes, file inputs and drag-and-drop in the wiring.
   "services/ui/prompt-editor.ts": "tooling/l0/wiring/prompt-editor.ts",
+  // Agent control console (2026-12-10): the left-sidebar surface for the two model-binding chains
+  // and the studio protocol. The pure row projections and the three panes live under
+  // services/ui/agent-control/; the adapter below is the only window reader. It replaces the two
+  // Settings cards that read the never-published `appFacade` and always showed an empty list.
+  "services/ui/agent-control.ts": "tooling/l0/wiring/agent-control.ts",
   // Roleplay checkpoint plan (2026-11-18): entry sorting, pre-restore arguments and the refusal
   // text; pure functions, bridged onto globalThis for the DOM glue in js/text/ui.
   "services/ui/roleplay-checkpoint-plan.ts": "tooling/l0/wiring/roleplay-checkpoint-plan.ts",
@@ -370,6 +381,21 @@ export const WIRINGS = {
   "services/agent/registry.ts": "tooling/l0/wiring/agent-registry.ts",
   // agent 域第七块砖（2026-11-15）：平级角色模型调用原语迁 services/agent/peer-calls.ts
   "services/agent/peer-calls.ts": "tooling/l0/wiring/agent-peer-calls.ts",
+  // 跨会话只读工具（2026-12-06）：一个 agent 看见别的会话——list/read/wait 三件。
+  "services/agent/cross-conv-tools.ts": "tooling/l0/wiring/cross-conv-tools.ts",
+  // 工作室认领协议（2026-12-06）：软认领 / 总监强制 / TTL。纯逻辑 + 一个 localStorage 端口。
+  "services/agent/conv-claims.ts": "tooling/l0/wiring/conv-claims.ts",
+  // 智能体卡片（2026-12-10）：可复用智能体的存储形态（id/name/model/capability/scope/prompt）。
+  // 纯解析 + 校验 + 一个 localStorage 端口；工具清单与模型池由接线按需注入，缺失=无法校验而非全拒。
+  "services/agent/agent-cards.ts": "tooling/l0/wiring/agent-cards.ts",
+  // 智能体汇报链（2026-12-10 阶段 3）：chain → workflow pack 编译 + run_agent_flow 工具。
+  // 编译纯函数读 schema 导出的步数/字符集常量（emit 桥到 globalThis）；接线只提供四个 getter。
+  "services/agent/agent-flow.ts": "tooling/l0/wiring/agent-flow.ts",
+  // 智能体编排图（2026-12-10 阶段 4）：画布坐标 + 边的存储层（cfw_agent_graph_v1）。
+  // 纯清洗/投影 + 一个 localStorage 端口；接线只读写原始字符串。
+  "services/agent/agent-graph.ts": "tooling/l0/wiring/agent-graph.ts",
+  // 跨会话投递队列（2026-12-06）：入队 + 跳数防环 + 回声去重。纯逻辑，无 wiring 需求。
+  "services/agent/conv-queue.ts": "tooling/l0/wiring/conv-queue.ts",
   // agent 域第八块砖（2026-11-15）：三个动作的编排（小会/耳语/上台）迁 services/agent/peer-actions.ts
   "services/agent/peer-actions.ts": "tooling/l0/wiring/agent-peer-actions.ts",
   // agent 域第九块砖（2026-11-17）：工具调用内核（注册表 + while 循环）迁 services/agent/agent-kernel.ts
@@ -436,7 +462,11 @@ export const WIRINGS = {
   "services/ui/think-level-map.ts": "tooling/l0/wiring/think-level-map.ts",
   "services/ui/sync-indicator.ts": "tooling/l0/wiring/sync-indicator.ts",
   "services/ui/welcome-greeting.ts": "tooling/l0/wiring/welcome-greeting.ts",
-  "services/ui/settings-nav-init.ts": "tooling/l0/wiring/settings-nav-init.ts",
+  // 2026-12-06 删除 services/ui/settings-nav-init.ts → wiring/settings-nav-init.ts 这条接线。
+  // 它与 services/ui/settings/page.ts 的 initCatNav 是同一件事的两套实现：各自绑 .scn-item
+  // 的点击、各自写 cfw_settings_cat_v1、各自复位滚动，于是 #settingsBtn 上挂着五个监听。
+  // 被删的这套没有 devOnly / voice 门控，只有「当前 tab 不可见就跳首个可见」与「切分类回顶部」；
+  // 这两个行为已并入 initCatNav（见该函数里 revalidateOnOpen 的注释）。
   "services/ui/sidebar-collapse.ts": "tooling/l0/wiring/sidebar-collapse.ts",
   // Cost log card (2026-11-16): bucket folding, the four windows and both HTML fragments here; the
   // slot mount, the three buttons and the facade/localStorage reads in the wiring.
@@ -556,6 +586,13 @@ export const WIRINGS = {
   "services/panel/tab-state.ts": "tooling/l0/wiring/tab-state.ts",
   "services/panel/panel-frame.ts": "tooling/l0/wiring/panel-frame.ts",
   "services/panel/panel-host.ts": "tooling/l0/wiring/panel-host.ts",
+  // External plugins (2026-12-05): the loader mounts a package fetched at runtime through the
+  // runtime host; the channel bridge turns a plugin's declarative channel into a normal
+  // `custom:` provider, so chat/model-fetch/sync/pricing need no new path. Loaded after the
+  // runtime kernel and providersSvc: both are read once at mount, and the loader must not sit in
+  // the parser-blocking boot line (its own boot waits for DOMContentLoaded).
+  "services/plugin/channels.ts": "tooling/l0/wiring/plugin-channels.ts",
+  "services/plugin/loader.ts": "tooling/l0/wiring/plugin-host.ts",
 };
 
 /**
@@ -567,6 +604,21 @@ export const WIRINGS = {
 export const CORE_WIRINGS = {
   "core/host-api.compat.ts": "tooling/l0/wiring/host-api-compat.ts",
   "core/slot-registry.ts": "tooling/l0/wiring/slot-registry.ts",
+  // External plugins (2026-12-05): the capability-id universe and the trust gate plugin loading
+  // consults. Both are pure tables/functions, so the browser runs the same admission judgement the
+  // build did — there is no second, weaker copy of the rules.
+  "core/capability.ts": "tooling/l0/wiring/capability.ts",
+  // DSH client half (2026-12-05): the browser-side seam — module loader + slots + locale, the
+  // slot-name → page-anchor mapping, and the one-key boot that mounts whichever packages have a
+  // browser half. Three files because each has a different owner: protocol, layout, startup.
+  "services/plugin/dsh-client-mount.ts": "tooling/l0/wiring/dsh-client-mount.ts",
+  "services/plugin/dsh-client-boot.ts": "tooling/l0/wiring/dsh-client-boot.ts",
+  // DSH plugin tool bridge (2026-12-06): the page-side half that turns the Node host's tool list
+  // into page tools and forwards calls back over HTTP. Its own artifact, not a fragment of
+  // services/chat/app.ts — that slice runs 21 lines under its ratchet, and this is transport code,
+  // not chat-domain glue. The turn reads `window.pluginTools` exactly like toolRuntimeSvc.
+  "services/plugin/plugin-tools.ts": "tooling/l0/wiring/plugin-tools.ts",
+  "core/trust-gate.ts": "tooling/l0/wiring/trust-gate.ts",
   // Unified storage port (T2): the DbPort contract + wire codec (the wire format belongs to this
   // seam, which is why `db.ts` stays in core/ and not in lib/), plus the runtime kernel's first
   // boot consumer (the facade provides `db` into a root context).
@@ -647,6 +699,33 @@ export const PLAIN_SOURCES = {
  *   · check-types 走真模块解析，照常逐文件检查；tsconfig include 的 services/** 已覆盖片段。
  */
 export const SOURCE_PARTS = {
+  // Chat appearance (2026-12-06): the typography constants (font-size range, family length cap,
+  // text-effect whitelist) are a fragment of this artifact, not a third one. Two artifacts would
+  // mean two boot entries and two snapshots of the same numbers — exactly the drift this change
+  // removes. The fragment's exports are stripped to plain declarations inside this IIFE.
+  "services/ui/chat-appearance.ts": [
+    "services/ui/chat-appearance-rules.ts",
+  ],
+  // DSH client mount (2026-12-05): the React loader is a fragment of the mount, not a separate
+  // artifact. They are one concern — "get React in place, then run the entry" — and splitting them
+  // into two classic scripts would mean two boot-line entries plus a window contract between them
+  // for no benefit. The fragment's exports are stripped to plain declarations and stay inside the
+  // mount's IIFE; the mount refers to them by name.
+  // The client half's three modules travel as ONE artifact. They are a single concern (mount a DSH
+  // client plugin) split into files for readability; emitting them separately would mean three boot
+  // -line entries plus a window contract between them, and every cross-module value import would
+  // leave a `.ts` specifier in the classic artifact. The stripper removes imports that point inside
+  // the set, so the fragments share one IIFE scope and refer to each other by name.
+  "services/plugin/dsh-client-mount.ts": [
+    "services/plugin/dsh-client-host.ts",
+    "services/plugin/dsh-react-loader.ts",
+  ],
+  // The boot orchestrator and the slot mapping travel together for the same reason: the mapping is
+  // pure data plus a placement walk that nothing else reads, and separating them would add a window
+  // contract for a 200-line table.
+  "services/plugin/dsh-client-boot.ts": [
+    "services/plugin/dsh-slot-hosts.ts",
+  ],
   // Chat engine: the host is assembly only; the seven domain factories live beside it. The value
   // imports between them are stripped the same way as sync's fragments, and the adapter in
   // tooling/l0/wiring/app.ts stays the only window reader.
@@ -657,6 +736,7 @@ export const SOURCE_PARTS = {
     "services/chat/app/turn.ts",
     "services/chat/app/ui.ts",
     "services/chat/app/agent.ts",
+    "services/chat/app/model-pick.ts",
     "services/chat/app/send.ts",
     "services/chat/app/relay.ts",
     "services/chat/app/input.ts",
@@ -664,6 +744,13 @@ export const SOURCE_PARTS = {
   // Settings panel: the page shell and the per-domain card factories. The host keeps the page rules
   // and the assembly; every card module takes the SettingsDeps object.
   "services/ui/settings.ts": [
+    // 2026-12-06：排版常量权威（字号区间/字体上限/特效白名单）作为片段拼进来。
+    // 为什么必须拼而不是「各自 import」：本发射器只剥 import type，值 import 会被原样带进
+    // classic 产物（装载即 SyntaxError）；拼接集内的值依赖靠「同作用域按名字引用」解决，
+    // 所以权威必须物理进入这两处拼接集（settings.ts 与 chat-appearance.ts），不能当成
+    // 第三个独立 artifact —— 那会多一个 boot 清单项，且两者各自持有一份快照。
+    "services/ui/chat-appearance-rules.ts",
+    "services/ui/settings-panel-tools.ts",
     "services/ui/settings/deps.ts",
     "services/ui/settings/page.ts",
     "services/ui/settings/appearance.ts",
@@ -725,6 +812,26 @@ export const SOURCE_PARTS = {
     "services/ui/prompt-editor/preset-pane.ts",
     "services/ui/prompt-editor/character-pane.ts",
     "services/ui/prompt-editor/world-pane.ts",
+  ],
+  // Agent control console: the host keeps the frozen `ac*` bridge (one declaration per public
+  // rule) and the mount; deps is the only platform reader, then the state, the icons/tabs, the pure
+  // projections, the shared fields, the modal shell and the three surviving panes. The adapter in
+  // tooling/l0/wiring/agent-control.ts stays the only window reader.
+  "services/ui/agent-control.ts": [
+    "services/ui/agent-control/deps.ts",
+    "services/ui/agent-control/state.ts",
+    "services/ui/agent-control/ui.ts",
+    "services/ui/agent-control/rules.ts",
+    "services/ui/agent-control/fields.ts",
+    "services/ui/agent-control/shell.ts",
+    // 2026-12-12: 工作会话 folded into 智能体 and 工作室协作 into 编排图; the two retired panes
+    // (work-pane / studio-pane) are gone, and the flow pane now owns the chain/director/claims.
+    "services/ui/agent-control/character-pane.ts",
+    "services/ui/agent-control/agents-pane.ts",
+    // The canvas: flow-pane imports the pure canvas factory by value, so the canvas has to be
+    // concatenated BEFORE the pane (parts share one IIFE scope; emit strips the matching imports).
+    "services/ui/agent-control/flow-canvas.ts",
+    "services/ui/agent-control/flow-pane.ts",
   ],
   "services/data/sync.ts": [
     "services/data/sync-context.ts",
@@ -823,6 +930,14 @@ export const SOURCE_PARTS = {
   // Message list: the spacer/near-bottom/tool-turn/row-decision rules stay in the host; the scroll
   // port, the row factory, the session restore loop and the `create(host)` assembly are typed
   // factories one directory down. deps.ts is the only document/layout/contract reader in the slice.
+  // Bot avatar (2026-12-11): one original SVG + spring rules, assembled into the service the
+  // row factory / typing row / image bubbles all reach through hostApi.
+  "services/ui/bot-avatar.ts": [
+    "services/ui/bot-avatar/deps.ts",
+    "services/ui/bot-avatar/markup.ts",
+    "services/ui/bot-avatar/rules.ts",
+    "services/ui/bot-avatar/product.ts",
+  ],
   "services/ui/message-list.ts": [
     "services/ui/message-list/deps.ts",
     "services/ui/message-list/scroll.ts",
@@ -882,6 +997,7 @@ export const SOURCE_PARTS = {
     "services/ui/composer/send-button.ts",
     "services/ui/composer/keyboard.ts",
     "services/ui/composer/mention.ts",
+    "services/ui/composer/phone.ts",
     "services/ui/composer/voice.ts",
   ],
   // Agent process panel: the host keeps the rules and the assembly; the stylesheet, the glyphs, the
@@ -1032,12 +1148,14 @@ export const SOURCE_PARTS = {
     "services/media/tts/ui.ts",
   ],
   // Theme: the host keeps the rule tables; the mixer state, the dual-deck Web Audio mixer, the
-  // style/DOM apply and the settings rows live one directory down. The adapter publishes
-  // `themeSvc` and provides `ambient` — the pure export bridge is unchanged.
+  // background field, the style/DOM apply and the settings rows live one directory down. The
+  // adapter publishes `themeSvc` and provides `ambient` — the pure export bridge is unchanged.
   "services/ui/theme.ts": [
+    "services/ui/theme/effects.ts",
     "services/ui/theme/deps.ts",
     "services/ui/theme/state.ts",
     "services/ui/theme/mixer.ts",
+    "services/ui/theme/field.ts",
     "services/ui/theme/style.ts",
     "services/ui/theme/settings-ui.ts",
   ],
@@ -1337,6 +1455,197 @@ export function artifactPathOf(tsPath) {
 }
 
 /**
+ * 以 ESM（`type="module"`）形态发射的产物登记 —— **单一真源**。
+ *
+ * 为什么需要它（2026-12-07）：`services/**` 的产物默认是 IIFE 经典脚本，因此**不能写值 import**
+ * （`import { x } from "./y"`）：剥不掉、带进产物、装载即 SyntaxError。这条约束把每个模块的
+ * 依赖都逼进 `window.hostApi` 注册表，于是「一个 deps.ts 背 54 个隐性依赖」。改成 module 后
+ * 值 import 合法、依赖回到静态图，且浏览器的模块缓存天然保证单例（不会像 esbuild bundle 那样
+ * 重复实例化有状态服务）。
+ *
+ * 已实测的两条前提（2026-12-07，真机 IAB）：
+ *   1. `type="module"` 与 `defer` 经典脚本**同队列、按文档顺序执行**（A-classic → B-module →
+ *      C-classic），所以单个产物改 module 不会打乱 boot 顺序，可以渐进迁移；
+ *   2. ESM 产物同时写全局（双轨）时，经典消费者照旧能读 `window.<name>`。
+ *
+ * 迁移姿势：把源路径加进这个集合 → emit 产出「保留 export + 重写 import 路径 + 不包 IIFE +
+ * 末尾 bridge 全局」的产物 → build.mjs 读同一集合输出 `t: "module"`。
+ */
+export const MODULE_ARTIFACTS = new Set([
+  // 第一批：全部「无 SOURCE_PARTS」的产物（142 个）。有片段的 66 个暂留 classic ——
+  // 片段依赖「同一 IIFE 作用域按名字互引」，改成 module 要换真 import，属下一阶段。
+  "core/capability.ts",
+  "core/db.ts",
+  "core/host-api.compat.ts",
+  "core/slot-registry.ts",
+  "core/trust-gate.ts",
+  "lib/db-search.ts",
+  "lib/dom.ts",
+  "lib/escape.ts",
+  "lib/zip-read.ts",
+  "lib/zip-write.ts",
+  "services/agent/agent-kernel.ts",
+  "services/agent/agent-local-tools.ts",
+  "services/agent/ambient-tools.ts",
+  "services/agent/call-loop.ts",
+  "services/agent/council-tools.ts",
+  "services/agent/env-context.ts",
+  "services/agent/events.ts",
+  "services/agent/job-tools.ts",
+  "services/agent/peer-actions.ts",
+  "services/agent/peer-calls.ts",
+  "services/agent/playback.ts",
+  "services/agent/registry.ts",
+  "services/agent/skills-import.ts",
+  "services/agent/source-tools.ts",
+  "services/agent/story.ts",
+  "services/agent/text-search.ts",
+  "services/agent/tool-runtime.ts",
+  "services/agent/trace-boot.ts",
+  "services/agent/trace.ts",
+  "services/agent/turn-runtime.ts",
+  "services/agent/turn.ts",
+  "services/agent/workflow-runner.ts",
+  "services/agent/workflow-schema.ts",
+  "services/auth/token.ts",
+  "services/chat/compact.ts",
+  "services/chat/context.ts",
+  "services/chat/doc-extract.ts",
+  "services/chat/markdown.ts",
+  "services/chat/model-caps.ts",
+  "services/chat/pipeline.ts",
+  "services/chat/reasoning.ts",
+  "services/chat/request.ts",
+  "services/chat/retry.ts",
+  "services/chat/system-prompts.ts",
+  "services/chat/text-format.ts",
+  "services/chat/turn-events.ts",
+  "services/chat/turn-plan.ts",
+  "services/conv/app-mode.ts",
+  "services/conv/auto-relay.ts",
+  "services/conv/autoname.ts",
+  "services/conv/group-chat.ts",
+  "services/conv/lifecycle.ts",
+  "services/conv/store.ts",
+  "services/conv/summary.ts",
+  "services/cost/ledger.ts",
+  "services/data/chat-realtime.ts",
+  "services/data/chat-stream.ts",
+  "services/data/lorebook.ts",
+  "services/data/presets.ts",
+  "services/data/prompt-profile.ts",
+  "services/image/cache.ts",
+  "services/image/channels.ts",
+  "services/image/chat.ts",
+  "services/image/portrait.ts",
+  "services/image/quota.ts",
+  "services/local/local-exec-tools.ts",
+  "services/local/service-manager.ts",
+  "services/media/cloud-tts.ts",
+  "services/memory/auto-write.ts",
+  "services/memory/config.ts",
+  "services/model-router/model-catalog.ts",
+  "services/model-router/model-think.ts",
+  "services/model-router/provider-merge.ts",
+  "services/model-router/providers.ts",
+  "services/panel/tab-state.ts",
+  "services/platform/db-d1.ts",
+  "services/platform/db-http.ts",
+  "services/platform/db-node.ts",
+  "services/platform/db-tauri.ts",
+  "services/platform/db.ts",
+  "services/platform/endpoints.ts",
+  "services/platform/tauri.ts",
+  "services/plugin/channels.ts",
+  "services/plugin/loader.ts",
+  "services/plugin/plugin-tools.ts",
+  "services/policy/registry-adapter.ts",
+  "services/policy/tool-mode.ts",
+  "services/policy/tool-policy.ts",
+  "services/policy/tool-search.ts",
+  "services/sandbox/views.ts",
+  "services/save-file.ts",
+  "services/session/store.ts",
+  "services/sync/char-sync-merge.ts",
+  "services/sync/chat-events.ts",
+  "services/tools/agent/cards/index.ts",
+  "services/tools/agent/character/index.ts",
+  "services/tools/agent/choices/index.ts",
+  "services/tools/agent/cost/index.ts",
+  "services/tools/agent/history/index.ts",
+  "services/tools/agent/image/index.ts",
+  "services/tools/agent/skill/index.ts",
+  "services/tools/agent/speak/index.ts",
+  "services/tools/agent/subagent/index.ts",
+  "services/tools/agent/theme/index.ts",
+  "services/tools/agent/video/index.ts",
+  "services/ui/android-mark.ts",
+  "services/ui/bind.ts",
+  "services/ui/feedback.ts",
+  "services/ui/fishbowl-cta.ts",
+  "services/ui/history-tree.ts",
+  "services/ui/left-sidebar-toggle.ts",
+  "services/ui/roleplay-checkpoint-plan.ts",
+  "services/ui/settings-agent-tools.ts",
+  "services/ui/settings-appearance.ts",
+  "services/ui/settings-autoname.ts",
+  "services/ui/settings-background.ts",
+  "services/ui/settings-base-id.ts",
+  "services/ui/settings-card-order.ts",
+  "services/ui/settings-card.ts",
+  "services/ui/settings-cat-nav.ts",
+  "services/ui/settings-custom-pricing.ts",
+  "services/ui/settings-deepseek-kit.ts",
+  "services/ui/settings-dev-tools.ts",
+  "services/ui/settings-footer-keeper.ts",
+  "services/ui/settings-gen-params.ts",
+  "services/ui/settings-multi-agent.ts",
+  "services/ui/settings-orphan-observer.ts",
+  "services/ui/settings-persona.ts",
+  "services/ui/settings-personalize.ts",
+  "services/ui/settings-reply-style.ts",
+  "services/ui/settings-toggles.ts",
+  "services/ui/settings-web-search.ts",
+  "services/ui/sidebar-collapse.ts",
+  "services/ui/stage-tools.ts",
+  "services/ui/swallow.ts",
+  "services/ui/sync-indicator.ts",
+  "services/ui/think-level-map.ts",
+  "services/ui/tool-mode-card.ts",
+  "services/ui/tools-pages.ts",
+  "services/ui/version-painter.ts",
+  "services/ui/welcome-greeting.ts",
+  "services/usage/stats.ts",
+]);
+
+/**
+ * 源里的 import 说明符 → 产物里可解析的 URL。
+ *
+ * 源与产物不在同一目录层级（`lib/x.ts` 的产物在 `public/shared/lib/x.js`），所以源的相对
+ * 路径在产物里会解析到错的文件。这里解析成源绝对路径，再用 {@link artifactPathOf} 求产物路径，
+ * 最后转成站点绝对 URL —— 绝对 URL 不依赖产物自身位置，永远不会错。
+ *
+ * @param sourceRel - 发起 import 的源文件（仓根相对，正斜杠）。
+ * @param specifier - 形如 `./a`、`../b/c`、`../../../lib/escape` 的相对说明符。
+ * @returns 站点绝对 URL（如 `/shared/lib/escape.js`）；解析不了的返回 undefined，由调用方保留原样。
+ */
+export function artifactSpecifierOf(sourceRel, specifier) {
+  if (!specifier.startsWith(".")) return undefined;
+  const resolved = path.posix.normalize(
+    path.posix.join(path.posix.dirname(sourceRel), specifier),
+  );
+  const withExt = /\.ts$/.test(resolved) ? resolved : resolved + ".ts";
+  const candidates = [withExt, resolved + "/index.ts"];
+  for (const cand of candidates) {
+    if (!fs.existsSync(path.join(ROOT, cand))) continue;
+    const artifactAbs = artifactPathOf(cand);
+    const rel = path.relative(path.join(ROOT, "public"), artifactAbs).split(path.sep).join("/");
+    return "/" + rel;
+  }
+  return undefined;
+}
+
+/**
  * 本发射器「拥有」的全部 public/ 产物（仓根相对路径，正斜杠）。
  *
  * 存在的理由：门禁要回答「public/ 下这份 .js 是谁生产的」。让门禁自己再写一份 TS→产物映射，
@@ -1398,22 +1707,39 @@ function emitPlainOne(tsPath) {
  * 守卫：接线是 classic 脚本，剥离后残留顶层 import/export 就是装载即 SyntaxError。这里 fail-closed
  * 点名文件，而不是等语法门去猜产物里的哪一段坏了。
  */
-function readWiringSource(rel) {
-  const raw = fs.readFileSync(path.join(ROOT, rel), "utf8");
-  // .js 保留原样读取：迁移完成前旧登记项仍能发射（这条分支不剥类型，避免改变历史产物字节）。
-  if (!rel.endsWith(".ts")) return raw.replace(/\s*$/, "\n");
-  let stripped = stripTypeScriptTypes(raw, { sourceMap: false });
+function readWiringRaw(rel) {
+  return fs.readFileSync(path.join(ROOT, rel), "utf8");
+}
+
+/** 剥离一段接线文本的类型面并执行 classic 守卫。WIRING_PARTS 必须在**拼接后**调用一次：
+ * 片段各自是半个 IIFE（00-core 只开、宿主只关），单独喂给剥离器是语法错误。 */
+function stripWiringText(raw, rel) {
+  const stripped = stripTypeScriptTypes(raw, { sourceMap: false });
   if (/^[ \t]*(?:import|export)\b/m.test(stripped)) {
     throw new Error(`接线 ${rel} 剥离后仍含顶层 import/export：接线只能用可擦除的类型语法`);
   }
   return stripped.replace(/[^\S\r\n]+$/gm, "").replace(/\s*$/, "\n");
 }
 
+function readWiringSource(rel) {
+  const raw = readWiringRaw(rel);
+  // .js 保留原样读取：迁移完成前旧登记项仍能发射（这条分支不剥类型，避免改变历史产物字节）。
+  if (!rel.endsWith(".ts")) return raw.replace(/\s*$/, "\n");
+  return stripWiringText(raw, rel);
+}
+
 /** TS → classic：剥类型 → 去顶层 export 前缀 → 接线文件，整体包进一个 IIFE。
  * SOURCE_PARTS 命中的宿主先拼源片段（见登记表处的拼接语义），装配面与出域名单不变。 */
 function emitOne(tsPath) {
   if (!stripTypeScriptTypes) throw new Error("本 Node 没有 stripTypeScriptTypes（需 22.13+）");
+  // 2026-12-07：ESM 形态。第一批只支持「无 SOURCE_PARTS」的单文件产物——片段拼接依赖
+  // 「同一 IIFE 作用域按名字互引」，改成 module 后必须换成真 import，那是另一套改写规则。
+  // 有片段却登记为 module 视为配置错误，fail-closed。
+  const isModule = MODULE_ARTIFACTS.has(tsPath);
   const sourceParts = SOURCE_PARTS[tsPath];
+  if (isModule && sourceParts !== undefined) {
+    throw new Error(`MODULE_ARTIFACTS 暂不支持带 SOURCE_PARTS 的产物：${tsPath}`);
+  }
   const chunksOf = sourceParts !== undefined ? [tsPath].concat(sourceParts) : [tsPath];
   // 拼接集内模块的基名集合：值 import 只剥指向这些模块的行，剥不动的不碰（留给语法门报错）。
   // 基名比较而不是整段说明符：片段可以住在子目录里，`./settings/agent` 与同目录的
@@ -1445,7 +1771,19 @@ function emitOne(tsPath) {
     // 作者风格约定：字符串/注释里不得出现行首的 "export const|let|var|function|class"。
     // `async function` 也是值导出：此前漏剥会在 classic 产物里留下 export 关键字
     // （装载即 SyntaxError——语法门抓得住，但先坏在测试装载）。
-    stripped = stripped.replace(/^export (?=(?:async\s+)?(?:const|let|var|function|class)\b)/gm, "");
+    // ESM 产物例外：export 必须保留，那正是它的公开面。
+    if (!isModule) stripped = stripped.replace(/^export (?=(?:async\s+)?(?:const|let|var|function|class)\b)/gm, "");
+    // ESM 产物：把值 import 的说明符改写成站点绝对 URL。源与产物层级不同（lib/x.ts 的产物在
+    // public/shared/lib/x.js），照抄源的相对路径会解析到错的文件。改写不了的原样保留，语法门会报。
+    if (isModule) {
+      stripped = stripped.replace(
+        /^([ \t]*import\s[^;]*?\bfrom\s*)(['"])((?:\.{1,2}\/)[\w.$/-]+)\2([ \t]*;?[ \t]*)$/gm,
+        (line, head, quote, spec, tail) => {
+          const url = artifactSpecifierOf(rel, spec);
+          return url === undefined ? line : head + quote + url + quote + tail;
+        },
+      );
+    }
     // SOURCE_PARTS：剥掉指向拼接集内模块的**单行值 import**（import type 已被剥离器整行擦掉）。
     // 剥成空行而不是删行：保持各片段行号与源文件对齐，报错栈可追。
     if (sourceParts !== undefined) {
@@ -1473,7 +1811,8 @@ function emitOne(tsPath) {
     for (const rel of parts) {
       if (!fs.existsSync(path.join(ROOT, rel))) throw new Error(`服务 ${tsPath} 的接线片段缺失：${rel}`);
     }
-    wiring = parts.map(readWiringSource).join("\n");
+    // 先拼后剥：片段是半个 IIFE / 半个函数体，单独剥离会报语法错（2026-12-08 起片段也是 .ts）。
+    wiring = stripWiringText(parts.map(readWiringRaw).join("\n"), wiringRel);
   } else {
     wiring = readWiringSource(wiringRel);
   }
@@ -1483,6 +1822,19 @@ function emitOne(tsPath) {
   // 返回 null 判「不是对象」，被返回 {} 的版本盖掉后世界书导入静默返回 0 条。
   // 接线文件与工厂同处一个作用域，所以闭包取工厂不受影响；接线自带的 IIFE 保留（幂等）。
   const bridge = exportedNames.map((n) => "globalThis." + n + " = " + n + ";").join("\n");
+  if (isModule) {
+    // ESM 形态（2026-12-07）：不包 IIFE —— `export` 必须留在顶层才是模块的公开面。
+    // 接线文件与 bridge 都保留，构成「双轨」：ESM 消费者 import，经典消费者读全局。
+    // 这也是渐进迁移的前提——先让一个产物变成 module，其他 classic 产物照旧通过 window 访问它。
+    // 实测（真机 IAB）：type="module" 与 defer 经典脚本同队列、按文档顺序执行，顺序不变。
+    return (
+      body.replace(/\s*$/, "\n") +
+      "\n" +
+      wiring +
+      (bridge === "" ? "" : "\n" + bridge) +
+      "\n"
+    );
+  }
   return (
     "(function () {\n" +
     body.replace(/\s*$/, "\n") +

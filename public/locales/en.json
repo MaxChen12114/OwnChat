@@ -7,7 +7,10 @@
   "common": {
     "confirm": "Continue?",
     "unknownReason": "unknown reason",
-    "unknownError": "unknown error"
+    "unknownError": "unknown error",
+    "cancel": "Cancel",
+    "close": "Close",
+    "listSeparator": ", "
   },
   "oobe": {
     "title": "Welcome to OwnChat",
@@ -95,9 +98,11 @@
     "done": "Done"
   },
   "settings": {
+    "card": {
+      "more": "About"
+    },
     "memory": {
       "title": "Character memory",
-      "intro": "The character extracts long-term memory from the conversation (L1 events / L2 conclusions) and recalls it by topic when building a reply; matching knowledge-base documents ride along with the request. Everything lives in the unified store (local SQLite / self-hosted D1) and <b>follows the host's sync</b>. With the master switch off, nothing is extracted or injected.",
       "enabled": "Enable character memory",
       "vecEnabled": "Enable vector recall (loads a local embedding model on first use; off means keyword/entity matching only)",
       "recallK": "Recall count",
@@ -106,25 +111,21 @@
       "injectChunksHint": "Maximum knowledge-base chunks",
       "injectChars": "Knowledge characters",
       "injectCharsHint": "Total character budget for knowledge chunks",
-      "autoWrite": "Write memory after every turn (one extra extraction call per turn, billed)",
-      "tip": "Auto-write is off by default: with it on, every completed turn sends one extra extraction request (billed to your model account). The vector leg loads its model only the first time you enable it, and falls back to keyword search if that fails."
+      "autoWrite": "Write memory after every turn (one extra extraction call per turn, billed)"
     },
     "compact": {
       "title": "Context compaction",
-      "intro": "Long conversations trigger automatic compaction: early messages are folded into a story summary and later requests carry the summary plus the last few turns verbatim. Either trigger is enough — the message count reaching its threshold, or the conversation's estimated tokens reaching a share of the context window. <b>Summaries are stored per conversation</b> and never leak into another one.",
       "enabled": "Enable automatic compaction",
       "trigger": "Trigger at",
       "triggerHint": "Compact at this many messages (10-200)",
       "keep": "Keep",
       "keepHint": "Recent messages kept verbatim (2-50)",
       "ratio": "Watermark",
-      "ratioHint": "Share of the context window (0.3-0.95, default 0.7)",
-      "tip": "A successful compaction calls the summary model once (it costs money). A lower ratio compacts earlier and saves more context, but drops the original text sooner; conversations under 5 messages never trigger."
+      "ratioHint": "Share of the context window (0.3-0.95, default 0.7)"
     },
     "deploy": {
       "card": {
         "title": "Deploy",
-        "intro": "Deploy OwnChat to your own Cloudflare Worker or VPS (Docker + Caddy TLS); the host profile is written back when the run finishes.",
         "target": "Target host",
         "preview": "Preview commands",
         "run": "Start deploy",
@@ -159,7 +160,7 @@
         "stepFailed": "A step failed and the run stopped",
         "aborted": "Cancelled",
         "invalid": "The deploy pack or the inputs are invalid",
-        "other": "Deploy finished ({reason})",
+        "other": "Deployment finished",
         "otherUnknown": "Deploy finished (unknown reason)",
         "detail": ": {error}"
       },
@@ -256,12 +257,10 @@
     "backup": {
       "card": {
         "title": "Data backup",
-        "intro": "Packs the unified store — session events, messages, summaries, character cards, memory, knowledge base, workspaces, attachments and the gallery — into one ZIP. API keys, UI settings and sync cursors are not included. Importing replaces local data and rebuilds the message index from the event log.",
         "includeKv": "Also export the local hot window (native_kv; secret, settings and sync-cursor namespaces are skipped automatically)",
         "export": "Export backup",
         "import": "Import backup",
-        "reading": "Reading local data size…",
-        "tip": "Export a current backup before importing. A table over 500,000 rows or 200 MB is refused outright (never silently truncated); a failed import rolls back to the pre-import data."
+        "reading": "Reading local data size…"
       },
       "progress": {
         "counter": " ({done}/{total})",
@@ -300,6 +299,497 @@
         "cancel": "Cancel"
       },
       "dialogTitle": "Data backup"
+    },
+    "agent": {
+      "multiAgent": {
+        "delegate": "Sub-agent delegation (let the main agent dispatch sub-tasks)",
+        "meeting": "Character deliberation (consult characters privately; nothing enters the timeline)",
+        "invite": "Character speaking (let a character reply directly in the timeline)",
+        "meetingGroup": "Deliberation",
+        "meetMaxLabel": "Max characters",
+        "meetMaxTitle": "Maximum characters per deliberation; each character is a separate billed call.",
+        "meetRoundsLabel": "Rounds",
+        "meetRoundsTitle": "At 2, participants in the second round see each other's conclusions and must add to or challenge them; the cost roughly doubles.",
+        "ctxLabel": "Context messages",
+        "ctxTitle": "Number of context messages each character carries when deliberation reads the chat history; 0 includes everything, and more messages cost more.",
+        "desc": "Multi-agent orchestration: character cards act as peer agents; sub-agents are created per task and reclaimed afterwards.",
+        "tip": "Cost: character deliberation and sub-agent calls are billed per invocation."
+      },
+      "devTools": {},
+      "workMode": {
+        "roundsLabel": "Rounds",
+        "roundsPlaceholder": "Unlimited",
+        "roundsTitle": "Maximum tool round-trips within one reply. Leave blank or enter 0 for no limit; the effective cap is 1000.",
+        "roundsHint": "Blank means no limit; enter 1 to 1000 to cap tool rounds in one reply. Changes take effect the next time an agent starts.",
+        "toolsCore": "Offer choices / load skills / edit character cards / send images / affinity / speech, plus multi-agent orchestration (sub-agent delegation / character deliberation / character speaking, see the Multi-agent orchestration card). File and web tools are available in both profiles.",
+        "toolsFull": "Adds lorebooks / instruction modules / theme switching / model switching / settings / the editor / cost lookup / video-story generation on top of Core. Video stories run for one to two hours and need the page open — enable this profile only temporarily."
+      },
+      "rpCaps": {
+        "label": "RP capabilities",
+        "hint": "Roleplay characters start with read-only capabilities. Check a group to enable all its tools from the next turn.",
+        "groupSuffix": " (default: {count, plural, one{# read-only tool} other{# read-only tools}})"
+      },
+      "genParams": {
+        "hint": "Blank is the recommended state. With thinking enabled, max_tokens is also consumed by reasoning tokens; too small a value truncates or empties the reply, and 8192 is recommended for long-form writing. Temperature 0 does not mean more accurate and tends to repeat in long conversations; if a new provider errors, clear or lower this value."
+      }
+    },
+    "appearance": {
+      "topbar": {},
+      "background": {},
+      "theme": {},
+      "ambient": {},
+      "fx": {},
+      "language": {},
+      "panel": {
+        "listTitle": "Mounted content services",
+        "empty": "No configurable content services are mounted yet",
+        "open": "Open",
+        "externalLabel": "External content source",
+        "externalPlaceholder": "https://… (blank = not configured)",
+        "externalTip": "This device only; blank means not configured. After saving, the right column reloads that source.",
+        "save": "Save",
+        "clear": "Clear"
+      },
+      "autoname": {}
+    },
+    "base": {
+      "neutral": {},
+      "version": {},
+      "registry": {},
+      "webSearch": {},
+      "persona": {}
+    },
+    "chat": {
+      "state": {},
+      "replyStyle": {},
+      "display": {},
+      "auth": {},
+      "sync": {},
+      "history": {},
+      "personalize": {},
+      "autopilot": {}
+    },
+    "images": {
+      "style": {},
+      "key": {},
+      "quota": {},
+      "portrait": {},
+      "cache": {},
+      "album": {},
+      "cloudTts": {}
+    },
+    "models": {
+      "deepseekKit": {},
+      "byo": {
+        "storageTitle": "Key storage",
+        "storageBody": "Preset provider keys live in the server Worker; this page shows only connection status. Custom providers accept any OpenAI-compatible endpoint, and their API keys sync with your account to your Cloudflare KV."
+      },
+      "pricing": {}
+    },
+    "costLog": {},
+    "skills": {},
+    "imageChannels": {
+      "requirementsTitle": "Connectivity",
+      "requirementsBody": "The built-in Gitee preset is relayed through this site's proxy. Custom providers connect directly from the browser, so both the provider and local ComfyUI must allow CORS. API keys sync with your account to your Cloudflare KV."
     }
+  },
+  "civ": {
+    "war": {
+      "selfTarget": "Cannot declare war on yourself",
+      "alreadyAtWar": "The parties are already at war",
+      "ceasefireDeclare": "Cannot redeclare war during a ceasefire. Wait for it to expire or sign peace first.",
+      "casusBelliNotMet": "Casus belli not met: {id}",
+      "noCasusBelli": "No valid casus belli",
+      "missing": "War not found",
+      "notActive": "The war is not active",
+      "battleThisTurn": "A battle already happened this turn",
+      "partyMissing": "One side of the war no longer exists",
+      "armyTooSmall": "The attacker has too few troops (at least {min} required)",
+      "ended": "The war has ended",
+      "proposerNotParty": "The proposer is not a party to this war",
+      "noTerms": "A peace proposal needs at least one term",
+      "unknownTerm": "Unknown peace term: {id}",
+      "scoreTooLow": "War score too low to demand {term}",
+      "scoreTooHigh": "War score too high to offer {term}",
+      "reparationsResource": "A reparations term is missing a resource",
+      "payerMissing": "The paying faction does not exist: {id}",
+      "cederMissing": "The ceding faction does not exist: {id}",
+      "unknownEffect": "Unknown peace-term effect: {type}"
+    },
+    "diplomacy": {
+      "tooManyTerms": "Too many terms (up to {max})",
+      "termMissingId": "A term is missing its id",
+      "termParamType": "Term {id} parameter {key} must be a number or a string",
+      "partyIds": "Both proposal parties must be faction ids",
+      "selfProposal": "Cannot propose to yourself",
+      "partyUnknown": "The proposer or recipient is not a known faction",
+      "unknownProposal": "Unknown proposal type: {kind}",
+      "proposalNeedsTerms": "{kind} needs at least one term",
+      "proposalRequiresWar": "{kind} can only be proposed during a war or ceasefire",
+      "statusDisallows": "The current relation ({status}) does not allow {kind}",
+      "duplicateProposal": "A proposal of this kind is already awaiting a response",
+      "unknownTreaty": "Unknown treaty type: {kind}",
+      "treatyParties": "A treaty needs at least two signatories",
+      "unknownSignatory": "Unknown signatory: {id}",
+      "duplicateSignatory": "Duplicate signatory: {id}",
+      "proposalMissing": "Proposal not found",
+      "notRecipient": "Only the recipient can answer this proposal",
+      "proposalStatus": "The proposal is {status} and cannot be answered",
+      "proposalTooEarly": "The proposal can be answered from the next turn",
+      "proposalExpired": "The proposal has expired",
+      "proposalKindGone": "The proposal type is no longer in the rule pack",
+      "missingCreatesTreaty": "The proposal rule does not specify the treaty it creates",
+      "treatyMissing": "Treaty not found",
+      "treatyNotActive": "The treaty is not active",
+      "breacherNotParty": "The breaching faction is not a signatory",
+      "noPeaceKind": "The rule pack has no peace treaty type"
+    },
+    "channels": {
+      "refsArray": "refs must be an array of strings",
+      "refsTooMany": "Too many refs (limit {max})",
+      "refNotString": "Every refs entry must be a string",
+      "refEmpty": "refs cannot contain an empty string",
+      "refTooLong": "Ref exceeds the {max}-character limit: {ref}",
+      "speakerUnknown": "The speaker is not a known faction: {id}",
+      "unknownKind": "Unknown message type: {kind}",
+      "textNotString": "text must be a string",
+      "textEmpty": "text cannot be empty",
+      "textTooLong": "text exceeds {max} characters",
+      "refsRequired": "{kind} messages need verifiable refs",
+      "envoyNeedsRecipient": "envoy needs a recipient (to)",
+      "selfEnvoy": "Cannot send a private message to yourself",
+      "recipientUnknown": "The recipient is not a known faction: {id}",
+      "blocNeedsId": "bloc messages need blocId",
+      "blocMissing": "Bloc not found: {id}",
+      "notBlocMember": "The speaker is not a member of this bloc",
+      "unknownChannel": "Unknown channel: {channel}",
+      "blocNeedsFounder": "A bloc needs a founder",
+      "founderUnknown": "The founder is not a known faction",
+      "blocNeedsName": "A bloc needs a name",
+      "memberInvalid": "Invalid member id",
+      "memberUnknown": "The member is not a known faction: {id}",
+      "blocMinMembers": "A bloc needs at least two members",
+      "blocTooMany": "Too many bloc members (limit {max})",
+      "inviterNotMember": "The inviter is not a member of this bloc",
+      "noNewMembers": "No new members to add",
+      "notMember": "Not a member of this bloc",
+      "operatorNotMember": "The operator is not a member of this bloc",
+      "selfExpel": "Use leave to exit instead of expelling yourself",
+      "targetNotMember": "The target is not a member of this bloc"
+    },
+    "intent": {
+      "termsArray": "terms must be an array",
+      "termParamsObject": "Term {id} params must be an object",
+      "channelInvalid": "channel must be council or envoy",
+      "notObject": "intent must be a JSON object",
+      "missingFaction": "intent is missing faction",
+      "unknownFaction": "Unknown faction: {id}",
+      "councilNeedsText": "council_speech needs text",
+      "envoyNeedsTo": "envoy needs to",
+      "envoyNeedsText": "envoy needs text",
+      "unknownRecipient": "Unknown recipient: {id}",
+      "blocCreateNeedsName": "bloc_create needs name",
+      "blocInviteNeedsId": "bloc_invite needs blocId",
+      "blocLeaveNeedsId": "bloc_leave needs blocId",
+      "blocExpelNeedsId": "bloc_expel needs blocId",
+      "blocExpelNeedsMember": "bloc_expel needs member",
+      "blocMessageNeedsId": "bloc_message needs blocId",
+      "blocMessageNeedsText": "bloc_message needs text",
+      "proposeNeedsTo": "{type} needs to",
+      "unknownProposalTarget": "Unknown proposal target: {id}",
+      "proposeNeedsKind": "propose needs kind",
+      "offerPeaceNeedsTerms": "offer_peace needs at least one term",
+      "respondNeedsProposalId": "respond needs proposalId",
+      "respondNeedsAccept": "respond needs a boolean accept",
+      "declareWarNeedsTo": "declare_war needs to",
+      "unknownWarTarget": "Unknown war target: {id}",
+      "attackNeedsTo": "attack needs to",
+      "unknownAttackTarget": "Unknown attack target: {id}",
+      "recruitNeedsAmount": "recruit needs a positive integer amount",
+      "unknownType": "Unknown intent type: {type}"
+    },
+    "actions": {
+      "noWarToEnd": "There is no war to end",
+      "settlementIncomplete": "The resource term is incomplete",
+      "payerShort": "The paying faction lacks the resource: {resource}",
+      "factionMissing": "Faction not found",
+      "ceasefireDeclare": "Cannot declare war during a ceasefire",
+      "notAtWar": "The parties are not at war",
+      "warGone": "The war no longer exists",
+      "recruitPositive": "Recruit count must be a positive integer",
+      "recruitLimit": "Recruit limit per turn is {max}",
+      "recruitCost": "Not enough resources to recruit {amount} soldiers",
+      "unknownFailure": "Operation failed"
+    }
+  },
+  "conv": {
+    "store": {
+      "rememberedCharacter": "Switched to the character remembered by this conversation: {name}. Use the character panel to change it."
+    },
+    "lifecycle": {
+      "generating": "Generating…"
+    }
+  },
+  "memory": {
+    "kb": {
+      "needCard": "Attach a character card first. The knowledge base is per character.",
+      "readFailed": "Could not read the file",
+      "imported": "Imported {name} into {character}'s knowledge base: {chunks} chunks, {chars} characters. Messages recall it by topic automatically; the agent can also use kb_search and kb_read.",
+      "importFailed": "Import failed: {error}"
+    }
+  },
+  "modelRouter": {
+    "catalog": {
+      "guestKey": "Guest mode: add your own provider and API key in Settings → Model API",
+      "placeholder": "The model is still a placeholder. A model list was requested automatically; if the list is still empty, fetch and select models in Settings → Model API → Providers, or set up a custom endpoint.",
+      "pickModel": "Choose a model",
+      "refreshed": "Provider models refreshed. Select the new model under Providers.",
+      "mayBeRetired": "This model may be retired or renamed at the current provider"
+    }
+  },
+  "image": {
+    "avatar": {
+      "editMissing": "Image module is not ready",
+      "generating": "Generating an avatar ({expression})… the first run without a base image takes about 30-45 s",
+      "generated": "Avatar generated and saved to the local gallery",
+      "noResult": "No result returned",
+      "failed": "Generation failed: {error}",
+      "emptyPreview": "This character has no avatar yet",
+      "noAvatar": "No avatar yet",
+      "baseSet": "Avatar set as this character's base image",
+      "cleared": "Avatar cleared for this character"
+    },
+    "expressions": {
+      "editMissing": "Image module is not ready; cannot generate",
+      "generating": "Generating {expression}… the first run without a base image takes about 30-45 s",
+      "generated": "{expression} generated and saved to the local gallery",
+      "noResult": "No result returned for {expression}",
+      "failed": "Generation failed: {error}",
+      "allDone": "All expressions generated. Review them in the local gallery."
+    },
+    "chatText": {
+      "sending": "Sending image…",
+      "photoAlt": "Photo from the AI",
+      "sendFailed": "Send failed",
+      "retry": "Retry",
+      "timeout": "Image generation timed out (the provider may be queued). Try again.",
+      "noBaseNote": "No base image: this photo was generated from the character card and may differ from the design. Upload a base image in Settings → WeChat images to keep selfies consistent.",
+      "emptyResult": "Image generation returned nothing"
+    }
+  },
+  "scene": {
+    "panel": {
+      "state": {
+        "idle": "Idle",
+        "running": "Running",
+        "paused": "Paused",
+        "ended": "Ended"
+      },
+      "end": {
+        "maxRounds": "Reached the round limit",
+        "tag": "The AI sent the [end] tag",
+        "stopped": "Stopped manually",
+        "error": "Run failed"
+      },
+      "engineMissing": "The fishbowl engine is not loaded (fishbowl-engine.js)",
+      "multiOn": "Multi-agent",
+      "multiOff": "Single agent",
+      "multiHint": {
+        "title": "Switched to multi-character scene mode.",
+        "howto": "How to play:",
+        "step1": "① Click 🎭 to open the character panel → \"Mine\" tab → click \"+ Scene\" on several cards to add members",
+        "step2": "② Orchestrate mode: the AI calls a character out by tag or name to let them speak",
+        "step3": "③ Chain mode: switch the speaker from the group-chat console above the input box (topic optional)",
+        "step4": "④ Affection and instruction modules are handled per current speaker",
+        "step5": "⑤ When open together with Agent mode: multi-agent is \"a capability granted to the agent\" — discussions / sub-agents / bringing characters on stage (switches in Settings → Agent); the timeline is still the main agent speaking"
+      }
+    }
+  },
+  "sandbox": {
+    "base": {
+      "empty": "Sandbox root URL is empty. Set {storageKey}",
+      "invalidUrl": "Sandbox root is not a valid URL (it must start with http:// or https://)",
+      "scheme": "Sandbox root only accepts http/https, got {protocol}",
+      "credentials": "Sandbox root must not contain a username or password"
+    },
+    "seed": {
+      "range": "seed must be an integer in 0..{max}",
+      "type": "seed must be a number or a decimal string",
+      "decimal": "seed must be decimal digits"
+    },
+    "body": {
+      "type": "body must be a number or a decimal string",
+      "range": "body must be an integer in 0..{max}"
+    },
+    "auto": {
+      "invalid": "auto accepts only a boolean, 0, 1, on, land or off"
+    },
+    "config": {
+      "readFailed": "Could not read the sandbox configuration",
+      "notConfigured": "Sandbox root is not configured"
+    },
+    "plan": {
+      "requestNotObject": "A view request must be an object",
+      "unknownView": "Unknown view: only starmap and play are supported",
+      "notConfigured": "Sandbox view is not configured",
+      "starmapSeedOnly": "The star map only accepts seed (body/auto belong to the play page)"
+    }
+  },
+  "convList": {
+    "section": {
+      "title": "Chats"
+    },
+    "new": "New chat",
+    "empty": "No chats yet. Use “New chat” above to start.",
+    "running": "Generating in background",
+    "more": "More",
+    "rename": "Rename",
+    "delete": "Delete chat",
+    "deleteTitle": "Delete chat",
+    "deleteMessage": "Delete “{name}”? This cannot be undone; the cloud backup will also be deleted.",
+    "deleteMessageWithCount": "Delete “{name}”? Its {count, plural, one{# message} other{# messages}} will be deleted. This cannot be undone; the cloud backup will also be deleted.",
+    "deleteShort": "Delete “{name}”?"
+  },
+  "chatActions": {
+    "failed": "Failed",
+    "stop": "Stop",
+    "copy": "Copy",
+    "retry": "Retry",
+    "delete": "Delete"
+  },
+  "choices": {
+    "title": "Suggested replies",
+    "titleContinue": "Continue",
+    "hint": "Select a reply to send, or keep typing.",
+    "hintCompose": "Or type your own reply.",
+    "meta": {
+      "continue": "Continue",
+      "another": "Another direction",
+      "compose": "Write my own"
+    }
+  },
+  "statusPanel": {
+    "capacity": {
+      "title": "Context capacity",
+      "limit": "Limit",
+      "limitTitle": "Context window limit (tokens). Detected automatically from the current model; type a value such as 1000000 / 1m / 128k, or use Auto to restore detection.",
+      "auto": "Auto",
+      "autoTitle": "Detect again from the current model",
+      "note": "The estimate covers only payload blocks visible to the client; the server-side system base and compliance layer are excluded. The request assembly sent by the Worker is authoritative."
+    },
+    "system": {
+      "title": "System status"
+    },
+    "lastReq": {
+      "empty": "Usage and latency appear after you send a message."
+    },
+    "runtime": {
+      "container": "Runtime container",
+      "missing": "Not wired",
+      "error": "Read failed",
+      "plugins": "Plugins",
+      "pluginSummary": "{count, plural, one{# plugin} other{# plugins}}",
+      "pending": "{count, plural, one{# pending} other{# pending}}",
+      "pendingLabel": "Pending",
+      "ready": "All ready",
+      "services": "Services",
+      "none": "None",
+      "missingServices": "Missing services",
+      "unknown": "Unknown",
+      "lastDispose": "Last unmounted"
+    },
+    "ctx": {
+      "manual": "The limit is set manually. Use Auto in the top-right corner to detect it from the model again.",
+      "auto": "Limit detected from the current model: <code>{model}</code> → {tokens}",
+      "unknown": "Could not detect the window for <code>{model}</code>; using the default {tokens} (you can set it manually)."
+    }
+  },
+  "agentConsole": {
+    "stop": "Stop",
+    "interrupted": "Interrupted",
+    "stopRequested": "Stopping",
+    "idle": "Idle",
+    "tool": "Tool",
+    "running": "Running",
+    "noContent": "(No content)",
+    "denied": "Denied",
+    "waitingPerm": "Awaiting approval · {name}",
+    "permTitle": "Approval required: {name}",
+    "autoApproved": "Auto-approved",
+    "reject": "Deny",
+    "approve": "Approve",
+    "approved": "Approved",
+    "rejected": "Denied",
+    "approvedContinue": "Approved, continuing…",
+    "rejectedAction": "Action denied",
+    "interruptedClear": "Interrupted (panel cleared)"
+  },
+  "checkpoint": {
+    "listTitle": "Snapshots ({count})",
+    "close": "Close",
+    "empty": "No snapshots in this chat yet. Use “Save” below a message to create one.",
+    "preRestore": "Auto-saved before restore",
+    "restoreHere": "Restore to here",
+    "saveTitle": "Save the current state as a snapshot",
+    "save": "Save",
+    "restoreTitle": "Restore the state at this message",
+    "restore": "Restore"
+  },
+  "attachment": {
+    "imageAlt": "Attachment image",
+    "imageName": "Image",
+    "file": "File",
+    "remove": "Remove",
+    "truncated": "Truncated",
+    "truncatedInline": " (truncated)",
+    "truncatedTitle": "Original length {chars}; over the {max}-character limit, only the first {max} characters are sent.",
+    "chipTitle": "{name} · {size}",
+    "imageUnavailable": "Image unavailable (not synced to this device)",
+    "fileChars": "{name} ({count} chars)",
+    "readFailedInline": "{name} (read failed)",
+    "moduleNotReady": "Attachments are not ready. Refresh the page and try again.",
+    "truncatedFiles": "These files exceed the {max}-character limit; only the first {max} characters of each will be sent to the model:\n{list}",
+    "skippedFiles": "These files were skipped (plain text and code files only):\n{list}",
+    "tooManyImages": "Up to {max} images per message; the first {take} were added.",
+    "imageReadFailed": "Could not read image: {name}",
+    "lightbox": {
+      "download": "Download",
+      "openTab": "Open in new tab",
+      "hint": "Double-click to zoom, pinch to scale, drag when zoomed",
+      "saved": "Saved to {path}",
+      "saveFailed": "Could not save: {error}",
+      "prev": "Previous image",
+      "next": "Next image"
+    }
+  },
+  "conflict": {
+    "title": "Chat sync conflict",
+    "later": "Resolve later",
+    "note": "This chat was changed on more than one device. Choose which version to keep: Keep local uses this device's version, Keep cloud uses the other device's version, and Keep both saves the cloud version as a new chat.",
+    "notInList": " · Not in the chat list (possibly deleted)",
+    "localLine": "Local: {count, plural, one{# message} other{# messages}} · {preview}",
+    "remoteLine": "Cloud: {count, plural, one{# message} other{# messages}} · {preview}",
+    "keepLocal": "Keep local",
+    "keepRemote": "Keep cloud",
+    "keepBoth": "Keep both",
+    "unnamed": "Untitled chat"
+  },
+  "costLog": {
+    "exported": "Exported to clipboard",
+    "copyPrompt": "Copy the JSON below:",
+    "clearConfirm": "Clear the entire cost log? This cannot be undone.\nExport a backup first.",
+    "syncNotReady": "Cloud sync is not ready",
+    "enableSync": "Enable cloud sync in Settings (password required) before syncing costs.",
+    "syncing": "Syncing…",
+    "synced": "✓ Synced",
+    "syncFailed": "Cost sync failed: {error}"
+  },
+  "wechatGroup": {
+    "noCards": "No character cards yet. Create or import some before building a group.",
+    "needTwoMembers": "Select at least 2 members to create a group.",
+    "moduleNotReady": "The multi-agent module is not ready."
+  },
+  "agentMode": {
+    "loading": "Loading the Agent console, or refresh to retry"
   }
 }

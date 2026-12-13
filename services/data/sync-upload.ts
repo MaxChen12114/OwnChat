@@ -90,6 +90,10 @@ export function createUploadChannel(ctx: SyncContext): UploadChannel {
     "cfw_sync_last_cost_pull_v1",
     // The device id is the metering bucket. Sharing one across devices under-counts every total.
     "cfw_device_id_v1",
+    // Host identity and the first-connect decision belong to the machine that made them. A restore
+    // applies every key in an old blob, so without these a stale cloud copy compared against a
+    // different origin and re-armed the "new host" notice on every launch.
+    "cfw_host_id_v1", "cfw_host_pending_v1", "cfw_host_choice_v1",
     ctx.EXCLUDE_KEY,
     ctx.LAST_EXCLUDE_PUSH_KEY, ctx.LAST_EXCLUDE_PULL_KEY,
     "cfw_dev_mode_v1", "cfw_dev_hud_v1", "cfw_dev_notes_v1", "cfw_dev_overrides_v1",

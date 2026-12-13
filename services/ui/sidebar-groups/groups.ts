@@ -87,8 +87,10 @@ export function mountSidebarGroups(deps: SidebarGroupsDeps): void {
     });
     const plan = sbGroupPlan(items);
     if (!plan) return false;
-    const frag = deps.doc.createDocumentFragment();
-    plan.lead.forEach(function (i) { frag.appendChild(kids[i]); });
+    // Wrap each group **in place**: inserting the container where its heading already sits keeps
+    // the column's order when a heading arrives later (the conversation list mounts after the
+    // first pass, and appending its group would push "对话" to the bottom). Moving the members
+    // into the container preserves their order; references stay valid across groups.
     plan.groups.forEach(function (g) {
       const title = kids[g.start];
       const grp = deps.doc.createElement("div");
@@ -104,10 +106,9 @@ export function mountSidebarGroups(deps: SidebarGroupsDeps): void {
         domSvc.setHtml(chev, domSvc.htmlTrusted(CHEV, "icon:repository-table"));
         title.appendChild(chev);
       }
+      nav.insertBefore(grp, title);
       g.members.forEach(function (i) { grp.appendChild(kids[i]); });
-      frag.appendChild(grp);
     });
-    nav.appendChild(frag);
     return true;
   }
 

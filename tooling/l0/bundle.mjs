@@ -40,6 +40,9 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
+// The Ed25519 port for core/trust-gate.ts. Passed explicitly into its ctx (the gate has no runtime
+// imports, so that the same file can be emitted into the page).
+import { nodeCryptoPort } from "../trust/node-crypto-port.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -48,6 +51,9 @@ const TRUST_KEYS = path.join(ROOT, "tooling", "trust", "keys.json");
 
 async function loadTrustGate() {
   // TS stripping is on by default from Node 23.6; older runtimes degrade to a skipped verdict.
+  // The gate itself has no runtime imports (it is also emitted into the page, where a bare node:
+  // import is a SyntaxError that removes the whole artifact), so the Ed25519 primitives are passed
+  // in as ctx.crypto by each caller — see makeCtx() below and tooling/trust/node-crypto-port.mjs.
   try {
     return await import(pathToFileURL(path.join(ROOT, "core", "trust-gate.ts")).href);
   } catch (e) {
@@ -89,6 +95,46 @@ function artifactDigest(buf) {
   // the same artifact must keep the same digest (and signature) on every platform. The digest is
   // the full sha256 the signed manifest names; `lfHash` is only the 12-char display/version form.
   return crypto.createHash("sha256").update(buf.toString("utf8").replace(/\r\n/g, "\n")).digest("hex");
+}
+
+/** Content hash of a stylesheet, in the same shape `check-css-versions.mjs` enforces for `<link>`. */
+function stylesheetHash(relPath) {
+  const abs = path.join(ROOT, relPath);
+  const text = fs.readFileSync(abs, "utf8").replace(/\r\n/g, "\n");
+  return crypto.createHash("sha256").update(text, "utf8").digest("hex").slice(0, 8);
+}
+
+/**
+ * Build-time substitution of `__SHELL_CSS_HASH__` in a bundle's entry module.
+ *
+ * Why a literal placeholder and not a runtime lookup: a bundle is a static artifact, so a runtime
+ * hash would cost either an extra request or a filesystem read the shell has no business doing.
+ * Why not keep the semantic version it replaced: that number is hand-maintained while the
+ * stylesheet changes, so the cache key silently stops tracking the bytes — the exact failure that
+ * made "fixed on desktop, still broken on the phone" happen in December 2026.
+ *
+ * The substitution happens BEFORE hashing, so the recorded artifact digest and the trust gate both
+ * cover the substituted bytes. `sourcesContent` in the sourcemap is rewritten to match, otherwise
+ * devtools would show a placeholder the shipped file does not contain.
+ *
+ * Returns the input untouched when the placeholder is absent — every other bundle pays nothing.
+ */
+function substitutePlaceholders(code, map, bundle) {
+  const NEEDLE = "__SHELL_CSS_HASH__";
+  const text = code.toString("utf8");
+  if (!text.includes(NEEDLE)) return { code, map };
+  // The shell stylesheet is the only consumer today; a bundle that needs another file adds a field
+  // to bundles.json rather than a second special case here.
+  const cssRel = bundle.shellCss || "public/shell/mobile-shell.css";
+  const hash = stylesheetHash(cssRel);
+  const replaced = text.split(NEEDLE).join(hash);
+  // Keep sourcemaps honest: replace inside sourcesContent too (it embeds the pre-build module text).
+  let mapBuf = map;
+  const mapText = map.toString("utf8");
+  if (mapText.includes(NEEDLE)) {
+    mapBuf = Buffer.from(mapText.split(NEEDLE).join(hash), "utf8");
+  }
+  return { code: Buffer.from(replaced, "utf8"), map: mapBuf };
 }
 
 function lfHash(buf) {
@@ -241,7 +287,10 @@ async function buildOne(esbuild, bundle, trustGate, ctx, opts) {
     // partial directory is exactly what the verify-before-write rule exists to prevent.
     throw new Error("bundle " + bundle.id + " 构建不完整：esbuild 未产出 " + (artifactOut ? "sourcemap" : "产物"));
   }
-  const code = Buffer.from(artifactOut.contents);
+  // 2026-12-06：构建期占位符替换（目前只有壳的 __SHELL_CSS_HASH__）。必须在取摘要之前做，
+  // 否则 manifest 里的 sha256 与真实落盘的字节对不上，签名/信任闸看的是替换前的产物。
+  const substituted = substitutePlaceholders(Buffer.from(artifactOut.contents), Buffer.from(mapOut.contents), bundle);
+  const code = substituted.code;
   const artifactSha256 = artifactDigest(code);
   // manifest.json carries the seven declaration fields the trust gate validates
   // (id/version/entry/format/capabilities/slots/trust). A signed bundle adds exactly the three
@@ -298,7 +347,7 @@ async function buildOne(esbuild, bundle, trustGate, ctx, opts) {
   // Everything was verified in memory; only now does anything touch the filesystem.
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(outfile, code);
-  fs.writeFileSync(outfile + ".map", Buffer.from(mapOut.contents));
+  fs.writeFileSync(outfile + ".map", substituted.map);
   fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(gateManifest, null, 2) + "\n", "utf8");
   fs.writeFileSync(path.join(outDir, "build-meta.json"), JSON.stringify(meta, null, 2) + "\n", "utf8");
   return { bundle, outfile, gateManifest, meta };
@@ -452,6 +501,11 @@ async function main() {
     slots: [],
     builtinIds: reg.bundles.filter((b) => b.builtin).map((b) => b.id),
     publicKeys: readTrustKeys(),
+    // The Ed25519 primitives. The gate cannot import node:crypto itself — it is also emitted into
+    // the page, where a bare node: import is a SyntaxError that removes the whole artifact — so the
+    // build supplies the Node implementation here. Omitted = signed bundles deny with
+    // TRUST_UNVERIFIED, which is why every build-time ctx carries it.
+    crypto: nodeCryptoPort,
   });
   if (has("--pack")) {
     const id = argv[argv.indexOf("--pack") + 1];

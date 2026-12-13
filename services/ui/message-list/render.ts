@@ -241,10 +241,11 @@ export function createRenderPort(
         const card = mlSpeakerCard(m);
         if (!deps.decorateAiRow(r.rowEl, card)) {
           const av = messageListElOf(r.rowEl.querySelector(".avatar.bot"));
-          if (av) {
-            av.textContent = String(rec.speakerIcon || "🙂");
-            av.title = String(rec.speakerName);
-          }
+          // Write the fallback emoji into .bot-face, never the avatar itself: the animated blob
+          // is a sibling `.ba` node and a textContent write on the avatar would erase it.
+          const face = messageListElOf(r.rowEl.querySelector(".bot-face"));
+          if (face) face.textContent = String(rec.speakerIcon || "🙂");
+          if (av) av.title = String(rec.speakerName);
           const meta = messageListElOf(r.rowEl.querySelector(".meta"));
           if (meta) meta.textContent = String(rec.speakerName);
         }

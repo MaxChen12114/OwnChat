@@ -411,6 +411,10 @@ export function createContextFactory(env: ContextEnv) {
             if (m._tool && typeof m._tool === "object") e._tool = m._tool;
           }
           if (typeof m.sc === "string" && m.sc) e.sc = m.sc;
+          // `to` is whisper routing, not decoration: dropping it here made every private line
+          // readable by the whole group after one reload (selectSpeakerView filters on `to`, and
+          // toRenderableMessages is the only path that rebuilds state.session).
+          if (typeof m.to === "string" && m.to) e.to = m.to;
           if (role === "assistant" && typeof m.reasoning_content === "string" && m.reasoning_content) {
             e.reasoning_content = m.reasoning_content;
           }

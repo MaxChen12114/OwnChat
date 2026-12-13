@@ -17,6 +17,7 @@
 
 import type {
   Bloc,
+  Copy,
   BlocResult,
   ChannelMessage,
   ChannelProjection,
@@ -47,21 +48,27 @@ function sorted(ids: FactionId[]): FactionId[] {
   return [...ids].sort();
 }
 
-function normalizeRefs(raw: string[] | undefined, rules: ChannelRules): { ok: boolean; error: string; refs: string[] } {
+function normalizeRefs(raw: string[] | undefined, rules: ChannelRules): { ok: boolean; error: Copy | null; refs: string[] } {
   const refs: string[] = [];
-  if (raw === undefined) return { ok: true, error: "", refs };
-  if (!Array.isArray(raw)) return { ok: false, error: "refs 必须是字符串数组", refs };
-  if (raw.length > rules.maxRefs) return { ok: false, error: "refs 超过上限 " + rules.maxRefs, refs };
+  if (raw === undefined) return { ok: true, error: null, refs };
+  if (!Array.isArray(raw)) return { ok: false, error: { key: "civ.channels.refsArray" }, refs };
+  if (raw.length > rules.maxRefs) {
+    return { ok: false, error: { key: "civ.channels.refsTooMany", params: { max: rules.maxRefs } }, refs };
+  }
   for (const item of raw) {
-    if (typeof item !== "string") return { ok: false, error: "refs 里每一项都必须是字符串", refs };
+    if (typeof item !== "string") return { ok: false, error: { key: "civ.channels.refNotString" }, refs };
     const ref = item.trim();
-    if (ref === "") return { ok: false, error: "refs 不能有空字符串", refs };
+    if (ref === "") return { ok: false, error: { key: "civ.channels.refEmpty" }, refs };
     if (ref.length > rules.maxRefLength) {
-      return { ok: false, error: "ref 超过长度上限 " + rules.maxRefLength + ": " + ref.slice(0, 40), refs };
+      return {
+        ok: false,
+        error: { key: "civ.channels.refTooLong", params: { max: rules.maxRefLength, ref: ref.slice(0, 40) } },
+        refs,
+      };
     }
     refs.push(ref);
   }
-  return { ok: true, error: "", refs };
+  return { ok: true, error: null, refs };
 }
 
 export function createChannels(ports: ChannelsPorts): ChannelsApi {
@@ -78,23 +85,23 @@ export function createChannels(ports: ChannelsPorts): ChannelsApi {
     factionIds: FactionId[],
   ): PostResult {
     if (!exists(input.from)) {
-      return { ok: false, error: "发言方不是已知派系: " + input.from, message: null };
+      return { ok: false, error: { key: "civ.channels.speakerUnknown", params: { id: input.from } }, message: null };
     }
     if (MESSAGE_KINDS.indexOf(input.kind) < 0) {
-      return { ok: false, error: "未知消息类型: " + input.kind, message: null };
+      return { ok: false, error: { key: "civ.channels.unknownKind", params: { kind: input.kind } }, message: null };
     }
     if (typeof input.text !== "string") {
-      return { ok: false, error: "text 必须是字符串", message: null };
+      return { ok: false, error: { key: "civ.channels.textNotString" }, message: null };
     }
     const body = input.text.trim();
-    if (body === "") return { ok: false, error: "text 不能为空", message: null };
+    if (body === "") return { ok: false, error: { key: "civ.channels.textEmpty" }, message: null };
     if (body.length > rules.maxTextLength) {
-      return { ok: false, error: "text 超过上限 " + rules.maxTextLength + " 字符", message: null };
+      return { ok: false, error: { key: "civ.channels.textTooLong", params: { max: rules.maxTextLength } }, message: null };
     }
     const refsResult = normalizeRefs(input.refs, rules);
     if (!refsResult.ok) return { ok: false, error: refsResult.error, message: null };
     if (rules.requireRefsFor.indexOf(input.kind) >= 0 && refsResult.refs.length === 0) {
-      return { ok: false, error: input.kind + " 消息必须带可核验 refs", message: null };
+      return { ok: false, error: { key: "civ.channels.refsRequired", params: { kind: input.kind } }, message: null };
     }
     let to: FactionId | null = null;
     let blocId: string | null = null;
@@ -103,27 +110,27 @@ export function createChannels(ports: ChannelsPorts): ChannelsApi {
       audience = sorted(factionIds);
     } else if (input.channel === "envoy") {
       if (typeof input.to !== "string" || input.to === "") {
-        return { ok: false, error: "envoy 需要 to（收件人）", message: null };
+        return { ok: false, error: { key: "civ.channels.envoyNeedsRecipient" }, message: null };
       }
-      if (input.to === input.from) return { ok: false, error: "不能给自己发私信", message: null };
+      if (input.to === input.from) return { ok: false, error: { key: "civ.channels.selfEnvoy" }, message: null };
       if (!exists(input.to)) {
-        return { ok: false, error: "收件人不是已知派系: " + input.to, message: null };
+        return { ok: false, error: { key: "civ.channels.recipientUnknown", params: { id: input.to } }, message: null };
       }
       to = input.to;
       audience = sorted([input.from, input.to]);
     } else if (input.channel === "bloc") {
       if (typeof input.blocId !== "string" || input.blocId === "") {
-        return { ok: false, error: "bloc 消息需要 blocId", message: null };
+        return { ok: false, error: { key: "civ.channels.blocNeedsId" }, message: null };
       }
       const bloc = state.blocs[input.blocId];
-      if (bloc === undefined) return { ok: false, error: "找不到小圈子: " + input.blocId, message: null };
+      if (bloc === undefined) return { ok: false, error: { key: "civ.channels.blocMissing", params: { id: input.blocId } }, message: null };
       if (!hasFaction(bloc.members, input.from)) {
-        return { ok: false, error: "发言方不是该小圈子成员", message: null };
+        return { ok: false, error: { key: "civ.channels.notBlocMember" }, message: null };
       }
       blocId = bloc.id;
       audience = sorted(bloc.members);
     } else {
-      return { ok: false, error: "未知频道: " + String(input.channel), message: null };
+      return { ok: false, error: { key: "civ.channels.unknownChannel", params: { channel: String(input.channel) } }, message: null };
     }
     const message: ChannelMessage = {
       id: "m:" + input.tick + ":" + state.nextMessageId,
@@ -140,27 +147,27 @@ export function createChannels(ports: ChannelsPorts): ChannelsApi {
     };
     state.nextMessageId += 1;
     state.messages.push(message);
-    return { ok: true, error: "", message };
+    return { ok: true, error: null, message };
   }
 
   function createBloc(state: ChannelState, input: CreateBlocInput, rules: ChannelRules): BlocResult {
     if (typeof input.founder !== "string" || input.founder === "") {
-      return { ok: false, error: "小圈子需要 founder", bloc: null };
+      return { ok: false, error: { key: "civ.channels.blocNeedsFounder" }, bloc: null };
     }
-    if (!exists(input.founder)) return { ok: false, error: "founder 不是已知派系", bloc: null };
+    if (!exists(input.founder)) return { ok: false, error: { key: "civ.channels.founderUnknown" }, bloc: null };
     const name = typeof input.name === "string" ? input.name.trim() : "";
-    if (name === "") return { ok: false, error: "小圈子需要名称", bloc: null };
+    if (name === "") return { ok: false, error: { key: "civ.channels.blocNeedsName" }, bloc: null };
     const requested = Array.isArray(input.members) ? input.members : [];
     for (const member of requested) {
       if (typeof member !== "string" || member === "") {
-        return { ok: false, error: "成员 id 非法", bloc: null };
+        return { ok: false, error: { key: "civ.channels.memberInvalid" }, bloc: null };
       }
-      if (!exists(member)) return { ok: false, error: "成员不是已知派系: " + member, bloc: null };
+      if (!exists(member)) return { ok: false, error: { key: "civ.channels.memberUnknown", params: { id: member } }, bloc: null };
     }
     const members = unique([input.founder, ...requested]);
-    if (members.length < 2) return { ok: false, error: "小圈子至少需要两个成员", bloc: null };
+    if (members.length < 2) return { ok: false, error: { key: "civ.channels.blocMinMembers" }, bloc: null };
     if (members.length > rules.maxBlocMembers) {
-      return { ok: false, error: "小圈子成员超过上限 " + rules.maxBlocMembers, bloc: null };
+      return { ok: false, error: { key: "civ.channels.blocTooMany", params: { max: rules.maxBlocMembers } }, bloc: null };
     }
     const bloc: Bloc = {
       id: "b:" + input.tick + ":" + state.nextBlocId,
@@ -171,7 +178,7 @@ export function createChannels(ports: ChannelsPorts): ChannelsApi {
     };
     state.nextBlocId += 1;
     state.blocs[bloc.id] = bloc;
-    return { ok: true, error: "", bloc };
+    return { ok: true, error: null, bloc };
   }
 
   function invite(
@@ -183,35 +190,39 @@ export function createChannels(ports: ChannelsPorts): ChannelsApi {
     rules: ChannelRules,
   ): BlocResult {
     const bloc = state.blocs[blocId];
-    if (bloc === undefined) return { ok: false, error: "找不到小圈子: " + blocId, bloc: null };
-    if (!hasFaction(bloc.members, by)) return { ok: false, error: "邀请方不是小圈子成员", bloc: null };
+    if (bloc === undefined) return { ok: false, error: { key: "civ.channels.blocMissing", params: { id: blocId } }, bloc: null };
+    if (!hasFaction(bloc.members, by)) return { ok: false, error: { key: "civ.channels.inviterNotMember" }, bloc: null };
     const wanted = unique(Array.isArray(members) ? members : []);
     const added: FactionId[] = [];
     for (const member of wanted) {
-      if (typeof member !== "string" || member === "") return { ok: false, error: "成员 id 非法", bloc: null };
-      if (!exists(member)) return { ok: false, error: "成员不是已知派系: " + member, bloc: null };
+      if (typeof member !== "string" || member === "") {
+        return { ok: false, error: { key: "civ.channels.memberInvalid" }, bloc: null };
+      }
+      if (!exists(member)) {
+        return { ok: false, error: { key: "civ.channels.memberUnknown", params: { id: member } }, bloc: null };
+      }
       if (hasFaction(bloc.members, member)) continue;
       if (bloc.members.length + added.length >= rules.maxBlocMembers) {
-        return { ok: false, error: "小圈子成员超过上限 " + rules.maxBlocMembers, bloc: null };
+        return { ok: false, error: { key: "civ.channels.blocTooMany", params: { max: rules.maxBlocMembers } }, bloc: null };
       }
       added.push(member);
     }
-    if (added.length === 0) return { ok: false, error: "没有可加入的新成员", bloc: null };
+    if (added.length === 0) return { ok: false, error: { key: "civ.channels.noNewMembers" }, bloc: null };
     for (const member of added) {
       bloc.members.push(member);
       bloc.events.push({ tick, type: "join", by, member });
     }
-    return { ok: true, error: "", bloc };
+    return { ok: true, error: null, bloc };
   }
 
   function leave(state: ChannelState, blocId: string, faction: FactionId, tick: number): BlocResult {
     const bloc = state.blocs[blocId];
-    if (bloc === undefined) return { ok: false, error: "找不到小圈子: " + blocId, bloc: null };
+    if (bloc === undefined) return { ok: false, error: { key: "civ.channels.blocMissing", params: { id: blocId } }, bloc: null };
     const at = bloc.members.indexOf(faction);
-    if (at < 0) return { ok: false, error: "不是该小圈子成员", bloc: null };
+    if (at < 0) return { ok: false, error: { key: "civ.channels.notMember" }, bloc: null };
     bloc.members.splice(at, 1);
     bloc.events.push({ tick, type: "leave", by: faction, member: faction });
-    return { ok: true, error: "", bloc };
+    return { ok: true, error: null, bloc };
   }
 
   function expel(
@@ -222,14 +233,14 @@ export function createChannels(ports: ChannelsPorts): ChannelsApi {
     tick: number,
   ): BlocResult {
     const bloc = state.blocs[blocId];
-    if (bloc === undefined) return { ok: false, error: "找不到小圈子: " + blocId, bloc: null };
-    if (!hasFaction(bloc.members, by)) return { ok: false, error: "操作方不是小圈子成员", bloc: null };
-    if (by === member) return { ok: false, error: "请用 leave 退出，不要踢自己", bloc: null };
+    if (bloc === undefined) return { ok: false, error: { key: "civ.channels.blocMissing", params: { id: blocId } }, bloc: null };
+    if (!hasFaction(bloc.members, by)) return { ok: false, error: { key: "civ.channels.operatorNotMember" }, bloc: null };
+    if (by === member) return { ok: false, error: { key: "civ.channels.selfExpel" }, bloc: null };
     const at = bloc.members.indexOf(member);
-    if (at < 0) return { ok: false, error: "被踢方不是该小圈子成员", bloc: null };
+    if (at < 0) return { ok: false, error: { key: "civ.channels.targetNotMember" }, bloc: null };
     bloc.members.splice(at, 1);
     bloc.events.push({ tick, type: "expel", by, member });
-    return { ok: true, error: "", bloc };
+    return { ok: true, error: null, bloc };
   }
 
   function visibleTo(message: ChannelMessage, faction: FactionId): boolean {

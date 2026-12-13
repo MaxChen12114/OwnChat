@@ -17,6 +17,18 @@
 
 export type FactionId = string;
 
+/**
+ * A user-facing message addressed by catalog key.
+ *
+ * The civ engine never writes a sentence: every rejection, validation failure and user-facing
+ * notice is `{ key, params }`, and `params` may nest another {@link Copy}. The UI layer renders it
+ * with `__i18n.tCopy(copy)`, so this module needs neither the engine nor a language.
+ */
+export interface Copy {
+  readonly key: string;
+  readonly params?: Record<string, unknown>;
+}
+
 /** Resource keys are authored in the rule pack, never hard-coded here. */
 export type ResourceMap = Record<string, number>;
 
@@ -289,7 +301,8 @@ export interface ProposalInput {
 
 export interface ProposalResult {
   ok: boolean;
-  error: string;
+  /** null on success; otherwise the refusal the UI renders. */
+  error: Copy | null;
   proposal: Proposal | null;
 }
 
@@ -302,7 +315,7 @@ export interface RespondInput {
 
 export interface ResponseResult {
   ok: boolean;
-  error: string;
+  error: Copy | null;
   proposal: Proposal | null;
   accepted: boolean;
   treaty: Treaty | null;
@@ -319,13 +332,13 @@ export interface SignTreatyInput {
 
 export interface TreatyResult {
   ok: boolean;
-  error: string;
+  error: Copy | null;
   treaty: Treaty | null;
 }
 
 export interface BreachResult {
   ok: boolean;
-  error: string;
+  error: Copy | null;
   treaty: Treaty | null;
   breach: TreatyBreach | null;
   /** Negative: the breaker loses this much reputation. Zero when the rule has no penalty. */
@@ -468,12 +481,12 @@ export interface CasusBelliContext {
 export interface CasusBelliValidation {
   ok: boolean;
   rule: CasusBelliRule | null;
-  reason: string;
+  reason: Copy | null;
 }
 
 export interface BattleResult {
   ok: boolean;
-  reason: string;
+  reason: Copy | null;
   warId: string;
   winner: "attacker" | "defender" | "";
   ratio: number;
@@ -499,7 +512,7 @@ export interface SettlementEffect {
 
 export interface PeaceSettlement {
   ok: boolean;
-  reason: string;
+  reason: Copy | null;
   warId: string;
   proposer: FactionId;
   winner: FactionId;
@@ -511,7 +524,7 @@ export interface PeaceSettlement {
 
 export interface PeaceValidation {
   ok: boolean;
-  reason: string;
+  reason: Copy | null;
 }
 
 export interface OpenWarInput {
@@ -625,7 +638,7 @@ export interface PostInput {
 
 export interface PostResult {
   ok: boolean;
-  error: string;
+  error: Copy | null;
   message: ChannelMessage | null;
 }
 
@@ -638,7 +651,7 @@ export interface CreateBlocInput {
 
 export interface BlocResult {
   ok: boolean;
-  error: string;
+  error: Copy | null;
   bloc: Bloc | null;
 }
 
@@ -721,7 +734,8 @@ export interface CivEvent {
   to?: FactionId;
   id?: string;
   ok?: boolean;
-  reason?: string;
+  /** Prose refusals are Copy; machine vocabulary (breach kinds, casus-belli ids) stays a string. */
+  reason?: Copy | string;
   text?: string;
   data?: Record<string, unknown>;
 }
@@ -729,7 +743,7 @@ export interface CivEvent {
 export interface RejectedIntent {
   type: string;
   faction: FactionId;
-  reason: string;
+  reason: Copy;
 }
 
 export interface TickResult {
@@ -793,7 +807,7 @@ export interface EngineConfig {
 
 export interface SubmitResult {
   ok: boolean;
-  error: string;
+  error: Copy | null;
   intent: CivIntent | null;
 }
 

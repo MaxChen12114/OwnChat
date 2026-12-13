@@ -184,6 +184,22 @@ export function mountRelay(deps: AppDeps, state: AppState, core: CoreApi, turn: 
     councilPush: (fn: string, args: unknown[]) => peerCalls.councilPush(fn, args),
     getSession: () => state.session,
     scopeKey: () => core.currentScopeKey(),
+    // A tool call belongs to the turn that issued it. A background turn keeps running after the user
+    // switches away, so reading the visible conversation wrote whispers/invites into the wrong
+    // transcript (bytes, scope stamp and sidx all wrong). Prefer the turn's own session.
+    resolveTarget: (ctx: unknown) => {
+      const c = isRec(ctx) ? ctx : {};
+      const turn = c.__turn as { session?: unknown[]; convId?: string } | undefined;
+      if (turn && Array.isArray(turn.session)) {
+        const convId = typeof turn.convId === "string" ? turn.convId : "";
+        // Mirror currentScopeKey's group branch, but for the turn's own conversation instead of
+        // whichever one is on screen.
+        let scope = "";
+        try { scope = convId && isGroupChatActive() ? "group:" + convId : ""; } catch (e) { scope = ""; }
+        return { session: turn.session, scope: scope || core.currentScopeKey() };
+      }
+      return null;
+    },
     scopeTagMsg: (m: Record<string, unknown>) => core.scopeTag(m),
     speakerView: (opts: { scope: string; card: Card | null }) => core.selectSpeakerView(state.session, opts),
     getSceneCards: () => sceneCards(),

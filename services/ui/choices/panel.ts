@@ -123,10 +123,10 @@ export function createChoicesPanel(deps: ChoicesDeps): ChoicesPanel {
     head.className = "oc-head";
     const title = deps.doc.createElement("span");
     title.className = "oc-title";
-    title.textContent = norm.length ? "AI 提供选项" : "继续";
+    title.textContent = norm.length ? deps.t("choices.title") : deps.t("choices.titleContinue");
     const hint = deps.doc.createElement("span");
     hint.className = "oc-hint";
-    hint.textContent = norm.length ? "点一条直接发送 · 或继续打字" : "或自己打字";
+    hint.textContent = norm.length ? deps.t("choices.hint") : deps.t("choices.hintCompose");
     head.appendChild(title);
     head.appendChild(hint);
     bar.appendChild(head);
@@ -175,7 +175,7 @@ export function createChoicesPanel(deps: ChoicesDeps): ChoicesPanel {
           ico.appendChild(domSvc.htmlTrusted(icon, "icon:repository-table"));
           domSvc.setHtml(b, ico);
         }
-        b.appendChild(deps.makeText(mAct.label));
+        b.appendChild(deps.makeText(mAct.labelKey ? deps.t(mAct.labelKey) : String(mAct.label || "")));
         b.addEventListener("click", () => {
           if (mAct.value === "__compose__") {
             // 2026-09-10 fix: focus must happen synchronously inside the click gesture and before

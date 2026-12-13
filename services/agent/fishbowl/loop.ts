@@ -8,7 +8,7 @@
  * explain why a step exists (the removed interjection queue, the reaction pause before generation)
  * moved with their code.
  *
- * Driver exclusivity note: `[next:X]` is honoured in relay and discuss modes (requiring ai-pick was
+ * Driver exclusivity note: `[next:X]` is honoured in relay mode (requiring ai-pick was
  * the "calling someone never worked" bug); the engine's streak cap is what keeps two participants
  * from hogging the floor.
  * @module services/agent/fishbowl/loop
@@ -76,7 +76,7 @@ export function createFishbowlLoop(deps: FishbowlDeps, state: FishbowlState, set
   }
 
   // ── speaker strategy ──
-  // AI-named relay works in both discuss and relay modes: requiring strategy === "ai-pick" was the
+  // AI-named relay works in relay mode: requiring strategy === "ai-pick" was the
   // "calling someone never worked" bug — that strategy has no UI, so [next:X] was always ignored.
   function pickNext(parts: readonly FishbowlCard[]): FishbowlCard | null {
     if (!parts.length) return null;
@@ -161,7 +161,7 @@ export function createFishbowlLoop(deps: FishbowlDeps, state: FishbowlState, set
           reply = await api.sendOne({
             allowEmptyText: true,
             fishbowlMode: getMode(),
-            topic: getMode() === "discuss" ? getTopic() : "",
+            topic: getTopic(),
             asCard: speaker, // pass the card explicitly; setActiveId races otherwise
             side: side,
             asAgentId: speaker.id,
@@ -174,15 +174,15 @@ export function createFishbowlLoop(deps: FishbowlDeps, state: FishbowlState, set
         // wins over the next tag.
         const tags: FishbowlTags = parseTags(reply || "");
         const scene = deps.scene();
-        if ((getMode() === "discuss" || getMode() === "relay") && tags.summon && scene && scene.summonByName) {
+        if (getMode() === "relay" && tags.summon && scene && scene.summonByName) {
           try {
             const summoned = scene.summonByName(tags.summon);
             if (summoned) state.lastNextHint = summoned.name;
           } catch (e) {
             /* summoning is best-effort: the round still belongs to the picked speaker */
           }
-        } else if ((getMode() === "discuss" || getMode() === "relay") && tags.next) {
-          // relay/discuss both record [next:X] and hand it to pickNext.
+        } else if (getMode() === "relay" && tags.next) {
+          // relay records [next:X] and hands it to pickNext.
           state.lastNextHint = tags.next;
         }
         if (tags.end) {

@@ -3,6 +3,7 @@ import { resp, fetchWithTimeout } from "./http.ts";
 import { checkAuth, chatMode, hasCustomProvider, privateOnlyResp, byoRequiredResp } from "./auth.ts";
 import { resolveProvider, isAllowedModelIdFor } from "../model/providers.ts";
 import { buildSummarizeSysPrompt } from "../prompts/layers/chat.ts";
+import { shouldUseGateway, createWorkerGateway, maskUpstreamBody, workerInfo } from "../gateway/worker.ts";
 
 // 上下文摘要 — 调 DeepSeek V4-Flash（最便宜）把早期对话压成一段剧情摘要
 export async function handleSummarize(request: Request, env: Env): Promise<Response> {
@@ -44,25 +45,44 @@ export async function handleSummarize(request: Request, env: Env): Promise<Respo
   const _sModel = (payload?.model && isAllowedModelIdFor(summarizeProvider, _sCfg.isCustom, payload.model))
     ? String(payload.model).trim()
     : (summarizeProvider.defaultModel || "deepseek-flash");
+  const rawBody = JSON.stringify((function () {
+    const b: Record<string, unknown> = {
+      model: _sModel, // 旧 deepseek-chat 已弃用;摘要默认走渠道最便宜档
+      stream: false,
+      messages: [
+        { role: "system", content: sysPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    };
+    // DeepSeek 方言的关思考参数只发给 DeepSeek 系渠道 ——
+    // 旧版无条件携带,OpenAI 官方系端点对未知参数回 400
+    if (summarizeProvider.thinkingStyle === "deepseek") b.thinking = { type: "disabled" };
+    return b;
+  })());
+
+  // The summary path is non-stream. It can be BYO (`_sCfg.isCustom`, when the caller's payload
+  // carries customProvider) and when it is, the endpoint belongs to the user and must not receive
+  // placeholders — same red line as /api/chat. Otherwise it is masked whenever the operator turned
+  // the gateway on: the user's early turns are exactly the text a summary is made from.
+  const envKey = env.GATEWAY_REDACT_KEY;
+  const gateway = shouldUseGateway({ stream: false, byo: _sCfg.isCustom, envKey: envKey }) && envKey !== undefined
+    ? createWorkerGateway(envKey)
+    : null;
+  let body = rawBody;
+  if (gateway) {
+    const masked = await maskUpstreamBody(gateway, rawBody, workerInfo("chat", _sModel, "/api/summarize"));
+    if (masked.rejected) {
+      return resp(masked.message, "text/plain; charset=utf-8", masked.status);
+    }
+    body = masked.body;
+  }
+
   const upstream = await fetchWithTimeout(
     summarizeProvider.endpoint,
     {
       method: "POST",
       headers: { "Authorization": `Bearer ${summarizeKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify((function () {
-        const b: Record<string, unknown> = {
-          model: _sModel, // 旧 deepseek-chat 已弃用;摘要默认走渠道最便宜档
-          stream: false,
-          messages: [
-            { role: "system", content: sysPrompt },
-            { role: "user", content: userPrompt },
-          ],
-        };
-        // DeepSeek 方言的关思考参数只发给 DeepSeek 系渠道 ——
-        // 旧版无条件携带,OpenAI 官方系端点对未知参数回 400
-        if (summarizeProvider.thinkingStyle === "deepseek") b.thinking = { type: "disabled" };
-        return b;
-      })()),
+      body: body,
     },
     30000
   );
@@ -74,5 +94,7 @@ export async function handleSummarize(request: Request, env: Env): Promise<Respo
   const data = await upstream.json().catch(() => null);
   const summary = data?.choices?.[0]?.message?.content || "";
   const usage = data?.usage || null;
-  return resp(JSON.stringify({ summary: summary.trim(), usage }), "application/json; charset=utf-8");
+  let out = JSON.stringify({ summary: summary.trim(), usage });
+  if (gateway) out = gateway.onResponse(out);
+  return resp(out, "application/json; charset=utf-8");
 }

@@ -53,13 +53,17 @@ export function createChannelsPanel(deps: ChannelsUiDeps): ChannelsPanel {
   }
 
   function mount(): void {
+    deps.copyReady(mountNow);
+  }
+
+  function mountNow(): void {
     const slot = deps.dom.byId("setModelApiSlot");
     if (!slot || deps.dom.byId("imgChCard")) return;
 
     const card = deps.dom.make("div");
     card.className = "card";
     card.id = "imgChCard";
-    card.innerHTML = cardShell();
+    card.innerHTML = cardShell(deps.t);
 
     // Sits right below the chat channel card; appended when that card is not there yet.
     const chatCard = deps.dom.byId("byoProviderCard");

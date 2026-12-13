@@ -96,3 +96,8 @@ src-tauri/host/
 src-tauri/runtime/*
 !src-tauri/runtime/node/
 !src-tauri/runtime/node/README.md
+
+# 2026-12-07：临时探测目录一律不入库（此前只有 .tmp-*-emit/ 等窄模式）
+.tmp-*/
+# 插件索引由 tooling/l0/plugins-manifest.mjs 生成，示例插件源码保留
+public/plugins/index.json

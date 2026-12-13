@@ -138,6 +138,10 @@ export interface StatusPanelDeps {
   runtimeProbe(): RuntimeProbe;
   /** Re-render on class/style/hidden flips of the host or its parent (tab switches). */
   observeAttributes(target: PanelEl, listener: () => void): void;
+  /** `__i18n.t`, falling back to the key when the catalog has not loaded. */
+  t(key: string, params?: Record<string, unknown>): string;
+  /** Run once the active catalog is ready; runs now when there is no engine. */
+  copyReady(fn: () => void): void;
 }
 
 /** Read one `window.<service>` value without breaking boot when the page lacks it. */
@@ -311,6 +315,29 @@ export function resolveStatusPanelDeps(): StatusPanelDeps {
       } catch (e) {
         // a hostile WebView without MutationObserver simply keeps the 2s tick
       }
+    },
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api: unknown = window.hostApi.get("i18n");
+        if (api && typeof api === "object" && "t" in api && typeof api.t === "function") {
+          return String(api.t.call(api, key, params));
+        }
+      } catch (e) {
+        // a page without the engine shows the key; the 2s tick retries once the catalog lands
+      }
+      return key;
+    },
+    copyReady(fn: () => void) {
+      try {
+        const api: unknown = window.hostApi.get("i18n");
+        if (api && typeof api === "object" && "whenReady" in api && typeof api.whenReady === "function") {
+          api.whenReady.call(api, fn);
+          return;
+        }
+      } catch (e) {
+        // fall through to the immediate call
+      }
+      fn();
     },
   };
 }

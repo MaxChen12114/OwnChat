@@ -79,6 +79,8 @@ export interface AttachDeps {
   readonly services: AttachServices;
   /** The IndexedDB factory, or null in a host without one. */
   idb(): AttachIdb | null;
+  /** `__i18n.t`, falling back to the key when the catalog has not loaded. */
+  t(key: string, params?: Record<string, unknown>): string;
 }
 
 /** Cross-factory calls, filled by the host once both halves exist. */
@@ -239,5 +241,16 @@ export function resolveAttachDeps(): AttachDeps {
     win: win(),
     services: services(),
     idb: idb,
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api: unknown = window.hostApi.get("i18n");
+        if (api && typeof api === "object" && "t" in api && typeof api.t === "function") {
+          return String(api.t.call(api, key, params));
+        }
+      } catch (e) {
+        // a page without the engine shows the key instead of a blank chip
+      }
+      return key;
+    },
   };
 }

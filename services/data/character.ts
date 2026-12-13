@@ -188,10 +188,20 @@ function initCharacter(deps: CharacterDeps): CharacterHost {
         }
       });
 
-    document.addEventListener("DOMContentLoaded", function () {
+    // Bind now when the document is already parsed, wait when it is not.
+    //
+    // This used to ONLY listen for DOMContentLoaded, which is correct for a
+    // script in the document head and silently broken for one that boots after
+    // the event has fired: the listener is registered on a document that will
+    // never dispatch it again, so the sidebar button does nothing. Adding a
+    // boot entry ahead of this module was enough to move it past that point
+    // and turn a latent bug into a dead button.
+    function bindCharacterEntry(): void {
       const b = document.getElementById("characterBtn");
       if (b) b.addEventListener("click", panel.open);
-    });
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bindCharacterEntry);
+    else bindCharacterEntry();
   }
 
   return { api: api, start: start };

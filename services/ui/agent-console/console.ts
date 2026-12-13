@@ -85,18 +85,18 @@ export function mountAgentConsoleWithDeps(
   if (typeof onStop === "function") {
     const stopBtn = el("button", "ac-stop");
     stopBtn.setAttribute("type", "button");
-    stopBtn.textContent = "停止";
+    stopBtn.textContent = deps.t("agentConsole.stop");
     stopBtn.onclick = () => {
       // 2026-10-08: 停止必须先解掉未决的「等待放行」卡 —— 否则内核循环挂在那个 Promise 上，
       // 怎么 abort 都收不了尾（这就是"停止后输入框发不出消息"的锁）。
-      cancelPending("已中断");
+      cancelPending(deps.t("agentConsole.interrupted"));
       try {
         onStop();
       } catch (e) {
         // the caller's stop path must not leave the button half-wired
       }
       stopBtn.disabled = true;
-      setStatus("warn", "已请求停止");
+      setStatus("warn", deps.t("agentConsole.stopRequested"));
       stopClock();
     };
     header.append(stopBtn);
@@ -116,7 +116,7 @@ export function mountAgentConsoleWithDeps(
   // （停止/重试/删除/清空），否则 agent 循环会永远等在那里。见 cancelPending。
   const pendingPerms = new Set<PermRec>();
 
-  setStatus("idle", "待命");
+  setStatus("idle", deps.t("agentConsole.idle"));
 
   function setStatus(kind: string, label: string): void {
     dot.className = "ac-dot ac-dot--" + kind;
@@ -157,9 +157,9 @@ export function mountAgentConsoleWithDeps(
     const icon = el("span", "ac-step__icon");
     domSvc.setHtml(icon, CONSOLE_SVG.spin());
     const nm = el("span", "ac-step__name");
-    nm.textContent = name || "工具";
+    nm.textContent = name || deps.t("agentConsole.tool");
     const dur = el("span", "ac-step__dur");
-    dur.textContent = "运行中";
+    dur.textContent = deps.t("agentConsole.running");
     head.append(icon, nm, dur);
 
     // write_file：专用文件卡（文件名显眼 + 内容可展开）
@@ -175,7 +175,7 @@ export function mountAgentConsoleWithDeps(
       const body = el("div", "ac-step__body");
       const pre = deps.dom.make("pre");
       pre.style.cssText = "max-height:320px;overflow:auto;";
-      pre.textContent = content || "（无内容）";
+      pre.textContent = content || deps.t("agentConsole.noContent");
       body.append(pre);
       step.append(head, body);
       head.onclick = () => step.classList.toggle("is-open");
@@ -213,7 +213,7 @@ export function mountAgentConsoleWithDeps(
     rec.step.classList.remove("ac-step--running");
     rec.step.classList.add("ac-step--" + status);
     domSvc.setHtml(rec.icon, status === "done" ? CONSOLE_SVG.check() : status === "error" ? CONSOLE_SVG.cross() : CONSOLE_SVG.denied());
-    rec.dur.textContent = status === "denied" ? "已拒绝" : fmtMs(ms);
+    rec.dur.textContent = status === "denied" ? deps.t("agentConsole.denied") : fmtMs(ms);
     if (status === "error" && errMsg) {
       let body = rec.step.querySelector(".ac-step__body");
       const bodyEl = deps.dom.of(body);
@@ -345,7 +345,7 @@ export function mountAgentConsoleWithDeps(
     for (let i = 0; i < all.length; i++) {
       const rec = all[i];
       try {
-        if (rec.done) rec.done(false, reason || "已中断");
+        if (rec.done) rec.done(false, reason || deps.t("agentConsole.interrupted"));
       } catch (e) {
         // a card that already retired must not block the rest
       }
@@ -364,7 +364,7 @@ export function mountAgentConsoleWithDeps(
     const perm = normalizePermissionArgs(a, b);
     const name = perm.name;
     const args = perm.args;
-    setStatus("perm", "等待放行 · " + String(name));
+    setStatus("perm", deps.t("agentConsole.waitingPerm", { name: String(name) }));
     if (autoApprove) {
       addPermCard(name, args, null, true);
       return Promise.resolve(true);
@@ -392,7 +392,7 @@ export function mountAgentConsoleWithDeps(
   ): void {
     const card = el("div", "ac-perm");
     const title = el("div", "ac-perm__title");
-    title.textContent = "请求放行：" + String(name);
+    title.textContent = deps.t("agentConsole.permTitle", { name: String(name) });
     card.append(title);
     if (hasKeys(args)) {
       const pre = deps.dom.make("pre");
@@ -402,7 +402,7 @@ export function mountAgentConsoleWithDeps(
     }
     if (auto) {
       const note = el("div", "ac-perm__note");
-      note.textContent = "已自动放行";
+      note.textContent = deps.t("agentConsole.autoApproved");
       card.append(note);
       card.classList.add("is-resolved");
       timeline.append(card);
@@ -414,11 +414,11 @@ export function mountAgentConsoleWithDeps(
     const no = deps.dom.make("button");
     no.className = "ac-perm__no";
     no.setAttribute("type", "button");
-    no.textContent = "拒绝";
+    no.textContent = deps.t("agentConsole.reject");
     const yes = deps.dom.make("button");
     yes.className = "ac-perm__yes";
     yes.setAttribute("type", "button");
-    yes.textContent = "放行";
+    yes.textContent = deps.t("agentConsole.approve");
     btns.append(no, yes);
     card.append(btns);
     timeline.append(card);
@@ -430,9 +430,9 @@ export function mountAgentConsoleWithDeps(
       card.classList.add("is-resolved");
       btns.remove();
       const note = el("div", "ac-perm__note");
-      note.textContent = noteText || (ok ? "已放行" : "已拒绝");
+      note.textContent = noteText || (ok ? deps.t("agentConsole.approved") : deps.t("agentConsole.rejected"));
       card.append(note);
-      setStatus(ok ? "thinking" : "warn", ok ? "已放行，继续…" : noteText || "已拒绝该操作");
+      setStatus(ok ? "thinking" : "warn", ok ? deps.t("agentConsole.approvedContinue") : noteText || deps.t("agentConsole.rejectedAction"));
       if (resolve) resolve(ok);
       // 选完即走：结果只留一瞬，卡片与自动顶起的面板一起收掉（手机端不再有「弹窗赖着不走」）
       retireCard(card, 420);
@@ -454,7 +454,7 @@ export function mountAgentConsoleWithDeps(
 
   function clear(): void {
     // 清空面板前先解掉未决卡：否则循环还挂在那张卡的 Promise 上，而卡已经从 DOM 里消失
-    cancelPending("已中断（面板清空）");
+    cancelPending(deps.t("agentConsole.interruptedClear"));
     autoSurface = null;
     domSvc.clear(timeline);
     pending.clear();
@@ -463,7 +463,7 @@ export function mountAgentConsoleWithDeps(
     stopClock();
     startTs = 0;
     time.textContent = "";
-    setStatus("idle", "待命");
+    setStatus("idle", deps.t("agentConsole.idle"));
   }
 
   // 2026-11-11: 时间线备注（用户插话/停手等非内核事件的可视标记）

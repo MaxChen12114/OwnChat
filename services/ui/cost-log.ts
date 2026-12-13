@@ -304,7 +304,7 @@ export function costCardExtra(): string {
   return (
     '<div id="costSummary" class="cost-summary"></div>' +
     '<div id="costDailyList" class="cost-daily"></div>' +
-    '<div class="rowline" style="margin-top:10px;"><div></div><div class="btns">' +
+    '<div class="rowline" style="margin-top:10px;"><div class="btn-row--end">' +
     '<button class="smallbtn" id="costSyncNowBtn">同步费用</button>' +
     '<button class="smallbtn" id="costExportBtn">导出 JSON</button>' +
     '<button class="smallbtn danger" id="costClearBtn">清空日志</button>' +

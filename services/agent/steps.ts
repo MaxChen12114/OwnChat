@@ -213,12 +213,12 @@ export interface ReplayHandle {
 export function meetingLabel(ev: unknown): string {
   const e = recOf(ev);
   const participants = Array.isArray(e.participants) ? e.participants.join("、") : "";
-  return "私下小会 · " + String(e.topic || "").slice(0, 80) + "（" + (participants || "—") + " · 共 " + (Number(e.rounds) || 1) + " 轮）";
+  return "讨论 · " + String(e.topic || "").slice(0, 80) + "（" + (participants || "—") + " · 共 " + (Number(e.rounds) || 1) + " 轮）";
 }
 
 export function peerStepKey(kind: string, who: unknown, round: unknown): string {
   const r = Number(round) || 1;
-  return kind === "meeting" ? "小会 · " + String(who || "") + "（第 " + r + " 轮）" : "上台 · " + String(who || "");
+  return kind === "meeting" ? "讨论 · " + String(who || "") + "（第 " + r + " 轮）" : "上台 · " + String(who || "");
 }
 
 function strField(v: unknown, k: string): string {

@@ -82,6 +82,8 @@ export interface ChoicesDeps {
   /** `window.appSvc`, resolved lazily (app.js mounts before this script but may be replaced). The
    * raw facade comes back so the send chain makes the same `typeof sendOne === "function"` test. */
   app(): unknown;
+  /** `__i18n.t`, falling back to the key when the catalog has not loaded. */
+  t(key: string, params?: Record<string, unknown>): string;
 }
 
 /**
@@ -169,6 +171,17 @@ export function resolveChoicesDeps(): ChoicesDeps {
       } catch (e) {
         return null;
       }
+    },
+    t(key: string, params?: Record<string, unknown>) {
+      try {
+        const api: unknown = window.hostApi.get("i18n");
+        if (api && typeof api === "object" && "t" in api && typeof api.t === "function") {
+          return String(api.t.call(api, key, params));
+        }
+      } catch (e) {
+        // a page without the engine shows the key instead of blank chips
+      }
+      return key;
     },
   };
 }

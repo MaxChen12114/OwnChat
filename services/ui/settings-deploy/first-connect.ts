@@ -74,10 +74,15 @@ export function createDeployFirstConnect(
     if (current) current.renderProfileLine();
   }
 
+  /**
+   * The notice is about the page that is open *now*, never about a stale pending value: coming back
+   * to the previously recorded host must hide the notice instead of offering a choice for a host
+   * that is no longer on screen.
+   */
   function firstConnectPlan(): DeployFirstConnectPlan | null {
-    const current = deps.storage.get(KEYS.pending) || "";
+    const current = deps.hostKey();
     const previous = deps.storage.get(KEYS.host) || "";
-    if (!current || current === previous) return null;
+    if (!current || !previous) return null;
     return deps.planFirstConnect(current, previous, !!deps.backup());
   }
 
@@ -86,9 +91,14 @@ export function createDeployFirstConnect(
     if (!box) return;
     const plan = firstConnectPlan();
     if (!plan || !plan.isNewHost) {
+      // A pending host from an earlier visit is stale once we are back on the recorded host.
+      if (deps.storage.get(KEYS.pending)) deps.storage.remove(KEYS.pending);
       box.style.display = "none";
       return;
     }
+    const current = deps.hostKey();
+    if (current && deps.storage.get(KEYS.pending) !== current) deps.storage.set(KEYS.pending, current);
+
     const view = firstConnectView(plan);
     box.style.display = "block";
     box.style.border = "1px solid var(--danger-border, rgba(232,96,125,.45))";
@@ -121,7 +131,14 @@ export function createDeployFirstConnect(
 
   function apply(choice: unknown): void {
     const pending = deps.storage.get(KEYS.pending);
-    if (!pending) return;
+    const current = deps.hostKey();
+    // The buttons can outlive the visit that created them: a pending host that is not the one open
+    // now must not overwrite the recorded host with a stale value.
+    if (!pending || !current || pending !== current) {
+      if (pending) deps.storage.remove(KEYS.pending);
+      render();
+      return;
+    }
     const backup = deps.backup();
     let backupStep: Promise<boolean>;
     if (backup) {
@@ -233,13 +250,24 @@ export function createDeployFirstConnect(
     if (!previous) {
       // First ever connection: nothing to choose, record the host so the next one is comparable.
       deps.storage.set(KEYS.host, current);
+      deps.storage.remove(KEYS.pending);
       render();
       return;
     }
     const plan = deps.planFirstConnect(current, previous, !!deps.backup());
     if (plan && plan.isNewHost) {
+      const announced = deps.storage.get(KEYS.pending) || "";
       deps.storage.set(KEYS.pending, current);
-      deps.toast(deps.t("settings.deploy.toast.newHost"), "warn");
+      // Toast once per detected host. A pending value equal to the current host means a previous
+      // launch already announced this exact switch and the user has not resolved it yet; repeating
+      // the popup on every boot is the nag this guard removes. The card notice stays visible.
+      if (announced !== current) deps.toast(deps.t("settings.deploy.toast.newHost"), "warn");
+    } else if (plan && previous !== current) {
+      // Same host, older spelling (`origin|adapter` stores from before 2026-12-10): upgrade the
+      // stored value silently. Treating the format change as a new host is what made the popup
+      // reappear on every launch after the identity stopped carrying the DB adapter.
+      deps.storage.set(KEYS.host, current);
+      deps.storage.remove(KEYS.pending);
     }
     render();
   }

@@ -1,0 +1,9 @@
+{
+  "id": "hello-channel",
+  "version": "1.0.0",
+  "entry": "entry.js",
+  "format": "classic",
+  "capabilities": [],
+  "slots": [],
+  "trust": "core"
+}

@@ -63,6 +63,10 @@ export interface ChannelsUiDeps {
   readonly dom: ChannelsUiDom;
   readonly fetch: (url: string, init?: RequestInit) => Promise<Response>;
   readonly services: ChannelsUiServices;
+  /** Catalog lookup (`i18n.t`); a missing engine or key falls back to the key itself. */
+  t(key: string, params?: Record<string, unknown>): string;
+  /** Run once the active catalog is ready; runs immediately when there is no engine. */
+  copyReady(fn: () => void): void;
 }
 
 /** A handle is an element when it can take listeners; the only narrowing this slice does. */
@@ -132,6 +136,25 @@ export function resolveChannelsUiDeps(): ChannelsUiDeps | null {
     dom: dom,
     fetch(url: string, init?: RequestInit): Promise<Response> {
       return window.fetch(url, init);
+    },
+    t: function (key: string, params?: Record<string, unknown>): string {
+      try {
+        return String(window.hostApi.get("i18n").t(key, params));
+      } catch (e) {
+        return key;
+      }
+    },
+    copyReady: function (fn: () => void): void {
+      try {
+        const i18n = window.hostApi.get("i18n");
+        if (i18n && typeof i18n.whenReady === "function") {
+          i18n.whenReady(fn);
+          return;
+        }
+      } catch (e) {
+        /* paint with whatever the engine has */
+      }
+      fn();
     },
     services: {
       imageChannels: channels,

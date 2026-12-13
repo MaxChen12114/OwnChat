@@ -97,6 +97,10 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
   }
 
   function mountImgStyleCard(): void {
+    deps.copyReady(mountImgStyleCardNow);
+  }
+
+  function mountImgStyleCardNow(): void {
     const pt = services.portraitSvc;
     if (!pt) return;
     services.slotRegistry.declareCard({
@@ -107,8 +111,7 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
         const shell = services.cardShell.createCardShell({
           id: "imgStyleCard",
           title: "全局画风",
-          desc: "统一控制<b>所有自动出图</b>的画风，工坊手动文生图不受影响，仅本设备。",
-          extra: '<div class="rowline" style="align-items:center;gap:10px;margin-top:6px;"><label style="font-size:12px;opacity:.6;">画风</label><select id="imgStyleSelect" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;">' + styleOpts(pt) + "</select></div>",
+          extra: '<div class="rowline"><label style="font-size:12px;opacity:.6;">画风</label><select id="imgStyleSelect" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;">' + styleOpts(pt) + "</select></div>",
         });
         const card = dom.of(shell.card);
         const first = dom.first(host);
@@ -151,6 +154,10 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
       } catch (e) { swallow("ui.settings.images", e); }
       return;
     }
+    deps.copyReady(mountImgKeyCardNow);
+  }
+
+  function mountImgKeyCardNow(): void {
     const slot = dom.of(services.slotRegistry.pick("setModelApiSlot")) || getSlot();
     if (!slot || dom.byId("imgKeyCard")) return;
     if (slot) services.slotRegistry.claim({ cardId: "imgKeyCard", slotId: "setModelApiSlot" });
@@ -158,7 +165,7 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
     const card = dom.make("div");
     card.className = "card";
     card.id = "imgKeyCard";
-    domSvc.setHtml(card, domSvc.htmlRaw('<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>图像 API Key</h4><p>图像工坊（生图/改图）调用 <code>ai.gitee.com</code>，需要单独的 Gitee API Key，不进云同步。</p><div class="rowline"><input type="password" id="imgKeyInput" placeholder="Bearer Token" style="flex:1;padding:8px 10px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"></div><div class="rowline" style="margin-top:8px;"><div></div><div class="btns"><button class="smallbtn" id="imgKeySave">保存</button><button class="smallbtn danger" id="imgKeyClear">清除</button></div></div><div id="imgKeyStatus" style="font-size:11px;color:var(--muted);margin-top:8px;"></div>'));
+    domSvc.setHtml(card, domSvc.htmlRaw('<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>图像 API Key</h4><div class="rowline"><input type="password" id="imgKeyInput" placeholder="Bearer Token" style="padding:8px 10px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"></div><div class="rowline"><div class="btn-row btn-row--end"><button class="smallbtn" id="imgKeySave">保存</button><button class="smallbtn danger" id="imgKeyClear">清除</button></div></div><div id="imgKeyStatus" class="field-hint field-hint--mt8"></div>'));
     slot.appendChild(card);
     const inp = dom.byId("imgKeyInput"), sts = dom.byId("imgKeyStatus");
     try {
@@ -186,6 +193,10 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
   }
 
   function mountImgQuotaCard(): void {
+    deps.copyReady(mountImgQuotaCardNow);
+  }
+
+  function mountImgQuotaCardNow(): void {
     // The quota engine guard stays ahead of the declaration (old code skipped silently when it was
     // absent); the limit input has no mount-time reflect — renderCard paints it — so this is not the
     // bindNumber shape.
@@ -199,8 +210,7 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
         const shell = services.cardShell.createCardShell({
           id: "imgQuotaCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="2"/><path d="M7 16v-4M12 16V8M17 16v-6"/></svg>图像额度计数',
-          desc: "Gitee 免费图像额度每天约 <b>100 次</b>。本站发图成功时按图片张数累加，<b>仅本设备本地统计</b>；直连渠道与本地 ComfyUI 不计入。",
-          extra: '<div id="imgQuotaDisplay" style="margin:6px 0 8px;"></div><div style="height:6px;border-radius:4px;background:rgba(127,127,127,.2);overflow:hidden;margin-bottom:12px;"><div id="imgQuotaBar" style="height:100%;width:0;transition:width .25s;"></div></div><div class="rowline" style="align-items:center;gap:10px;"><label style="font-size:12px;color:var(--muted);">每日额度</label><input type="number" id="imgQuotaLimit" min="1" max="9999" style="width:90px;padding:5px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;"><div class="btns"><button class="smallbtn" id="imgQuotaMinus">-1</button><button class="smallbtn" id="imgQuotaPlus">+1</button><button class="smallbtn danger" id="imgQuotaReset">今日归零</button></div></div>',
+          extra: '<div id="imgQuotaDisplay" style="margin:6px 0 8px;"></div><div style="height:6px;border-radius:4px;background:rgba(127,127,127,.2);overflow:hidden;margin-bottom:12px;"><div id="imgQuotaBar" style="height:100%;width:0;transition:width .25s;"></div></div><div class="rowline"><label style="font-size:12px;color:var(--muted);">每日额度</label><input type="number" id="imgQuotaLimit" min="1" max="9999" style="width:90px;padding:5px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;"><div class="btn-row"><button class="smallbtn" id="imgQuotaMinus">-1</button><button class="smallbtn" id="imgQuotaPlus">+1</button><button class="smallbtn danger" id="imgQuotaReset">今日归零</button></div></div>',
         });
         const card = dom.of(shell.card);
         host.appendChild(card);
@@ -231,6 +241,10 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
   }
 
   function mountImgPortraitCard(): void {
+    deps.copyReady(mountImgPortraitCardNow);
+  }
+
+  function mountImgPortraitCardNow(): void {
     const pt = services.portraitSvc;
     if (!pt) return;
     services.slotRegistry.declareCard({
@@ -242,8 +256,7 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
         const shell = services.cardShell.createCardShell({
           id: "imgPortraitCard",
           title: "角色立绘 → 发图基准图",
-          desc: "用当前选中<b>角色卡</b>自动拼提示词，z-image 出一张半身立绘，一键设为<b>微信发图基准图</b>。消耗 1 次图像额度，<b>仅本设备</b>。",
-          extra: '<div id="imgPortraitWho" style="font-size:13px;margin:4px 0;"></div><div class="rowline" style="align-items:center;gap:10px;margin-top:8px;"><label style="font-size:12px;opacity:.6;">画风</label><select id="imgPortraitStyle" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;">' + opts + '</select></div><div class="rowline" style="margin-top:10px;"><div></div><div class="btns"><button class="smallbtn" id="imgPortraitGen">生成立绘</button><button class="smallbtn" id="imgPortraitSet" disabled>设为基准图</button><button class="smallbtn danger" id="imgPortraitClear">清除基准图</button></div></div><div id="imgPortraitStatus" style="font-size:11px;opacity:.6;margin-top:8px;"></div><div id="imgPortraitPreview" style="margin-top:10px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;"></div>',
+          extra: '<div id="imgPortraitWho" style="font-size:13px;margin:4px 0;"></div><div class="rowline"><label style="font-size:12px;opacity:.6;">画风</label><select id="imgPortraitStyle" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;">' + opts + '</select></div><div class="rowline"><div class="btn-row btn-row--end"><button class="smallbtn" id="imgPortraitGen">生成立绘</button><button class="smallbtn" id="imgPortraitSet" disabled>设为基准图</button><button class="smallbtn danger" id="imgPortraitClear">清除基准图</button></div></div><div id="imgPortraitStatus" style="font-size:11px;opacity:.6;margin-top:8px;"></div><div id="imgPortraitPreview" style="margin-top:10px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;"></div>',
         });
         const card = dom.of(shell.card);
         host.appendChild(card);
@@ -371,6 +384,10 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
   }
 
   function mountImgCacheCard(): void {
+    deps.copyReady(mountImgCacheCardNow);
+  }
+
+  function mountImgCacheCardNow(): void {
     const cache = services.imageCache;
     if (!cache) return;
     services.slotRegistry.declareCard({
@@ -381,8 +398,7 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
         const shell = services.cardShell.createCardShell({
           id: "imgCacheCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>提示词缓存去重',
-          desc: "相同提示词在短期内再次生成时，直接复用上次的图，<b>不再消耗当日额度</b>。仅文生图，缓存 6 小时，<b>仅本设备</b>。",
-          extra: '<label class="rowline" style="align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="imgCacheToggle"><span>启用缓存去重</span></label><div id="imgCacheStats" style="font-size:12px;opacity:.75;margin-top:8px;"></div><div class="rowline" style="margin-top:8px;"><div></div><div class="btns"><button class="smallbtn danger" id="imgCacheClear">清空缓存</button></div></div>',
+          extra: '<label class="rowline" style="cursor:pointer;"><input type="checkbox" id="imgCacheToggle"><span>启用缓存去重</span></label><div id="imgCacheStats" style="font-size:12px;opacity:.75;margin-top:8px;"></div><div class="rowline"><div class="btn-row btn-row--end"><button class="smallbtn danger" id="imgCacheClear">清空缓存</button></div></div>',
         });
         const card = dom.of(shell.card);
         const q = function (id: string): El | null {
@@ -422,6 +438,10 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
   }
 
   function mountImgAlbumCard(): void {
+    deps.copyReady(mountImgAlbumCardNow);
+  }
+
+  function mountImgAlbumCardNow(): void {
     const album = services.imageAlbumSvc;
     if (!album) return;
     services.slotRegistry.declareCard({
@@ -432,8 +452,7 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
         const shell = services.cardShell.createCardShell({
           id: "imgAlbumCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="M4 17.5l5-5 3.2 3.2 3.2-3.8 4.1 5"/></svg>本地画廊',
-          desc: "工坊/立绘/发图生成的图会自动收进本地相册（浏览器 IndexedDB，最多 60 张）。每张可一键：设为基准图 / 插入对话 / 再改一张 / 下载 / 删除，<b>仅本设备</b>。",
-          extra: '<div id="imgAlbumStat" style="font-size:12px;opacity:.75;margin:6px 0;"></div><div class="rowline"><div></div><div class="btns"><button class="smallbtn" id="imgAlbumOpen">打开画廊</button><button class="smallbtn danger" id="imgAlbumClear">清空</button></div></div>',
+          extra: '<div id="imgAlbumStat" style="font-size:12px;opacity:.75;margin:6px 0;"></div><div class="rowline"><div class="btn-row btn-row--end"><button class="smallbtn" id="imgAlbumOpen">打开画廊</button><button class="smallbtn danger" id="imgAlbumClear">清空</button></div></div>',
         });
         const q = function (id: string): El | null {
           return dom.of(shell.q(id));
@@ -478,7 +497,7 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
     const card = dom.make("div");
     card.className = "card";
     card.id = "omniTtsCard";
-    domSvc.setHtml(card, domSvc.htmlRaw('<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>本地语音</h4><p>用本机 GPT-SoVITS 把 AI 回复读出来，仅桌面版可用。先在托盘「语音启动服务」，再填参考音频。<b>仅本设备</b>。</p><div style="margin-top:8px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">参考音频完整路径 (.wav)</label><div style="display:flex;gap:6px;"><input id="omniTtsRef" type="text" style="flex:1;box-sizing:border-box;padding:7px 9px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"><button class="smallbtn" id="omniTtsRefPick" type="button">选择…</button></div></div><div style="margin-top:10px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">参考音频对应文字 (可留空)</label><input id="omniTtsPrompt" type="text" style="width:100%;box-sizing:border-box;padding:7px 9px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"></div><div style="margin-top:10px;"><label for="omniTtsSpeed" style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px;"><span>语速</span><span id="omniTtsSpeedLabel" style="font-variant-numeric:tabular-nums;">1.00×</span></label><input id="omniTtsSpeed" type="range" min="0.5" max="1.5" step="0.05" value="1" style="width:100%;"><div style="font-size:11px;color:var(--muted);margin-top:4px;">向左变慢、向右变快(1.00× 为模型原速)。觉得太快就拉到 0.85～0.9。</div></div><div class="rowline" style="margin-top:10px;"><div class="toggle"><input type="checkbox" id="omniTtsAuto"><label for="omniTtsAuto">自动朗读每条 AI 回复(默认关)</label></div><div class="btns"><button class="smallbtn" id="omniTtsTest" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.9v14.2L19.5 12z"/></svg>试听</button></div></div><div style="margin-top:12px;border-top:1px solid rgba(127,127,127,.12);padding-top:10px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">音色模型（底模，扫描热切，免重启）</label><div class="rowline" style="margin-top:10px;align-items:center;gap:8px;"><select id="omniTtsScanSovits" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:12px;"><option value="">SoVITS(.pth) — 点扫描列出</option></select><select id="omniTtsScanGpt" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:12px;"><option value="">GPT(.ckpt) — 可选</option></select></div><div class="rowline" style="margin-top:6px;"><div style="font-size:11px;color:var(--muted);flex:1;">扫 GPT-SoVITS 目录下 GPT_weights*/SoVITS_weights*,仿 WebUI 列出全部已装底模,免手敲路径</div><div class="btns"><button class="smallbtn" id="omniTtsScan" type="button">扫描已装</button><button class="smallbtn" id="omniTtsScanApply" type="button">应用所选</button></div></div></div><div style="margin-top:12px;border-top:1px solid rgba(127,127,127,.12);padding-top:10px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">稳定音色 / 多参考（可选）</label><div id="omniTtsAuxList" style="display:flex;flex-direction:column;gap:6px;"></div><div class="rowline" style="margin-top:8px;gap:6px;"><input id="omniTtsAuxInput" type="text" placeholder="手填 .wav 路径,可一次多条(用 ; 或 | 分隔);或点「选择文件」多选" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:12px;"><div class="btns"><button class="smallbtn" id="omniTtsAuxPick" type="button">选择文件(可多选)</button><button class="smallbtn" id="omniTtsAuxAdd" type="button">＋ 添加</button><button class="smallbtn danger" id="omniTtsAuxClear" type="button">清空全部</button></div></div><div style="font-size:11px;color:var(--muted);margin-top:6px;">多丢几条同一个人的干净 .wav,api_v2 融合多条参考、音色更稳不漂。留空=只用单条主参考。<br>「选择文件」可按住 Ctrl/Shift 一次多选;「添加」是把上面输入框里手填/粘贴的路径入列(选文件已自动入列,不用再点添加)。</div></div><div id="omniTtsStatus" style="font-size:11px;color:var(--muted);margin-top:8px;"></div>'));
+    domSvc.setHtml(card, domSvc.htmlRaw('<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>本地语音</h4><div style="margin-top:8px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">参考音频完整路径 (.wav)</label><div class="btn-row"><input id="omniTtsRef" type="text" style="flex:1;box-sizing:border-box;padding:7px 9px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"><button class="smallbtn" id="omniTtsRefPick" type="button">选择…</button></div></div><div style="margin-top:10px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">参考音频对应文字 (可留空)</label><input id="omniTtsPrompt" type="text" style="width:100%;box-sizing:border-box;padding:7px 9px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:13px;"></div><div style="margin-top:10px;"><label for="omniTtsSpeed" style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px;"><span>语速</span><span id="omniTtsSpeedLabel" style="font-variant-numeric:tabular-nums;">1.00×</span></label><input id="omniTtsSpeed" type="range" min="0.5" max="1.5" step="0.05" value="1" style="width:100%;"><div class="field-hint field-hint--mt4"></div></div><div class="rowline" style="margin-top:10px;"><div class="toggle"><input type="checkbox" id="omniTtsAuto"><label for="omniTtsAuto">自动朗读每条 AI 回复(默认关)</label></div><div class="btn-row"><button class="smallbtn" id="omniTtsTest" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.9v14.2L19.5 12z"/></svg>试听</button></div></div><div style="margin-top:12px;border-top:1px solid rgba(127,127,127,.12);padding-top:10px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">音色模型（底模，扫描热切，免重启）</label><div class="rowline"><select id="omniTtsScanSovits" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:12px;"><option value="">SoVITS(.pth) — 点扫描列出</option></select><select id="omniTtsScanGpt" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:12px;"><option value="">GPT(.ckpt) — 可选</option></select></div><div class="rowline"><div class="btn-spacer field-hint"></div><div class="btn-row"><button class="smallbtn" id="omniTtsScan" type="button">扫描已装</button><button class="smallbtn" id="omniTtsScanApply" type="button">应用所选</button></div></div></div><div style="margin-top:12px;border-top:1px solid rgba(127,127,127,.12);padding-top:10px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">稳定音色 / 多参考（可选）</label><div id="omniTtsAuxList" class="row-stack"></div><div class="rowline"><input id="omniTtsAuxInput" type="text" placeholder="参考音频 .wav 路径" style="flex:1;min-width:0;padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:12px;"><div class="btn-row"><button class="smallbtn" id="omniTtsAuxPick" type="button">选择文件(可多选)</button><button class="smallbtn" id="omniTtsAuxAdd" type="button">＋ 添加</button><button class="smallbtn danger" id="omniTtsAuxClear" type="button">清空全部</button></div></div><div class="field-hint field-hint--mt6"></div></div><div id="omniTtsStatus" class="field-hint field-hint--mt8"></div>'));
     slot.appendChild(card);
     const refEl = dom.q(card, "#omniTtsRef"), promptEl = dom.q(card, "#omniTtsPrompt"), autoEl = dom.q(card, "#omniTtsAuto");
     refEl.value = c.refAudioPath;
@@ -583,7 +602,7 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
       if (!auxListEl) return;
       const list = (tts.getAuxRefs && tts.getAuxRefs()) || [];
       if (!list.length) {
-        domSvc.setHtml(auxListEl, domSvc.htmlRaw('<div style="font-size:11px;color:var(--muted);">（未加辅助参考，只用单条主参考）</div>'));
+        domSvc.setHtml(auxListEl, domSvc.htmlRaw('<div class="field-hint">（未加辅助参考，只用单条主参考）</div>'));
         return;
       }
       domSvc.clear(auxListEl);
@@ -755,6 +774,10 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
    * can use it — that is why the tab is not shell-only.
    */
   function mountCloudTtsCard(): void {
+    deps.copyReady(mountCloudTtsCardNow);
+  }
+
+  function mountCloudTtsCardNow(): void {
     const cloud = services.cloudTtsSvc;
     if (!cloud) return;
     services.slotRegistry.declareCard({
@@ -780,16 +803,14 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
         const shell = services.cardShell.createCardShell({
           id: "cloudTtsCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>云端语音',
-          desc: "用服务端 DeepSeek 语音合成把 AI 回复读出来，<b>无需本机启动语音服务</b>，网页版和访客也能用。按量计费（约 ¥0.01/千字符），Key 只在你的 Worker 里。<b>仅本设备</b>。",
           extra: (ready ? "" : '<div class="settings-warn"><span>服务端未配置 <code>DEEPSEEK_API_KEY</code>，云端语音不可用。部署侧执行 <code>wrangler secret put DEEPSEEK_API_KEY</code> 后刷新本页。</span></div>')
             + '<div class="ds-kit-sec"><div class="ds-kit-hd">朗读引擎'
-            + '<div class="ds-kit-seg"><button type="button" data-engine="off">不朗读</button><button type="button" data-engine="cloud">云端</button><button type="button" data-engine="local">本地</button></div></div>'
+            + '<div class="ui-seg" role="group" aria-label="朗读引擎"><button type="button" class="ui-seg-item" data-engine="off">不朗读</button><button type="button" class="ui-seg-item" data-engine="cloud">云端</button><button type="button" class="ui-seg-item" data-engine="local">本地</button></div></div>'
             + '<div id="dsKitTtsOpts" style="margin-top:8px;"><div class="rowline"><div class="toggle"><input type="checkbox" id="cloudTtsAuto"><label for="cloudTtsAuto">自动朗读每条 AI 回复</label></div>'
-            + '<div class="btns"><select id="cloudTtsVoice" style="padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:12px;">'
+            + '<div class="btn-row"><select id="cloudTtsVoice" style="padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:12px;">'
             + '<option value="stella">stella · 女声</option><option value="tide">tide · 男声</option></select>'
             + '<button class="smallbtn" id="cloudTtsTest" type="button">试听</button></div></div></div></div>'
-            + '<div id="cloudTtsStatus" style="font-size:11px;color:var(--muted);margin-top:8px;"></div>'
-            + '<div class="settings-tip"><span>本地引擎=同分类的 GPT-SoVITS（仅桌面版），云端引擎网页版可用，两者同一句只走一种。朗读按钮在每条 AI 回复左下角。</span></div>',
+            + '<div id="cloudTtsStatus" class="field-hint field-hint--mt8"></div>'
         });
         const card = dom.of(shell.card);
         host.appendChild(card);
@@ -814,10 +835,12 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
         }
         function paintEngine(): void {
           const eng = currentEngine();
-          const btns = dom.all(card, ".ds-kit-seg button");
+          const btns = dom.all(card, ".ui-seg-item");
           for (let j = 0; j < btns.length; j++) {
             const b = btns[j];
-            b.setAttribute("data-on", b.getAttribute("data-engine") === eng ? "1" : "0");
+            const on = b.getAttribute("data-engine") === eng;
+            b.classList.toggle("active", on);
+            b.setAttribute("aria-pressed", on ? "true" : "false");
             if (!ready && b.getAttribute("data-engine") === "cloud") {
               b.disabled = true;
               b.style.opacity = ".4";
@@ -828,7 +851,7 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
           if (opts) opts.style.display = eng === "cloud" ? "" : "none";
           if (auto) auto.checked = c.enabled;
         }
-        const segs = dom.all(card, ".ds-kit-seg button");
+        const segs = dom.all(card, ".ui-seg-item");
         for (let k = 0; k < segs.length; k++) {
           const b = segs[k];
           dom.on(b, "click", function () {
