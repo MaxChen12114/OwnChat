@@ -85,7 +85,7 @@ jobs:
       # 用 artifact 而不是下载 Release：workflow_dispatch 的 tagName 是合成的 app-v__VERSION__，
       # 而且 Release 资产上传与 job 收尾之间有竞态；artifact 是同一次构建的直接产物，两种触发都成立。
       - name: Upload NSIS installer for smoke
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ownchat-windows-nsis
           path: src-tauri/target/release/bundle/nsis/*-setup.exe
@@ -135,7 +135,7 @@ jobs:
 
       - name: Upload smoke evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-smoke-evidence
           path: ${{ runner.temp }}/windows-smoke/**
@@ -394,7 +394,7 @@ jobs:
           echo "signed APK ready: $DIR/$OUTNAME"
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ownchat-android-release
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
