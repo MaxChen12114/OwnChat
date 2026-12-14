@@ -81,6 +81,66 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
 
+      # 把同一个 job 刚打出的 NSIS 安装包作为 artifact 传给 smoke-windows。
+      # 用 artifact 而不是下载 Release：workflow_dispatch 的 tagName 是合成的 app-v__VERSION__，
+      # 而且 Release 资产上传与 job 收尾之间有竞态；artifact 是同一次构建的直接产物，两种触发都成立。
+      - name: Upload NSIS installer for smoke
+        uses: actions/upload-artifact@v4
+        with:
+          name: ownchat-windows-nsis
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # 真实装机 smoke：在干净的 windows-latest 上静默安装刚构建的包，启动后验证
+  # sidecar（127.0.0.1:8787/__ui/status）起来、页面加载、__OWNCHAT_DESKTOP__、hostApi
+  # 与 Tauri 宿主命令（ping）可用。本机没有 Windows VM —— 这是唯一能自动证明
+  # 「安装包能装、能起、首启链路通」的地方；任何一项断言失败都必须让 workflow 红。
+  smoke-windows:
+    needs: build-windows
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout (smoke runner)
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Download NSIS installer
+        uses: actions/download-artifact@v4
+        with:
+          name: ownchat-windows-nsis
+          path: ${{ runner.temp }}/nsis
+
+      - name: Run first-launch smoke test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "$env:RUNNER_TEMP/nsis" -Filter "*-setup.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) { Write-Error "artifact ownchat-windows-nsis 里没有 *-setup.exe"; exit 1 }
+          Write-Host "installer: $($exe.FullName) ($([math]::Round($exe.Length / 1MB, 1)) MB)"
+          node tooling/scripts/smoke-windows.mjs --installer "$($exe.FullName)" --out "$env:RUNNER_TEMP/windows-smoke"
+
+      # 收尾：即使 smoke 失败也把 App 进程树收干净（CI 退出时 runner 会回收，但别让残留进程
+      # 影响 evidence 上传或后续步骤）。
+      - name: Stop OwnChat
+        if: always()
+        shell: pwsh
+        run: |
+          taskkill /IM OwnChat.exe /T /F 2>$null
+          exit 0
+
+      - name: Upload smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke-evidence
+          path: ${{ runner.temp }}/windows-smoke/**
+          if-no-files-found: warn
+
   build-android:
     runs-on: ubuntu-latest
     steps:

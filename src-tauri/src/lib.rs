@@ -1224,9 +1224,15 @@ fn create_main_window(app: &mut tauri::App) -> tauri::Result<()> {
     // `from_config` is the same call Tauri itself makes for create:true windows, so the window is
     // identical apart from the script. On Windows it must not run inside a synchronous command;
     // setup is the same context Tauri's own window creation uses.
-    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
-        .initialization_script(host_init_script())
-        .build()?;
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    // 2026-12-14（装机 smoke）：WebView2 的远程调试端口只有建窗时传参才可靠；环境变量
+    // WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS 在 Tauri 的 WebView2 路径上不生效（实测 cdp 空表）。
+    // 仅在显式 env 下开启，生产启动绝不暴露 9222。
+    #[cfg(windows)]
+    if std::env::var_os("OWNCHAT_SMOKE_REMOTE_DEBUG").is_some() {
+        builder = builder.additional_browser_args("--remote-debugging-port=9222");
+    }
+    builder.initialization_script(host_init_script()).build()?;
     Ok(())
 }
 
