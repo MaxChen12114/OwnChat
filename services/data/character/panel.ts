@@ -68,9 +68,28 @@ function arr(c: CardView, key: string): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
-/** Narrow an event target / query hit to {@link El}. */
+/** Narrow a query hit to {@link El}. */
 function elOf(value: unknown): El | null {
+  if (typeof HTMLElement === "undefined") return null;
   return value instanceof HTMLElement ? value : null;
+}
+
+/** True for an HTML or SVG element node (no DOM constructor required in vm tests). */
+function isElementNode(value: unknown): value is Element {
+  if (value === null || typeof value !== "object") return false;
+  if (typeof Element !== "undefined" && value instanceof Element) return true;
+  return "nodeType" in value && value.nodeType === 1;
+}
+
+/** The element a delegated event resolves from; text nodes walk to their parent element. */
+function eventTargetOf(event: MouseEvent): Element | null {
+  const raw: unknown = event.target;
+  if (isElementNode(raw)) return raw;
+  if (raw !== null && typeof raw === "object" && "parentElement" in raw) {
+    const parent: unknown = raw.parentElement;
+    if (isElementNode(parent)) return parent;
+  }
+  return null;
 }
 
 /** The panel's outward surface; the host publishes `open`/`close`/`decorateAiRow`/`reload`. */
@@ -298,7 +317,7 @@ export function createCharacterPanel(deps: CharacterDeps, api: CharacterApi): Ch
       for (let i = 0; i < items.length; i++) {
         const el = items[i];
         el.addEventListener("click", function (ev: MouseEvent) {
-          const t = elOf(ev.target);
+          const t = eventTargetOf(ev);
           if (t && (t.closest("[data-e]") || t.closest("[data-d]") || t.closest("[data-s]"))) return;
           api.setActiveId(el.dataset.u);
           setTimeout(render, 30);
@@ -655,7 +674,7 @@ export function createCharacterPanel(deps: CharacterDeps, api: CharacterApi): Ch
     for (let i = 0; i < scenePicks.length; i++) {
       const x = scenePicks[i];
       x.addEventListener("click", function (ev: MouseEvent) {
-        const t = elOf(ev.target);
+        const t = eventTargetOf(ev);
         if (t && t.closest("[data-rmscene]")) return;
         api.setActiveId(x.dataset.pickScene);
         setTimeout(render, 30);

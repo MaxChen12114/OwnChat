@@ -15,10 +15,10 @@
  *    image services load at 160/181-184, and `syncSvc` only appears when the sync runtime plugin
  *    starts. A map of values captured at boot would be permanently empty for those; a getter is
  *    read at the click that needs it, which is the late binding the old code had by construction.
- *  - {@link El} adds only optional members on top of `HTMLElement`, and every scoped query/event
- *    goes through {@link DomPort}. Narrowing one interface would make `instanceof HTMLElement`
- *    unable to produce an `El`, forcing an assertion at every call site; the port keeps the
- *    narrowing in exactly one place instead.
+ *  - {@link El} adds only optional members on top of `HTMLElement`; `dom.of` is the one place that
+ *    narrows an unknown handle to it. Event targets are wider on purpose: an inline SVG icon is an
+ *    `Element`, not an `HTMLElement`, so {@link DomEvent.target} is the real `Element` and delegated
+ *    handlers keep the node they were given (form handlers narrow through `dom.of`).
  *  - `localStorage` stays a platform global the modules call directly, exactly as the fragments did;
  *    it is not a service and wrapping it would rewrite every storage line for no shape gain.
  * @module services/ui/settings/deps
@@ -85,9 +85,13 @@ export interface El extends HTMLElement {
   __agentPersonalizeReset?: () => void;
 }
 
-/** The event shape the cards' listeners read; `target` is narrowed to {@link El}. */
+/**
+ * The event shape the cards' listeners read; `target` is the real event target `Element` (HTML or
+ * inline SVG), never narrowed to {@link El} — narrowing here is what made an SVG icon click look
+ * like the bound element and close the settings mask.
+ */
 export interface DomEvent {
-  readonly target: El;
+  readonly target: Element;
   readonly key: string;
   readonly detail?: { readonly style?: string } | null;
   preventDefault(): void;
@@ -109,11 +113,12 @@ export interface DomPort {
   q(root: El | Document, selector: string): El | null;
   /** `root.querySelectorAll` as an array of {@link El} (`forEach`/`length` as the old code used). */
   all(root: El | Document, selector: string): El[];
+  /** `node.closest(selector)` from any node that supports `closest` (SVG included), hit narrowed to HTML. */
   closest(node: unknown, selector: string): El | null;
   parent(el: El): El | null;
   first(el: El): El | null;
   next(el: El): El | null;
-  /** `el.addEventListener(type, listener)` with the event narrowed to {@link DomEvent}. */
+  /** `el.addEventListener(type, listener)` with `target` resolved as the real target element. */
   on(el: El, type: string, listener: (event: DomEvent) => void): void;
   dispatchDoc(event: Event): void;
   /** Run once the document is parsed (immediately when it already is). */
@@ -602,9 +607,54 @@ export interface SettingsDeps {
 
 /* ── The one window read ─────────────────────────────────────────────────────────────────── */
 
-/** A handle is an element when it can take children; this is the only narrowing the slice does. */
+/** A handle is an element when it is an HTML element; this is the query/control narrowing. */
 function elOf(value: unknown): El | null {
+  if (typeof HTMLElement === "undefined") return null;
   return value instanceof HTMLElement ? value : null;
+}
+
+/**
+ * True for any element node (HTML or SVG), without requiring DOM constructors.
+ *
+ * The settings slice is exercised under `node:vm` where `Element` / `HTMLElement` may not exist;
+ * the `typeof` guard keeps the `instanceof` branch from throwing there, and `nodeType === 1` is the
+ * cross-realm fallback the old `instanceof HTMLElement` test had dropped SVG nodes on.
+ */
+function isElementNode(value: unknown): value is Element {
+  if (value === null || typeof value !== "object") return false;
+  if (typeof Element !== "undefined" && value instanceof Element) return true;
+  return "nodeType" in value && value.nodeType === 1;
+}
+
+/** The element an event resolves from: its target element, or a text node's parent element. */
+function eventTargetOf(event: unknown): Element | null {
+  if (event === null || typeof event !== "object" || !("target" in event)) return null;
+  const target: unknown = event.target;
+  if (isElementNode(target)) return target;
+  if (target !== null && typeof target === "object" && "parentElement" in target) {
+    const parent: unknown = target.parentElement;
+    if (isElementNode(parent)) return parent;
+  }
+  return null;
+}
+
+/** Anything that can run `closest`: real elements and the vm test stand-ins share the method. */
+function hasClosest(value: unknown): value is { closest(selector: string): unknown } {
+  return value !== null && typeof value === "object" && "closest" in value && typeof value.closest === "function";
+}
+
+/**
+ * Run `closest` from a node without requiring it to be an `HTMLElement`: SVG elements support
+ * `closest` and can reach the enclosing HTML button. A text node starts from its parent element;
+ * the matched node is narrowed back to {@link El} because every delegated handler expects HTML.
+ */
+function closestEl(node: unknown, selector: string): El | null {
+  let start: unknown = node;
+  if (!hasClosest(start) && start !== null && typeof start === "object" && "parentElement" in start) {
+    start = start.parentElement;
+  }
+  if (!hasClosest(start)) return null;
+  return elOf(start.closest(selector));
 }
 
 /** Narrow each node of a NodeList held by a possibly-detached root. */
@@ -620,7 +670,7 @@ function allOf(root: El | Document, selector: string): El[] {
 
 /** The event detail as the cards' handlers expect it (theme-change events carry `{style}`). */
 function detailOf(event: Event): { style?: string } | null {
-  const detail: unknown = event instanceof CustomEvent ? event.detail : null;
+  const detail: unknown = typeof CustomEvent !== "undefined" && event instanceof CustomEvent ? event.detail : null;
   if (detail === null || typeof detail !== "object") return null;
   if (!("style" in detail)) return null;
   const style: unknown = detail.style;
@@ -680,8 +730,7 @@ export function resolveSettingsDeps(): SettingsDeps {
     },
     closest(node: unknown, selector: string) {
       try {
-        const el = elOf(node);
-        return el ? el.closest(selector) : null;
+        return closestEl(node, selector);
       } catch (e) {
         return null;
       }
@@ -698,8 +747,8 @@ export function resolveSettingsDeps(): SettingsDeps {
     on(el: El, type: string, listener: (event: DomEvent) => void) {
       el.addEventListener(type, function (event: Event) {
         listener({
-          target: elOf(event.target) || el,
-          key: event instanceof KeyboardEvent ? event.key : "",
+          target: eventTargetOf(event) || el,
+          key: typeof KeyboardEvent !== "undefined" && event instanceof KeyboardEvent ? event.key : "",
           detail: detailOf(event),
           preventDefault: function () {
             event.preventDefault();
@@ -724,8 +773,8 @@ export function resolveSettingsDeps(): SettingsDeps {
     on(type: string, listener: (event: DomEvent) => void) {
       window.addEventListener(type, function (event: Event) {
         listener({
-          target: elOf(event.target) || dom.root(),
-          key: event instanceof KeyboardEvent ? event.key : "",
+          target: eventTargetOf(event) || dom.root(),
+          key: typeof KeyboardEvent !== "undefined" && event instanceof KeyboardEvent ? event.key : "",
           detail: detailOf(event),
           preventDefault: function () {
             event.preventDefault();

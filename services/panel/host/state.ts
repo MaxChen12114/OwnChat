@@ -3,8 +3,9 @@
  *
  * Why a record instead of module-level variables: the old wiring kept `st`, `tset`, `pages`, `els`,
  * `frame`, the listener list, the call table and the detached-window channel as closure variables
- * inside its `apply()`. That is the same thing this object is — one instance per mount — but named,
- * so the DOM factories can share it without each keeping a private copy (the failure mode that made
+ * inside its `apply()`, so every mount started from fresh values. That is what this object is — one
+ * record reset in place at the start of each mount by {@link resetPanelHostState} — but named, so
+ * the DOM factories can share it without each keeping a private copy (the failure mode that made
  * "highlight moves, panel does not" possible before `selectTab` owned both).
  *
  * The teardown list is what makes the kernel's unload contract real: every listener, timer,
@@ -63,14 +64,17 @@ export interface PanelHostState {
   isPanelWindow: boolean;
 }
 
+/** `?panel=1`: this document is the detached mirror, not the controller. */
+function panelWindowFlag(): boolean {
+  try {
+    return new URLSearchParams(location.search || "").get("panel") === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
 /** Build the state record: default view state, an empty tab set, the `?panel=1` probe. */
 export function createPanelHostState(deps: PanelHostDeps): PanelHostState {
-  let isPanelWindow = false;
-  try {
-    isPanelWindow = new URLSearchParams(location.search || "").get("panel") === "1";
-  } catch (e) {
-    isPanelWindow = false;
-  }
   return {
     mounted: false,
     teardown: [],
@@ -86,8 +90,32 @@ export function createPanelHostState(deps: PanelHostDeps): PanelHostState {
     callPending: {},
     broadcast: null,
     popupWin: null,
-    isPanelWindow: isPanelWindow,
+    isPanelWindow: panelWindowFlag(),
   };
+}
+
+/**
+ * Reset every per-mount field in place. The old wiring declared them inside `apply()`, so a remount
+ * after `dispose()` started clean; the record lives for the whole product lifetime, so `mount()` must
+ * restore that boundary itself (a stale listener list or call table would leak into the second mount).
+ * `st`/`tset`/`pages` return to their defaults here; `panes.load()` then restores the persisted values.
+ */
+export function resetPanelHostState(state: PanelHostState, deps: PanelHostDeps): void {
+  state.teardown.length = 0;
+  state.created.length = 0;
+  state.st = Object.assign({}, PANEL_DEFAULT_STATE);
+  state.tset = deps.tabs.empty();
+  state.pages = [];
+  state.els = { bar: null, canvas: null, canvasBox: null, strip: null };
+  state.frame = null;
+  state.listeners.length = 0;
+  state.idSeq = 0;
+  state.callSeq = 1;
+  state.callPending = {};
+  state.broadcast = null;
+  state.popupWin = null;
+  state.isPanelWindow = panelWindowFlag();
+  state.mounted = false;
 }
 
 /** Track one listener; its inverse runs LIFO on dispose. */

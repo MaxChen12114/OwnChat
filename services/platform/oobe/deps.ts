@@ -9,11 +9,14 @@
  * globals are named, so a new dependency cannot sneak in silently.
  *
  * Three choices are load-bearing:
- *  - **the shell flag and the host namespace are resolved here, once.** The old file computed both
- *    before it did anything else and returned early on the web (no local host to configure); the
- *    resolver returns the same facts so `initOobe` can keep that gate.
+ *  - **every service port is a getter.** The old file read `g.storageSvc`, `g.hostSvc`, `g.tauriSvc`,
+ *    `g.authSvc`, `g.themeSvc`, `g.providersSvc` and `g.__i18n` at the point of use; boot rows may
+ *    mount after this resolver runs, so a snapshot taken here would freeze `undefined` for the whole
+ *    session. Each getter resolves through `hostApi` on every read (the late-binding pattern from
+ *    services/data/character/deps.ts) and `initOobe` keeps the old web/shell gate.
  *  - **the host KV is resolved with the old try/catch.** A shell whose storage namespace refuses to
- *    open still gets a wizard whose KV-only facts read as "not set", instead of a crashed boot.
+ *    open still gets a wizard whose KV-only facts read as "not set", instead of a crashed boot; it is
+ *    opened lazily so the web path never calls `namespaces("host")`.
  *  - **the i18n port is narrowed from `unknown`.** The runtime global exposes `lang` as a getter,
  *    while `I18nApi` types it as a method; the dialog reads the property, so the port declares the
  *    property and the resolver checks `t`/`tCopy` are callable.
@@ -136,30 +139,63 @@ function shellOf(): boolean {
   }
 }
 
+/** The host namespace product; resolved per read so a late boot row is seen. */
+function storageOf(): OobeStoragePort | null {
+  return window.hostApi.service("storageSvc") || null;
+}
+
+function hostOf(): OobeHostPort | null {
+  return window.hostApi.service("hostSvc") || null;
+}
+
+function tauriOf(): OobeTauriPort | null {
+  const value: unknown = window.hostApi.service("tauriSvc");
+  return isTauri(value) ? value : null;
+}
+
+function authOf(): OobeAuthPort | null {
+  const value: unknown = window.hostApi.service("authSvc");
+  return isAuth(value) ? value : null;
+}
+
+function themeOf(): OobeThemePort | null {
+  const value: unknown = window.hostApi.service("themeSvc");
+  return isTheme(value) ? value : null;
+}
+
+function providersOf(): OobeProvidersPort | null {
+  const value: unknown = window.hostApi.service("providersSvc");
+  return isProviders(value) ? value : null;
+}
+
+/** The i18n product, resolved through hostApi on every read (a bare sandbox reads as absent). */
+function i18nOf(): OobeI18nPort | null {
+  const hostApi: unknown = window.hostApi;
+  const value: unknown = hostApi && isObject(hostApi) && typeof hostApi.get === "function" ? hostApi.get("i18n") : null;
+  return isI18n(value) ? value : null;
+}
+
 /**
  * Resolve the wizard's dependency object from the page globals.
- * @returns The object `initOobe` gates on and hands to the dialog.
+ * @returns The object `initOobe` gates on and hands to the dialog; service fields are getters so
+ * reads stay late-bound exactly like the old direct global reads.
  */
 export function resolveOobeDeps(): OobeDeps {
-  const storage: OobeStoragePort | null = window.hostApi.service("storageSvc") || null;
-  const host: OobeHostPort | null = window.hostApi.service("hostSvc") || null;
   // Opened lazily: the old file returned at the shell gate before `namespaces("host")` on the web,
-  // so a web build never created a host namespace. A cached getter keeps that order exactly.
+  // so a web build never created a host namespace. The cache follows the current storage object.
   let opened: OobeKvPort | null | undefined = undefined;
-  const tauri: unknown = window.hostApi.service("tauriSvc");
-  const auth: unknown = window.hostApi.service("authSvc");
-  const theme: unknown = window.hostApi.service("themeSvc");
-  const providers: unknown = window.hostApi.service("providersSvc");
-  // hostApi is the one access surface for a frozen `__*` name; a page without it (a bare sandbox)
-  // reads as "i18n not available" instead of throwing during boot, exactly like the old
-  // `g.__i18n && …` guards.
-  const hostApi: unknown = window.hostApi;
-  const i18n: unknown = hostApi && isObject(hostApi) && typeof hostApi.get === "function" ? hostApi.get("i18n") : null;
+  let openedFor: OobeStoragePort | null = null;
   return {
-    storage: storage,
-    host: host,
+    get storage() {
+      return storageOf();
+    },
+    get host() {
+      return hostOf();
+    },
     get hostKv() {
-      if (opened === undefined) {
+      const storage = storageOf();
+      if (opened === undefined || openedFor !== storage) {
+        openedFor = storage;
         opened = null;
         if (storage) {
           try {
@@ -171,12 +207,24 @@ export function resolveOobeDeps(): OobeDeps {
       }
       return opened;
     },
-    tauri: isTauri(tauri) ? tauri : null,
-    auth: isAuth(auth) ? auth : null,
-    theme: isTheme(theme) ? theme : null,
-    providers: isProviders(providers) ? providers : null,
-    i18n: isI18n(i18n) ? i18n : null,
-    shell: shellOf(),
+    get tauri() {
+      return tauriOf();
+    },
+    get auth() {
+      return authOf();
+    },
+    get theme() {
+      return themeOf();
+    },
+    get providers() {
+      return providersOf();
+    },
+    get i18n() {
+      return i18nOf();
+    },
+    get shell() {
+      return shellOf();
+    },
     localStorage: {
       getItem: function (key: string) {
         try {

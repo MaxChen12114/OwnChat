@@ -129,11 +129,12 @@ export function createAppearanceSettings(deps: SettingsDeps): AppearanceSettings
           q("chatBgFile").click();
         });
         dom.on(q("chatBgFile"), "change", function (e) {
-          const f = e.target.files && e.target.files[0];
+          const input = dom.of(e.target);
+          const f = input && input.files && input.files[0];
           if (!f) return;
           if (_bg.isOverUploadLimit(f.size)) {
             status("图片超过 4MB，换一张小一点的（base64 会更大）");
-            e.target.value = "";
+            if (input) input.value = "";
             return;
           }
           const rd = new FileReader();
@@ -148,7 +149,7 @@ export function createAppearanceSettings(deps: SettingsDeps): AppearanceSettings
             status("读取文件失败");
           };
           rd.readAsDataURL(f);
-          e.target.value = "";
+          if (input) input.value = "";
         });
         dom.on(q("chatBgClear"), "click", function () {
           _bg.writeConfig(_bg.clearBg(_bg.readConfig()));

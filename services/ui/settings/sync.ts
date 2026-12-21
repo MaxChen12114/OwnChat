@@ -464,7 +464,8 @@ export function createSyncSettings(deps: SettingsDeps): SyncSettings {
     if (syncImportBtn) dom.on(syncImportBtn, "click", () => syncImportFile && syncImportFile.click());
     if (syncImportFile) {
       dom.on(syncImportFile, "change", async (e) => {
-        const file = e.target.files && e.target.files[0];
+        const input = dom.of(e.target);
+        const file = input && input.files && input.files[0];
         if (!file) return;
         if (!(await ui.confirm("导入将覆盖本地所有数据（角色卡 / 历史 / 指令模块 / 费用日志）。确认？", { title: "导入备份", okText: "覆盖导入", danger: true }))) {
           syncImportFile.value = "";

@@ -11,12 +11,14 @@
  * seam.
  *
  * Two choices are load-bearing:
- *  - the three mutable services are getters. The frame host and the Tauri port are resolved when a
+ *  - the mutable services are getters. The frame host and the Tauri port are resolved when a
  *    pane mounts or a pop-out is clicked, exactly like the old `global.panelSvcFrame` reads; a
  *    snapshot taken at boot would freeze a frame host that mounts later (or a kernel remount).
- *  - the bridge values (tab-state's namespace and keys, the tools-pages icon table) are immutable
- *    constants published by products that load earlier, so they are resolved once and handed over
- *    as values — same object identity the old bare-name reads returned.
+ *  - tab-state's namespace and storage keys are immutable constants published by a product that
+ *    loads earlier, so they are resolved once and handed over as values — same object identity the
+ *    old bare-name reads returned. The tools-pages parser and icon table are getters instead: the
+ *    old wiring read those bare names when a page was built or an icon rendered, so a snapshot here
+ *    would freeze `null` on a page that booted before tools-pages.
  * @module services/panel/host/deps
  */
 
@@ -166,6 +168,23 @@ function iconTableOf(value: unknown): Record<string, string> {
  * @returns The dependency object `initPanelHost` hands to the factories.
  */
 export function resolvePanelHostDeps(): PanelHostDeps {
+  const tools = {
+    // `typeof` on the declared bridge names: a page that booted before tools-pages (the runtime
+    // wiring test's fake page, a partial shell) reads them as absent instead of throwing. Getters
+    // keep the old call-time lookup (the catalogue parser and icon table may land after this row).
+    get parseCatalog() {
+      return typeof parseCatalog === "function" ? parseCatalog : null;
+    },
+    get svgOpen() {
+      return typeof SVG_OPEN === "string" ? SVG_OPEN : null;
+    },
+    get iconPaths() {
+      return iconTableOf(typeof ICON_PATHS === "object" ? ICON_PATHS : null);
+    },
+    get fallbackIcon() {
+      return typeof FALLBACK_ICON_PATH === "string" ? FALLBACK_ICON_PATH : null;
+    },
+  };
   const deps: PanelHostDeps = {
     tabs: panelTabs,
     get frame() {
@@ -193,14 +212,7 @@ export function resolvePanelHostDeps(): PanelHostDeps {
       const value: unknown = window.hostApi.service("panelSvc");
       return isPanelSvc(value) ? value : null;
     },
-    tools: {
-      // `typeof` on the declared bridge names: a page that booted before tools-pages (the runtime
-      // wiring test's fake page, a partial shell) reads them as absent instead of throwing.
-      parseCatalog: typeof parseCatalog === "function" ? parseCatalog : null,
-      svgOpen: typeof SVG_OPEN === "string" ? SVG_OPEN : null,
-      iconPaths: iconTableOf(typeof ICON_PATHS === "object" ? ICON_PATHS : null),
-      fallbackIcon: typeof FALLBACK_ICON_PATH === "string" ? FALLBACK_ICON_PATH : null,
-    },
+    tools: tools,
     keys: {
       tabs: PANEL_LS_TABS,
       mapUrl: PANEL_MAP_URL_KEY,

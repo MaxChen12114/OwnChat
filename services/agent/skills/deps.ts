@@ -108,9 +108,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** `value instanceof HTMLElement`, or null. */
+/** `value instanceof HTMLElement`, or null; guarded for headless/vm environments. */
 function elOf(value: unknown): SkillsEl | null {
+  if (typeof HTMLElement === "undefined") return null;
   return value instanceof HTMLElement ? value : null;
+}
+
+/** Anything that can run `closest`: HTML/SVG elements and vm stand-ins share the method. */
+function hasClosest(value: unknown): value is { closest(selector: string): unknown } {
+  return value !== null && typeof value === "object" && "closest" in value && typeof value.closest === "function";
 }
 
 function isFeedbackPort(value: unknown): value is SkillsFeedbackPort {
@@ -162,8 +168,12 @@ export function resolveSkillsDeps(): SkillsDeps {
       return elOf(value);
     },
     closest(node: unknown, selector: string) {
-      const el = elOf(node);
-      return el ? elOf(el.closest(selector)) : null;
+      let start: unknown = node;
+      if (!hasClosest(start) && start !== null && typeof start === "object" && "parentElement" in start) {
+        start = start.parentElement;
+      }
+      if (!hasClosest(start)) return null;
+      return elOf(start.closest(selector));
     },
     readyState() {
       return document.readyState;

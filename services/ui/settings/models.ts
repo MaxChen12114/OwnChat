@@ -777,7 +777,8 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
 
     // Right column: pull / check / save / delete / enable.
     dom.on(detailEl, "click", async function (e) {
-      const t = e.target;
+      const t = dom.of(e.target);
+      if (!t) return;
       // Bulk selection goes through setAllModels (one write), not N toggles + N repaints.
       if (t.id === "provSelAll" || t.id === "provSelNone" || t.id === "provSelRec") {
         const pickRec = t.id === "provSelRec";
@@ -860,7 +861,8 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
     });
 
     dom.on(detailEl, "change", function (e) {
-      const t = e.target;
+      const t = dom.of(e.target);
+      if (!t) return;
       if (t && t.hasAttribute && t.hasAttribute("data-mid")) {
         P.toggleModel(selKey, t.getAttribute("data-mid"), !!t.checked);
         renderAll();

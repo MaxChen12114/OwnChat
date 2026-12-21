@@ -22,7 +22,7 @@
 import type { PanelHostDeps } from "./host/deps";
 import type { PanelMutationResult, PanePorts } from "./host/panes";
 import type { PanelEvent } from "./host/state";
-import { createPanelHostState, disposeTracked, trackListener, trackTimer } from "./host/state";
+import { createPanelHostState, disposeTracked, resetPanelHostState, trackListener, trackTimer } from "./host/state";
 import { all, buildBar, buildCanvas, byId, q } from "./host/dom";
 import type { El } from "./host/dom";
 import { createPanelChrome } from "./host/chrome";
@@ -468,6 +468,8 @@ function initPanelHost(deps: PanelHostDeps): PanelEngine {
     if (state.mounted) return null;
     const live = deps.panelSvc;
     if (live && live.v === 1) return null;
+    // Every mount starts from the same blank record the old `apply()` locals gave it.
+    resetPanelHostState(state, deps);
     state.mounted = true;
     const api = buildApi();
     const session: PanelSession = { api: api, dispose: dispose };
