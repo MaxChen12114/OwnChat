@@ -200,7 +200,11 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
           if (cloudTtsHint) cloudTtsHint.textContent = ready ? CLOUD_TTS_HINT : CLOUD_TTS_UNAVAILABLE;
           const asr = asrState();
           if (voice) {
-            voice.checked = asr.on;
+            // Display-only: the stored preference defaults to on even on hosts without Web Speech,
+            // so gating the checkmark on `usable` stops an unsupported host from showing "on"
+            // with no microphone. The key itself is untouched, so a supported browser keeps the
+            // default-on behaviour.
+            voice.checked = asr.usable && asr.on;
             voice.disabled = !asr.usable;
           }
           if (voiceHint) voiceHint.textContent = asr.usable ? ASR_HINT : ASR_UNSUPPORTED;

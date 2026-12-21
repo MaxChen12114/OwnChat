@@ -878,7 +878,10 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
         function paintAsr(): void {
           const s = asrState();
           if (asr) {
-            asr.checked = s.on;
+            // Display-only mirror of the kit card: an unsupported browser must show the switch
+            // unchecked (not "checked but disabled"), while the stored key stays default-on so a
+            // supported browser still gets the microphone.
+            asr.checked = s.usable && s.on;
             asr.disabled = !s.usable;
           }
           if (asrHint) asrHint.textContent = s.usable ? ASR_HINT : ASR_UNSUPPORTED;
