@@ -109,7 +109,15 @@ export interface ComposerDeps {
   scrollY(): number;
   scrollX(): number;
   onWindowResize(listener: () => void): void;
+  /** Subscribe to the settings cards' cross-card broadcast (`cfw:external-settings`). */
+  onExternalSettings(listener: () => void): void;
   speechCtor(): (new () => SpeechRec) | null;
+  /**
+   * Whether the chat microphone should be visible. Read from the `settingsVoiceInput` service
+   * (key `cfw_voice_input_enabled_v1`, missing = on); a host without the service falls back to the
+   * same storage key so an old cached page keeps the microphone.
+   */
+  voiceInputEnabled(): boolean;
   /** Whether the host has timers at all (the stop-watchdog is skipped otherwise). */
   hasTimers(): boolean;
   setTimeout(handler: () => void, ms: number): unknown;
@@ -187,8 +195,27 @@ export function resolveComposerDeps(global: ComposerGlobal): ComposerDeps {
     onWindowResize(listener: () => void) {
       if (typeof global.addEventListener === "function") global.addEventListener("resize", listener);
     },
+    onExternalSettings(listener: () => void) {
+      if (typeof global.addEventListener === "function") global.addEventListener("cfw:external-settings", listener);
+    },
     speechCtor() {
       return global.SpeechRecognition || global.webkitSpeechRecognition || null;
+    },
+    voiceInputEnabled() {
+      // The service owns the key and the default-on polarity (services/ui/settings-voice-input.ts).
+      try {
+        if (global.hostApi && typeof global.hostApi.service === "function") {
+          const svc = global.hostApi.service("settingsVoiceInput");
+          if (svc && typeof svc.read === "function") return svc.read() !== false;
+        }
+      } catch (e) {
+        /* the storage fallback below is the whole contract for a missing service */
+      }
+      try {
+        return !(global.localStorage && global.localStorage.getItem("cfw_voice_input_enabled_v1") === "0");
+      } catch (e) {
+        return true;
+      }
     },
     hasTimers() {
       return typeof global.setTimeout === "function";

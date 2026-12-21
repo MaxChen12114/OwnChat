@@ -37,7 +37,17 @@
       openSettingsCat: function (cat) {
         try {
           var openCat = window.hostApi.get("openSettingsCat");
-          if (typeof openCat === "function") openCat(cat);
+          if (typeof openCat === "function") { openCat(cat); return; }
+          // 2026-12-16 boot 分层：设置面板是延迟层。模型池的「去设置」入口可能在用户从未打开
+          // 设置时触发（例如拉取模型失败），所以这里也走同一个加载器；加载完再打开分类。
+          var deferred = window.hostApi.service("deferredBoot");
+          if (!deferred || typeof deferred !== "object") return;
+          var load = Reflect.get(deferred, "load");
+          if (typeof load !== "function") return;
+          Promise.resolve(Reflect.apply(load, deferred, ["settings"])).then(function () {
+            var late = window.hostApi.get("openSettingsCat");
+            if (typeof late === "function") late(cat);
+          }, function (e) { swallow("wiring.model-catalog", e); });
         } catch (e) { swallow("wiring.model-catalog", e); }
       },
       doc: function () { return (typeof document !== "undefined") ? document : null; },

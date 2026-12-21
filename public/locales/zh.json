@@ -104,7 +104,8 @@
     "memory": {
       "title": "角色记忆",
       "enabled": "启用角色记忆",
-      "vecEnabled": "启用向量召回（首次加载本地向量模型；关掉只用关键词/实体）",
+      "vecEnabled": "启用向量召回",
+      "vecEnabledHint": "首次加载本地向量模型；关掉只用关键词/实体",
       "recallK": "召回条数",
       "recallKHint": "每次注入最多几条记忆",
       "injectChunks": "注入块数",

@@ -15,6 +15,7 @@ import {
 } from "./chat-messages.ts";
 import type { ChatMessage } from "./chat-messages.ts";
 import { runChatSearchRounds } from "./chat-search.ts";
+import { deepSearchAvailable } from "./search.ts";
 import { streamWithHeartbeat } from "./streaming.ts";
 import { shouldUseGateway, createWorkerGateway, maskUpstreamBody, workerInfo } from "../gateway/worker.ts";
 import type { MaskedBody } from "../gateway/worker.ts";
@@ -262,9 +263,11 @@ export async function handleChat(request: Request, env: Env): Promise<Response> 
   let thinkingDowngraded = false; // 因上游 400 去掉思考参数时置位（用 X-Thinking 暴露，便于排查"开了思考没生效"）
   // 联网搜索（普通聊天）：worker 侧代查，最多 2 轮；最后一轮摘掉工具强制作答。
   if (payload?.webSearch === true && !byo) {
-    // 深搜（Exa，按次计费）双门控：前端「深度搜索」开关打开 且 Worker 配了 EXA_API_KEY 才允许；
-    // 否则模型就算把 deep 写成 true 也只走免费 DDG（不让一次"多花点钱"的调用溜过去）。
-    const deepAllowed = payload?.webSearchDeep === true && !!(env && (env.EXA_API_KEY || "").trim());
+    // 深搜（按次计费）双门控：前端「深度搜索」开关打开 且 Worker 配了任一深搜后端的 key
+    // （DeepSeek 搜索优先、Exa 次之）才允许；否则模型就算把 deep 写成 true 也只走免费 DDG
+    // （不让一次"多花点钱"的调用溜过去）。旧实现只认 EXA_API_KEY，导致只配 DeepSeek key 的
+    // 部署里「深度搜索」开关等于无效 —— 后端清单现在与 runSearch 共用 deepSearchAvailable()。
+    const deepAllowed = payload?.webSearchDeep === true && deepSearchAvailable(env);
     const searched = await runChatSearchRounds({
       env, endpoint, apiKey, provider, model, thinking,
       cleanedMessages, tools, deepAllowed, thinkParams: activeThinkParams,

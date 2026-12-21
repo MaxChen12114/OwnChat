@@ -14,7 +14,8 @@ import { api, win } from "./env";
 import { go } from "./nav";
 import { closeStage, openStage, showTab } from "./stage";
 import { markNew, pages, renderWork, specOf } from "./work";
-import { state } from "./state";
+import { adoptPanelTabs, panelTabs, state } from "./state";
+import { PANEL_PATCH_INTERVAL_MS, keepPolling } from "./retry";
 
 /** stage_call 的手机实现：把调用转发进舞台 iframe，协议与 panel-frame 的 call/call-result 一致。 */
 let callSeq = 0;
@@ -36,12 +37,15 @@ function readStageCallReply(value: unknown, callId: string): StageCallReply | nu
 export function stageCall(fn: string, args?: unknown, timeoutMs?: unknown, id?: string): Promise<unknown> {
   const name = String(fn || "").trim();
   if (!name) return Promise.reject(new Error("stage_call 需要 fn"));
-  const target = id ? win.hostApi.service("panelTabs").byId(state.tabs, id) : win.hostApi.service("panelTabs").active(state.tabs);
+  // 状态机晚于壳加载：未接管前拒绝得可读，不是同步抛异常。
+  const tabs = panelTabs();
+  if (!tabs) return Promise.reject(new Error("标签状态机未就绪（页面仍在启动），请稍后重试"));
+  const target = id ? tabs.byId(state.tabs, id) : tabs.active(state.tabs);
   if (!target) return Promise.reject(new Error("画布是空的 —— 先用 stage_open 打开一个页面"));
   if (target.id !== state.tabs.activeId) {
-    state.tabs = win.hostApi.service("panelTabs").activate(state.tabs, target.id);
+    state.tabs = tabs.activate(state.tabs, target.id);
     renderWork();
-    showTab(win.hostApi.service("panelTabs").active(state.tabs));
+    showTab(tabs.active(state.tabs));
   }
   const found = document.querySelector("#shStageBox iframe");
   const f = found instanceof HTMLIFrameElement ? found : null;
@@ -99,8 +103,10 @@ export function patchPanel(): boolean {
   };
   panel.open = function (spec) {
     spec = spec || {};
-    state.tabs = win.hostApi.service("panelTabs").open(state.tabs, spec, pages(), { now: Date.now(), seq: ++state.pageSeq });
-    const tab = win.hostApi.service("panelTabs").active(state.tabs);
+    const tabs = panelTabs();
+    if (!tabs) return { ok: false, error: "标签状态机未就绪，请稍后重试。" };
+    state.tabs = tabs.open(state.tabs, spec, pages(), { now: Date.now(), seq: ++state.pageSeq });
+    const tab = tabs.active(state.tabs);
     if (!tab) return { ok: false, error: "至少给 page / url / html / text 之一。" };
     const nextSpec = specOf(tab);
     renderWork();
@@ -118,21 +124,24 @@ export function patchPanel(): boolean {
   panel.openPage = function (id) { return panel.open({ pageId: id }); };
   panel.expand = function () { go("work"); };
   panel.close = function (id) {
+    const tabs = panelTabs();
+    if (!tabs) return { ok: false, error: "标签状态机未就绪，请稍后重试。" };
     const target = id || state.tabs.activeId;
     if (!target) return { ok: true, id: "" };
-    const next = win.hostApi.service("panelTabs").close(state.tabs, target, { now: Date.now() });
+    const next = tabs.close(state.tabs, target, { now: Date.now() });
     if (next === state.tabs) return { ok: false, error: "没有这个标签：" + target };
     state.tabs = next;
     renderWork();
     if (state.stageTabId === target) {
-      const active = win.hostApi.service("panelTabs").active(state.tabs);
+      const active = tabs.active(state.tabs);
       if (active) showTab(active); else closeStage(true);
     }
     markNew(false);
     return { ok: true, id: target };
   };
   panel.state = function () {
-    const tab = win.hostApi.service("panelTabs").active(state.tabs);
+    const tabs = panelTabs();
+    const tab = tabs ? tabs.active(state.tabs) : null;
     return {
       expanded: state.current === "work", width: win.innerWidth,
       view: state.stageSpec ? "canvas" : "activity", tab: "fishbowl",
@@ -149,7 +158,8 @@ export function patchPanel(): boolean {
   panel.view = function (name) {
     if (name !== "canvas" || !state.stageSpec) return;
     go("work");
-    const tab = win.hostApi.service("panelTabs").active(state.tabs);
+    const tabs = panelTabs();
+    const tab = tabs ? tabs.active(state.tabs) : null;
     if (tab) showTab(tab);
   };
   panel.tools = function () {
@@ -162,20 +172,26 @@ export function patchPanel(): boolean {
 }
 
 /**
- * 等 panelSvc 挂载后再补画布。runtimeCore 在 db/transport 之后才 apply panel-host，
- * DOMContentLoaded 那一刻通常还没有 panelSvc —— 只调一次 patchPanel 会让手机端永远停在
- * 「画布未装配」。这里短轮询到出现为止（≤6 秒），成功后不再计时。
+ * 等 panelSvc 挂载后再补画布，并顺手接管晚到的 panelTabs。
+ *
+ * 2026-12-16 第二刀：壳前移到 slot-registry 之后，panelTabs（第 206 项）与 panelSvc（第 208 项
+ * 之后由 runtimeCore 挂载，db/transport 就绪才 apply）都比壳晚得多 —— 慢设备上 10s 级也正常。
+ * 所以按 500ms 轮询；window.load 之后再给 60 次（30 秒）窗口，任何一个成功后停止。
+ * 加载完成前不消耗预算（页面自己还没 load，panelSvc 不可能更晚）。
  */
 export function patchPanelWhenReady(): void {
+  if (adoptPanelTabs()) renderWork(state.workSeg);
   if (patchPanel()) return;
   if (patchTimer) win.clearTimeout(patchTimer);
   let tries = 0;
   const tick = function (): void {
     patchTimer = 0;
+    if (adoptPanelTabs()) renderWork(state.workSeg);
     if (patchPanel()) return;
-    if (++tries < 100) patchTimer = win.setTimeout(tick, 60);
+    if (document.readyState === "complete") tries++;
+    if (keepPolling(document.readyState, tries)) patchTimer = win.setTimeout(tick, PANEL_PATCH_INTERVAL_MS);
   };
-  patchTimer = win.setTimeout(tick, 60);
+  patchTimer = win.setTimeout(tick, PANEL_PATCH_INTERVAL_MS);
 }
 
 /** 结构探针：v 是数字、open 是函数即视为画布契约；不用断言，也不给任何类型开后门。 */

@@ -15,9 +15,10 @@ import { homeStage, setConsole } from "./console-drawer";
 import { go } from "./nav";
 import { patchPanelWhenReady, unpatchPanel } from "./panel";
 import { build } from "./shell-dom";
+import { forceShellCss } from "./shell-css";
 import { showTab } from "./stage";
 import { renderWork } from "./work";
-import { state } from "./state";
+import { adoptPanelTabs, panelTabs, state } from "./state";
 
 const params = new URLSearchParams(location.search);
 const FORCE = params.get("shell") === "mobile";
@@ -33,6 +34,7 @@ let scheduleTimer = 0;
 
 /** 手机态开壳 / 桌面态还原（唯一在两种布局间切换的函数）。 */
 export function apply(): void {
+  const adopted = adoptPanelTabs();
   const on = FORCE || MQ.matches;
   if (!on) {
     html.classList.remove("shell-mobile", "shell-chat", "shell-console-open", "shell-cap-open");
@@ -44,7 +46,11 @@ export function apply(): void {
     homeStage();
     return;
   }
+  // 强制开壳（?shell=mobile）可能在 >1023px 的宽桌面：壳样式表的 media 条件不成立，先把
+  // link 的 media 置回 all，样式表加载后照常生效。正常桌面与手机走 media 条件，不碰这里。
+  if (FORCE) forceShellCss(document);
   build();
+  if (adopted) renderWork(state.workSeg); // 晚到的状态机接管：目录卡片补一次
   html.classList.add("shell-mobile");
   go(state.current);
   placeCapsule();
@@ -81,9 +87,10 @@ export function boot(): void {
      the work grid and re-resolve the active stage instead of keeping a stale iframe URL. */
   win.addEventListener("panel:config-changed", function () {
     if (!html.classList.contains("shell-mobile") || state.current !== "work") return;
-    if (!win.hostApi.service("panelTabs")) return;
+    const tabs = panelTabs();
+    if (!tabs) return;
     renderWork(state.workSeg);
-    const active = win.hostApi.service("panelTabs").active(state.tabs);
+    const active = tabs.active(state.tabs);
     if (active) showTab(active);
   });
 

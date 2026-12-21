@@ -339,7 +339,7 @@ export const SLOT_SPECS: readonly SlotSpec[] = [
     fallbacks: [],
     rootFallback: false,
     owner: "module",
-    evidence: "../services/ui/settings/images.ts:44",
+    evidence: "../services/ui/settings/images.ts:45", // 2026-12-14：deepseek-ready 顶部新增引用使 pick() 下移一行
   },
   {
     id: "setDevSlot",

@@ -9,7 +9,8 @@
  * card-shell shape.
  * @module services/ui/settings/models
  */
-import type { ByoModel, El, ProviderModel, SettingsDeps } from "./deps";
+import type { El, ProviderModel, SettingsDeps } from "./deps";
+import { deepseekPresetReady } from "./deepseek-ready";
 import { normalizeMode } from "../settings";
 
 import type { DomApi } from "../../../lib/dom";
@@ -45,19 +46,17 @@ interface ChannelScroll {
   top: number;
 }
 
-/** The model cards' mount entries plus the byo facade this product publishes. */
+/** The model cards' mount entries (the byo facade lives in services/model-router/byo-provider.ts). */
 export interface ModelsSettings {
   mountDeepSeekKitCard(): void;
   mountByoCard(): void;
   mountCustomPricingCard(): void;
-  /** Frozen `window.byoProviderSvc`: the active custom provider as one endpoint+model pair. */
-  byoProvider: { get(): ByoModel | null };
 }
 
 /**
- * Build the model cards and the byo facade.
+ * Build the model cards.
  * @param deps - platform and service ports resolved by tooling/l0/wiring/settings.js.
- * @returns The card mount functions and the facade the adapter publishes.
+ * @returns The card mount functions.
  */
 export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
   const dom = deps.dom;
@@ -65,44 +64,13 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
   const services = deps.services;
 
   /**
-   * Frozen byo facade: the registry's active custom provider, or a v2 localStorage fallback for an
-   * old cached page. The fallback also requires activeId to hit — the old "any provider in the list
-   * hijacks every request" bug is fixed by that requirement.
-   */
-  const byoProvider = {
-    get(): ByoModel | null {
-      try {
-        const providers = services.providersSvc;
-        if (providers && providers.byoSnapshot) return providers.byoSnapshot();
-      } catch (e) { swallow("ui.settings.models", e); }
-      try {
-        const o = JSON.parse(localStorage.getItem("cfw_byo_providers_v2") || "null");
-        if (o && Array.isArray(o.providers) && o.activeId) {
-          let p = null;
-          for (let i = 0; i < o.providers.length; i++) if (o.providers[i].id === o.activeId) p = o.providers[i];
-          if (p && p.endpoint && p.model) {
-            const out: ByoModel = {
-              id: p.id,
-              name: p.name,
-              endpoint: p.endpoint,
-              model: p.model,
-              supportsThinking: !!p.supportsThinking,
-              needsReasoningHistory: !!p.needsReasoningHistory,
-              models: Array.isArray(p.models) ? p.models : [],
-            };
-            if (typeof p.apiKey === "string" && p.apiKey) out.apiKey = p.apiKey;
-            return out;
-          }
-        }
-      } catch (e) { swallow("ui.settings.models", e); }
-      return null;
-    },
-  };
-
-  /**
-   * DeepSeek toolkit card: read_url / safety_check are server-side built-in tools that the worker
-   * only attaches to DeepSeek channels. Web search has its own card; cloud speech lives in the voice
-   * category. The card's tip is a bare span without the info glyph, so it rides in `extra`.
+   * DeepSeek toolkit card: the five switches of one product — read URL / safety check (server-side
+   * built-in tools the worker only attaches to DeepSeek channels), deep search (the paid tier of the
+   * web-search card), cloud TTS and browser dictation (ASR). Every row is the shared settings
+   * pattern (`label.field-label` left + `.toggle` pill right + a full-width hint below) and every
+   * switch has exactly one data home: the kit service, settingsWebSearch, cloudTtsSvc or
+   * settingsVoiceInput. This card only mirrors them; a write broadcasts `cfw:external-settings` so
+   * the dedicated cards repaint, and this card repaints on the same event without re-dispatching.
    */
   function mountDeepSeekKitCard(): void {
     deps.copyReady(mountDeepSeekKitCardNow);
@@ -117,60 +85,187 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
         // Keys and the "only '1' is on" normalization live in services/ui/settings-deepseek-kit.ts,
         // the same source prompt-profile.deepseekKitPayload reads.
         const kit = services.settingsDeepSeekKit;
-        const KIT = kit.KEYS;
+        const KIT = kit && kit.KEYS ? kit.KEYS : null;
+        function kitRead(which: "readUrl" | "safety"): boolean {
+          try {
+            return !!(kit && KIT && kit.read(KIT[which]));
+          } catch (e) {
+            return false;
+          }
+        }
+        function kitWrite(which: "readUrl" | "safety", on: boolean): void {
+          try {
+            if (kit && KIT) kit.write(KIT[which], on);
+          } catch (e) { swallow("ui.settings.models", e); }
+        }
+        /** One row shape for all five switches: label left, pill right, hint on its own line. */
+        function toggleRow(id: string, label: string, hint: string, hintId?: string): string {
+          return '<div class="rowline"><label class="field-label" for="' + id + '">' + label + "</label>"
+            + '<div class="toggle"><input type="checkbox" id="' + id + '"></div>'
+            + '<span class="field-hint field-hint--full"' + (hintId ? ' id="' + hintId + '"' : "") + ">" + hint + "</span></div>";
+        }
+        const ASR_HINT = "浏览器内置听写，免费、不耗 API；关闭后聊天输入框的麦克风会隐藏。";
+        const ASR_UNSUPPORTED = "当前浏览器不支持语音识别，聊天麦克风不会出现。";
+        // Server-side DeepSeek readiness gates TTS, read_url and safety_check: all three only run
+        // on the official DeepSeek channel. Deep search stays enabled (Exa/DDG work without it).
+        const CLOUD_TTS_HINT = "开启后朗读引擎切到云端（DeepSeek 语音合成），与「语音」分类同步。";
+        const CLOUD_TTS_UNAVAILABLE = "服务端未配置 DEEPSEEK_API_KEY，云端语音不可用；部署侧 wrangler secret put 后刷新。";
+        const DEEP_SEARCH_HINT = "联网搜索的付费深搜通道（DeepSeek / Exa，按次计费）；开启会自动打开联网搜索总开关；未配 key 自动降级免费搜索。";
+        const READ_URL_HINT = "模型自行抓取消息里的 URL。";
+        const READ_URL_UNAVAILABLE = "服务端未配置 DeepSeek 渠道，读链接不可用；仅 DeepSeek 官方渠道生效。";
+        const SAFETY_HINT = "输入输出基础筛查，按次计费。";
+        const SAFETY_UNAVAILABLE = "服务端未配置 DeepSeek 渠道，安全校验不可用；仅 DeepSeek 官方渠道生效。";
+        const KIT_WARN = "服务端未配置 DEEPSEEK_API_KEY，云端语音、读链接与安全校验不可用；请部署侧执行 wrangler secret put DEEPSEEK_API_KEY 后刷新本页。";
         const shell = services.cardShell.createCardShell({
           id: "deepseekKitCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>DeepSeek 全家桶',
-          extra: '<div class="ds-kit-sec"><div class="ds-kit-hd">服务端工具</div>'
-            + '<label class="ds-kit-row"><input type="checkbox" id="dsReadUrl"><span>读链接 <span style="opacity:.6">— 模型自行抓取消息里的 URL</span></span></label>'
-            + '<label class="ds-kit-row"><input type="checkbox" id="dsSafety"><span>安全校验 <span style="opacity:.6">— 输入输出基础筛查，按次计费</span></span></label></div>'
+          extra: toggleRow("dsVoiceInput", "语音识别（浏览器听写）", ASR_HINT, "dsVoiceInputHint")
+            + toggleRow("dsCloudTts", "云端语音（TTS）", CLOUD_TTS_HINT, "dsCloudTtsHint")
+            + toggleRow("dsDeepSearch", "深度搜索", DEEP_SEARCH_HINT)
+            + toggleRow("dsReadUrl", "读链接", READ_URL_HINT, "dsReadUrlHint")
+            + toggleRow("dsSafety", "安全校验", SAFETY_HINT, "dsSafetyHint")
             + '<div id="kitStatus" class="field-hint field-hint--mt8"></div>'
-            
+            + '<div id="dsKitWarn" class="settings-warn" style="display:none;"><span>' + KIT_WARN + "</span></div>",
         });
         const card = dom.of(shell.card);
-        const css = dom.make("style");
-        css.textContent = [
-          "#deepseekKitCard .ds-kit-sec{margin-top:12px;border-top:1px solid var(--border-soft,var(--border,#333));padding-top:10px}",
-          "#deepseekKitCard .ds-kit-hd{font-size:12px;color:var(--muted);margin-bottom:4px}",
-          "#deepseekKitCard .ds-kit-row{display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:12.5px;line-height:1.5;margin-top:7px}",
-          "#deepseekKitCard .ds-kit-row input{flex:0 0 auto;margin:2px 0 0;accent-color:var(--ac)}",
-        ].join("\n");
-        card.appendChild(css);
         host.appendChild(card);
         const st = dom.of(shell.q("kitStatus"));
         function status(msg: string): void {
           if (st) st.textContent = msg || "";
         }
-        // Both checkboxes are the plain reflect/listen/write shape, so bindToggle carries them with
-        // the status message on onChange.
-        services.bindEl.bindToggle(card, "#dsReadUrl", {
-          key: KIT.readUrl,
-          read: function () {
-            return kit.read(KIT.readUrl);
-          },
-          write: function (on: boolean) {
-            kit.write(KIT.readUrl, on);
-          },
-          fallbackGet: null,
-          fallbackSet: null,
-          onChange: function (on: boolean) {
-            status(on ? "已开启读链接" : "已关闭读链接");
-          },
-        });
-        services.bindEl.bindToggle(card, "#dsSafety", {
-          key: KIT.safety,
-          read: function () {
-            return kit.read(KIT.safety);
-          },
-          write: function (on: boolean) {
-            kit.write(KIT.safety, on);
-          },
-          fallbackGet: null,
-          fallbackSet: null,
-          onChange: function (on: boolean) {
-            status(on ? "已开启安全校验" : "已关闭安全校验");
-          },
-        });
+        const readUrl = dom.q(card, "#dsReadUrl");
+        const safety = dom.q(card, "#dsSafety");
+        const deep = dom.q(card, "#dsDeepSearch");
+        const cloudTts = dom.q(card, "#dsCloudTts");
+        const voice = dom.q(card, "#dsVoiceInput");
+        const voiceHint = dom.q(card, "#dsVoiceInputHint");
+        const cloudTtsHint = dom.q(card, "#dsCloudTtsHint");
+        const readUrlHint = dom.q(card, "#dsReadUrlHint");
+        const safetyHint = dom.q(card, "#dsSafetyHint");
+        const kitWarn = dom.q(card, "#dsKitWarn");
+
+        // Read sides. Each service is optional: a page that loaded before one of them must still
+        // build the card, with the row disabled rather than throwing.
+        function wsState(): { enabled: boolean; deep: boolean } {
+          try {
+            const ws = services.settingsWebSearch;
+            if (ws && typeof ws.read === "function") return ws.read();
+          } catch (e) { swallow("ui.settings.models", e); }
+          return { enabled: false, deep: false };
+        }
+        function ttsEnabled(): boolean {
+          try {
+            const tts = services.cloudTtsSvc;
+            return !!(tts && typeof tts.cfg === "function" && tts.cfg().enabled);
+          } catch (e) {
+            return false;
+          }
+        }
+        function asrState(): { on: boolean; usable: boolean } {
+          try {
+            const asr = services.settingsVoiceInput;
+            if (!asr) return { on: false, usable: false };
+            return { on: asr.read() !== false, usable: asr.supported() !== false };
+          } catch (e) {
+            return { on: false, usable: false };
+          }
+        }
+
+        function repaint(): void {
+          // The server-side answer is read on every repaint (and the card subscribes to registry
+          // changes below), so a late refreshPresets() flips these rows instead of leaving them on
+          // the mount-time snapshot.
+          const ready = deepseekPresetReady(services.providersSvc);
+          const kitUsable = !!(kit && KIT);
+          if (readUrl) {
+            readUrl.checked = kitRead("readUrl");
+            readUrl.disabled = !ready || !kitUsable;
+          }
+          if (readUrlHint) readUrlHint.textContent = ready ? READ_URL_HINT : READ_URL_UNAVAILABLE;
+          if (safety) {
+            safety.checked = kitRead("safety");
+            safety.disabled = !ready || !kitUsable;
+          }
+          if (safetyHint) safetyHint.textContent = ready ? SAFETY_HINT : SAFETY_UNAVAILABLE;
+          const ws = wsState();
+          if (deep) {
+            deep.checked = ws.deep;
+            // Deep search is not gated on the DeepSeek key: Exa / the free DDG tier work alone.
+            deep.disabled = !services.settingsWebSearch;
+          }
+          if (cloudTts) {
+            cloudTts.checked = ttsEnabled();
+            cloudTts.disabled = !services.cloudTtsSvc || !ready;
+          }
+          if (cloudTtsHint) cloudTtsHint.textContent = ready ? CLOUD_TTS_HINT : CLOUD_TTS_UNAVAILABLE;
+          const asr = asrState();
+          if (voice) {
+            voice.checked = asr.on;
+            voice.disabled = !asr.usable;
+          }
+          if (voiceHint) voiceHint.textContent = asr.usable ? ASR_HINT : ASR_UNSUPPORTED;
+          if (kitWarn) kitWarn.style.display = ready ? "none" : "";
+        }
+
+        // One broadcast after every write; the dedicated cards repaint from it and this card's own
+        // listener does the same, so the two directions cannot diverge.
+        function changed(msg: string): void {
+          repaint();
+          status(msg);
+          try {
+            deps.win.dispatch(new CustomEvent("cfw:external-settings"));
+          } catch (e) { swallow("ui.settings.models", e); }
+        }
+
+        if (readUrl)
+          dom.on(readUrl, "change", function () {
+            kitWrite("readUrl", !!readUrl.checked);
+            changed(readUrl.checked ? "已开启读链接" : "已关闭读链接");
+          });
+        if (safety)
+          dom.on(safety, "change", function () {
+            kitWrite("safety", !!safety.checked);
+            changed(safety.checked ? "已开启安全校验" : "已关闭安全校验");
+          });
+        if (deep)
+          dom.on(deep, "change", function () {
+            // Deep cannot exist without the master switch: when search is off, enabling deep turns
+            // both on through the service's own write(enabled, deep) entry.
+            const ws = services.settingsWebSearch;
+            try {
+              if (ws && typeof ws.writeDeep === "function") {
+                if (!deep.checked) ws.writeDeep(false);
+                else if (wsState().enabled) ws.writeDeep(true);
+                else if (typeof ws.write === "function") ws.write(true, true);
+              }
+            } catch (e) { swallow("ui.settings.models", e); }
+            changed(deep.checked ? "已开启深度搜索（联网搜索同步打开）" : "已关闭深度搜索");
+          });
+        if (cloudTts)
+          dom.on(cloudTts, "change", function () {
+            try {
+              const tts = services.cloudTtsSvc;
+              if (tts && typeof tts.setEnabled === "function") tts.setEnabled(!!cloudTts.checked);
+            } catch (e) { swallow("ui.settings.models", e); }
+            changed(cloudTts.checked ? "已开启云端语音（朗读引擎切到云端）" : "已关闭云端语音");
+          });
+        if (voice)
+          dom.on(voice, "change", function () {
+            try {
+              const asr = services.settingsVoiceInput;
+              if (asr && typeof asr.write === "function") asr.write(!!voice.checked);
+            } catch (e) { swallow("ui.settings.models", e); }
+            changed(voice.checked ? "已开启语音识别" : "已关闭语音识别（聊天麦克风隐藏）");
+          });
+
+        // Late preset refresh: providersSvc.refreshPresets() writes the registry and emits, so the
+        // readiness answer is recomputed here instead of frozen at build time.
+        try {
+          const providers = services.providersSvc;
+          if (providers && typeof providers.on === "function") providers.on(repaint);
+        } catch (e) { swallow("ui.settings.models", e); }
+        deps.win.on("cfw:external-settings", repaint);
+        repaint();
         return card;
       },
     });
@@ -923,6 +1018,5 @@ export function createModelsSettings(deps: SettingsDeps): ModelsSettings {
     mountDeepSeekKitCard: mountDeepSeekKitCard,
     mountByoCard: mountByoCard,
     mountCustomPricingCard: mountCustomPricingCard,
-    byoProvider: byoProvider,
   };
 }

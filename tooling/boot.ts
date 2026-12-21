@@ -70,7 +70,39 @@ export interface BootEntry {
  */
 export const BOOT_LOADER_BODY = "var h=document.head||document.getElementsByTagName('head')[0];for(var i=0;i<m.length;i++){var e=m[i],s=document.createElement('script');s.async=e.a?true:false;s.src=e.s+(e.v?'?v='+e.v:'');if(e.t)s.type=e.t;else s.defer=true;if(e.x)s.integrity=e.x;if(e.o)s.crossOrigin=e.o;h.appendChild(s);}";
 
-/** Assemble the complete one-line boot script from the manifest and the loader body (the emitter's only exit). */
-export function renderBootLine(items: BootEntry[]): string {
-  return "<script>/*l0-boot-v1*/(function(){var m=" + JSON.stringify(items) + ";" + BOOT_LOADER_BODY + "})();</script>";
-}
+/**
+ * The deferred-layer loader body — the second definition in this file, not a second boot path.
+ *
+ * Why the deferred layer exists (2026-12-16): the boot line used to carry every product, so the
+ * mobile shell (last row) could not build its DOM until ~2.4 MB of scripts had executed. Modules a
+ * first screen never reads (settings, prompt editor, agent control console, and the backup/deployer
+ * services the settings cards mount through) now live in a second manifest and are appended on the
+ * first click that needs them.
+ *
+ * The contract, all of it load-bearing:
+ *   · `load(ids)` accepts one id (a script src) or an array, resolves when every requested script
+ *     has run, and never resolves before a script's own execution (the script's load event). It
+ *     sorts the requested ids by manifest index, so call order cannot invert dependencies
+ *     (deployer → backup → settings), and loads them **sequentially** — one in-flight request at a
+ *     time, same as the boot line.
+ *   · `s.async = false` is set before `src`, for the same reason as the critical loader: a
+ *     dynamically inserted script defaults to async, and an async module/classic would execute in
+ *     download order. `defer = true` on classic rows makes the intent readable.
+ *   · Idempotent: a loaded id resolves immediately; an in-flight id returns the same promise; a
+ *     failed id is logged through console.error, the element is removed and the promise rejects, so
+ *     the next call retries from scratch. Unknown ids are named and skipped (a typo must not block
+ *     the rest of the group).
+ *   · Published as `window.deferredBoot` — the service table entry of the same name is how readers
+ *     reach it (`hostApi.service("deferredBoot")`), so no new `window.__*` contract appears.
+ *
+ * The text must stay byte-identical to what tooling/l0/boot-line.mjs extracts and test/l0-build +
+ * test/l0-deferred lock.
+ */
+export const DEFERRED_LOADER_BODY = "var h=document.head||document.getElementsByTagName('head')[0],p={},l={};function f(i){for(var k=0;k<d.length;k++)if(d[k].s===i)return d[k];return null}function grp(a){var o=[],k;for(k=0;k<d.length;k++)if(d[k].g===a)o.push(d[k]);return o}function one(e){if(l[e.s])return Promise.resolve();if(p[e.s])return p[e.s];return p[e.s]=new Promise(function(ok,no){var s=document.createElement('script');s.async=false;s.src=e.s+(e.v?'?v='+e.v:'');if(e.t)s.type=e.t;else s.defer=true;s.onload=function(){l[e.s]=1;delete p[e.s];ok()};s.onerror=function(){delete p[e.s];try{if(s.parentNode)s.parentNode.removeChild(s)}catch(x){}console.error('[deferred] 加载失败 '+e.s);no(new Error('deferred load failed: '+e.s))};h.appendChild(s)})}function load(a){var t=[].concat(a||[]),u=[],seen={},i,j,q;for(i=0;i<t.length;i++){q=f(t[i]);if(q){q=[q]}else{q=grp(t[i]);if(!q.length)console.error('[deferred] 不在延迟清单或组为空 '+t[i])}for(j=0;j<q.length;j++){if(!seen[q[j].s]){seen[q[j].s]=1;u.push(q[j])}}}u.sort(function(x,y){return x.i-y.i});var c=Promise.resolve();for(i=0;i<u.length;i++){(function(e){c=c.then(function(){return one(e)})})(u[i])}return c}function isLoaded(a){var e=f(a);if(e)return !!l[e.s];var q=grp(a);if(!q.length)return false;for(var k=0;k<q.length;k++)if(!l[q[k].s])return false;return true}window.deferredBoot={load:load,isLoaded:isLoaded,ids:function(){return d.map(function(e){return e.s})}};";
+
+/*
+ * renderBootLine lives in tooling/l0/boot-line.mjs — the one renderer shared by the dev generator
+ * (build.mjs) and the production index generator (prod-index.mjs). This file only owns the two
+ * loader bodies, extracted textually by boot-line.mjs. A second copy of the renderer here (the old
+ * shape) was a second fact waiting to disagree on `?v=`/CDN handling; it is gone on purpose.
+ */

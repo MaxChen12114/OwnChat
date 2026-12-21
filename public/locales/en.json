@@ -104,7 +104,8 @@
     "memory": {
       "title": "Character memory",
       "enabled": "Enable character memory",
-      "vecEnabled": "Enable vector recall (loads a local embedding model on first use; off means keyword/entity matching only)",
+      "vecEnabled": "Enable vector recall",
+      "vecEnabledHint": "Loads a local embedding model on first use; off means keyword/entity matching only",
       "recallK": "Recall count",
       "recallKHint": "Maximum memories injected per request",
       "injectChunks": "Knowledge chunks",

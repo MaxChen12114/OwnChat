@@ -9,7 +9,9 @@
  *
  *   · `prime()` seeds the mirror from localStorage and the pending-archive spill at creation;
  *   · `boot()` migrates the legacy full localStorage blob into events once, then hydrates the
- *     cold projection into the mirror; `onHydrated` lets the host repaint the active conversation;
+ *     cold projection into the mirror — with a bounded number of conversations in flight and the
+ *     on-screen one first, so a long list never serialises behind its slowest load; `onHydrated`
+ *     lets the host repaint the active conversation;
  *   · `persistSessionForConv` writes the hot window, queues everything that fell out of it for
  *     archival and flushes the queue in the background. A failed archive stays in the spill key
  *     (`cfw_chat_cold_pending_v1`), so a reload merges it back instead of losing it.
@@ -40,6 +42,13 @@ export type MsgArr = Msg[];
 /** Messages kept in localStorage per conversation; the rest is the cold projection. */
 const HOT_KEEP = 10;
 
+/**
+ * Parallel cold-projection loads during boot. Four keeps the browser's per-origin connection pool
+ * and D1's read budget honest; more would turn a long conversation list into a request storm that
+ * makes every load slower, not faster.
+ */
+const HYDRATE_CONCURRENCY = 4;
+
 /** Spill for messages already evicted from the hot window but not yet archived. */
 const LS_CHAT_COLD_PENDING = "cfw_chat_cold_pending_v1";
 
@@ -52,6 +61,17 @@ export interface SessionColdPort {
   archive(convId: string, messages: MsgArr): Promise<{ ok: boolean; known?: string[]; appended?: number; error?: string }>;
   remove?(convId: string): Promise<unknown>;
   clearAll?(): Promise<unknown>;
+}
+
+/**
+ * Boot/hydrate options. The store never imports the chat engine: whoever knows which conversation
+ * is on screen passes its id in.
+ */
+export interface SessionHydrateOptions {
+  /** Conversation on screen — its load starts first and is never queued behind slower ones. */
+  activeConvId?: string;
+  /** Parallel load cap; {@link HYDRATE_CONCURRENCY} when omitted. */
+  concurrency?: number;
 }
 
 export interface SessionStoreHost {
@@ -111,8 +131,12 @@ export interface SessionStore {
   /** Clear-all: same as removing the blob, used by the settings "clear history" cascade. */
   reset(): void;
   /** Legacy full blob → events, once per conversation; then hydrate the cold projection. */
-  boot(): Promise<void>;
-  hydrate(): Promise<void>;
+  boot(opts?: SessionHydrateOptions): Promise<void>;
+  /**
+   * Merge every conversation's cold projection into the mirror, at most
+   * {@link SessionHydrateOptions.concurrency} loads at a time, active conversation first.
+   */
+  hydrate(opts?: SessionHydrateOptions): Promise<void>;
   migrateLegacy(): Promise<void>;
   /** Await every in-flight archive queue (tests and shutdown). */
   flush(): Promise<void>;
@@ -701,24 +725,16 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
     if (changed) writeMigrated(marker);
   }
 
-  /** Merge each conversation's cold live projection into the mirror, then tell the host. */
-  async function hydrate(): Promise<void> {
-    let port: SessionColdPort | null = null;
-    try { port = cold(); } catch (e) { port = null; }
-    if (!port || typeof port.load !== "function") return;
-    const ls = readLsSessions();
-    const keys = new Set<string>(Object.keys(ls));
-    for (const key of Object.keys(mirror)) keys.add(key);
-    for (const key of Object.keys(pending)) keys.add(key);
+  /**
+   * Load one conversation's cold projection and merge it into the mirror. Returns only after the
+   * host was told, so a lane that awaits it never races the next conversation's merge on the same
+   * key. A failed load is local to this conversation: the rest of the list still hydrates.
+   */
+  async function hydrateOne(port: SessionColdPort, convId: string, ls: Record<string, unknown>): Promise<void> {
+    let coldMsgs: MsgArr;
+    try { coldMsgs = await port.load(convId); } catch (e) { return; }
+    if (!Array.isArray(coldMsgs) || !coldMsgs.length) return;
     try {
-      const meta = getConvMeta();
-      for (const key of Object.keys(meta)) keys.add(key);
-    } catch (e) { swallow("session.store", e); }
-    for (const convId of keys) {
-      if (!convId || convId === "__none__") continue;
-      let coldMsgs: MsgArr;
-      try { coldMsgs = await port.load(convId); } catch (e) { continue; }
-      if (!Array.isArray(coldMsgs) || !coldMsgs.length) continue;
       const hotRaw = ls[convId];
       let hot: MsgArr = [];
       if (Array.isArray(hotRaw)) {
@@ -737,13 +753,61 @@ export function createSessionStore(ports: SessionStorePorts, host?: SessionStore
       if (onHydrated && merged.length > base.length) {
         try { onHydrated(convId, copyArr(merged)); } catch (e) { swallow("session.store", e); }
       }
-    }
+    } catch (e) { swallow("session.store", e); }
   }
 
-  function boot(): Promise<void> {
+  /**
+   * Hydrate every known conversation. The old loop awaited one `port.load` per conversation, so the
+   * page waited for every slow one in turn; now a fixed number of lanes pull from one ordered queue
+   * (the active conversation first), and each conversation stands or falls alone.
+   */
+  async function hydrate(opts?: SessionHydrateOptions): Promise<void> {
+    let port: SessionColdPort | null = null;
+    try { port = cold(); } catch (e) { port = null; }
+    if (!port || typeof port.load !== "function") return;
+    const coldPort = port;
+    const ls = readLsSessions();
+    const keys = new Set<string>(Object.keys(ls));
+    for (const key of Object.keys(mirror)) keys.add(key);
+    for (const key of Object.keys(pending)) keys.add(key);
+    try {
+      const meta = getConvMeta();
+      for (const key of Object.keys(meta)) keys.add(key);
+    } catch (e) { swallow("session.store", e); }
+    const active = opts && typeof opts.activeConvId === "string" ? opts.activeConvId : "";
+    const order: string[] = [];
+    if (active && active !== "__none__" && keys.has(active)) order.push(active);
+    for (const convId of keys) {
+      if (!convId || convId === "__none__" || convId === active) continue;
+      order.push(convId);
+    }
+    if (!order.length) return;
+    const asked = opts && typeof opts.concurrency === "number" && isFinite(opts.concurrency)
+      ? Math.floor(opts.concurrency) : HYDRATE_CONCURRENCY;
+    const cap = asked > 0 ? asked : HYDRATE_CONCURRENCY;
+    const lanes = Math.max(1, Math.min(order.length, cap));
+    let cursor = 0;
+    const lane = async function (): Promise<void> {
+      while (cursor < order.length) {
+        // The cursor increment is synchronous, so two lanes can never take the same conversation.
+        const convId = order[cursor++];
+        await hydrateOne(coldPort, convId, ls);
+      }
+    };
+    const running: Promise<void>[] = [];
+    for (let i = 0; i < lanes; i++) running.push(lane());
+    await Promise.all(running);
+  }
+
+  function boot(opts?: SessionHydrateOptions): Promise<void> {
     if (!bootPromise) {
+      // Copy the two fields: the caller may reuse or mutate its options object after the call.
+      const hydrateOpts: SessionHydrateOptions = {
+        activeConvId: opts && typeof opts.activeConvId === "string" ? opts.activeConvId : "",
+        concurrency: opts && typeof opts.concurrency === "number" ? opts.concurrency : undefined,
+      };
       bootPromise = migrateLegacy()
-        .then(function () { return hydrate(); })
+        .then(function () { return hydrate(hydrateOpts); })
         .then(function () {
           // A previous run may have died between "hot window written" and "archive committed".
           // The spill key survived; drain it now that the cold port exists.

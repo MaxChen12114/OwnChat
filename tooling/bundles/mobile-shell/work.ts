@@ -12,7 +12,7 @@
 import type { ShellItem, StageSpec } from "./contracts";
 import { MAP_URL_KEY, esc, iconSvg, readStoredUrl, win } from "./env";
 import { KIND_ICON } from "./icons";
-import { state } from "./state";
+import { panelTabs, state } from "./state";
 
 /** 空态文案：[标题, 说明]。分段没有内容时给一句「这里是什么、内容从哪来」，不造空清单。 */
 const EMPTY: Record<string, [string, string]> = {
@@ -43,17 +43,22 @@ function subOfPage(pg: PanelTabPage): string {
  *  Host pages consume window.sandboxViews (services/sandbox/views.ts): the sandbox tab defaults
  *  to demo/play.html and a second 星图 tab appears once the source is configured. */
 export function pages(): PanelTabPage[] {
+  // panelTabs 晚于壳加载：缺席时返回空目录，等 adoptPanelTabs 接管后由调用方重绘。
+  const tabs = panelTabs();
+  if (!tabs) return [];
   const cat = win.hostApi.service("toolCatalog") && typeof win.hostApi.service("toolCatalog").entries === "function"
     ? win.hostApi.service("toolCatalog").entries() : [];
-  const fromCatalog = win.hostApi.service("panelTabs").pagesFromCatalog(cat, { panel: true });
-  const host = win.hostApi.service("panelTabs").hostPages({ geoUrl: readStoredUrl(MAP_URL_KEY), views: win.hostApi.service("sandboxViews") });
-  return win.hostApi.service("panelTabs").mergePages(fromCatalog, host);
+  const fromCatalog = tabs.pagesFromCatalog(cat, { panel: true });
+  const host = tabs.hostPages({ geoUrl: readStoredUrl(MAP_URL_KEY), views: win.hostApi.service("sandboxViews") });
+  return tabs.mergePages(fromCatalog, host);
 }
 
-/** 一个标签在舞台上的内容形态；标签没有内容时返回 null。 */
+/** 一个标签在舞台上的内容形态；标签没有内容或状态机未就绪时返回 null。 */
 export function specOf(tab: PanelTabRecord | null): StageSpec | null {
   if (!tab) return null;
-  const c = win.hostApi.service("panelTabs").contentOf(tab, pages());
+  const tabs = panelTabs();
+  if (!tabs) return null;
+  const c = tabs.contentOf(tab, pages());
   if (!c) return null;
   // 未配置的宿主沙盘：hostPages 给的是硬编码深色的 host-html 启动引导。手机壳里换成
   // 主题化空态卡（stage.ts 渲染 .sh-stage-note），不打开 iframe；桌面右栏仍走自己的画布。
@@ -70,11 +75,14 @@ export function specOf(tab: PanelTabRecord | null): StageSpec | null {
 /** 卡片清单 = 已开标签 + 目录/宿主页（GEO 只在配了地址时由 hostPages 提供）。 */
 export function allItems(): ShellItem[] {
   const list: ShellItem[] = [];
-  state.tabs.tabs.forEach(function (t) {
-    const c = win.hostApi.service("panelTabs").contentOf(t, pages());
-    // 标签卡的标题已经说明内容；URL / 内联类型不进副标题（路径不暴露给用户）。
-    list.push({ id: t.id, title: t.title, sub: "", kind: "mount", url: c && c.url ? String(c.url) : "" });
-  });
+  const tabs = panelTabs();
+  if (tabs) {
+    state.tabs.tabs.forEach(function (t) {
+      const c = tabs.contentOf(t, pages());
+      // 标签卡的标题已经说明内容；URL / 内联类型不进副标题（路径不暴露给用户）。
+      list.push({ id: t.id, title: t.title, sub: "", kind: "mount", url: c && c.url ? String(c.url) : "" });
+    });
+  }
   pages().forEach(function (pg) {
     list.push({
       id: "page:" + pg.id, title: pg.label,

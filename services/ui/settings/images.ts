@@ -10,6 +10,7 @@
  */
 import type { El, SettingsDeps } from "./deps";
 import { SETTINGS_PAGE_KEYS, normalizeAutoplay } from "../settings";
+import { deepseekPresetReady } from "./deepseek-ready";
 
 import type { DomApi } from "../../../lib/dom";
 
@@ -785,36 +786,31 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
       slotId: "settingsVoiceSlot",
       build: function (slot) {
         const host = dom.of(slot);
-        let ready = false;
-        try {
-          const P = services.providersSvc;
-          const ch = P && typeof P.channels === "function" ? P.channels() : [];
-          for (let i = 0; i < ch.length; i++) {
-            if (ch[i].kind === "preset" && ch[i].key === "preset:deepseek") {
-              const detail: Record<string, unknown> = ch[i].detail || {};
-              ready = detail.configured === true;
-              break;
-            }
-          }
-        } catch (e) { swallow("ui.settings.images", e); }
+        // Server-side DeepSeek readiness: the one helper shared with the kit card. Recomputed on
+        // every registry change below, so a late refreshPresets() flips the card instead of
+        // leaving it stuck on the boot-time answer.
+        let ready = deepseekPresetReady(services.providersSvc);
         let c = cloud.cfg();
-        // The six rules live in styles.css under the [data-card="cloudTtsCard"] scope; the bare tip
-        // (no info glyph) rides in extra verbatim.
+        // The six rules live in styles.css under the [data-card="cloudTtsCard"] scope.
         const shell = services.cardShell.createCardShell({
           id: "cloudTtsCard",
           title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>云端语音',
-          extra: (ready ? "" : '<div class="settings-warn"><span>服务端未配置 <code>DEEPSEEK_API_KEY</code>，云端语音不可用。部署侧执行 <code>wrangler secret put DEEPSEEK_API_KEY</code> 后刷新本页。</span></div>')
+          extra: '<div id="cloudTtsWarn" class="settings-warn" style="display:none;"><span>服务端未配置 DEEPSEEK_API_KEY，云端语音不可用；部署侧执行 wrangler secret put DEEPSEEK_API_KEY 后刷新本页。</span></div>'
             + '<div class="ds-kit-sec"><div class="ds-kit-hd">朗读引擎'
             + '<div class="ui-seg" role="group" aria-label="朗读引擎"><button type="button" class="ui-seg-item" data-engine="off">不朗读</button><button type="button" class="ui-seg-item" data-engine="cloud">云端</button><button type="button" class="ui-seg-item" data-engine="local">本地</button></div></div>'
             + '<div id="dsKitTtsOpts" style="margin-top:8px;"><div class="rowline"><div class="toggle"><input type="checkbox" id="cloudTtsAuto"><label for="cloudTtsAuto">自动朗读每条 AI 回复</label></div>'
             + '<div class="btn-row"><select id="cloudTtsVoice" style="padding:6px 8px;border-radius:6px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-size:12px;">'
             + '<option value="stella">stella · 女声</option><option value="tide">tide · 男声</option></select>'
             + '<button class="smallbtn" id="cloudTtsTest" type="button">试听</button></div></div></div></div>'
+            // Browser dictation, not a server ASR: same key as the kit card, and the hint says so.
+            + '<div class="rowline"><label class="field-label" for="cloudVoiceInput">语音识别（浏览器听写）</label><div class="toggle"><input type="checkbox" id="cloudVoiceInput"></div><span id="cloudVoiceInputHint" class="field-hint field-hint--full">浏览器内置听写，免费、不耗 API；关闭后聊天输入框的麦克风会隐藏。</span></div>'
             + '<div id="cloudTtsStatus" class="field-hint field-hint--mt8"></div>'
         });
         const card = dom.of(shell.card);
         host.appendChild(card);
         const auto = dom.q(card, "#cloudTtsAuto"), voice = dom.q(card, "#cloudTtsVoice"), test = dom.q(card, "#cloudTtsTest"), st = dom.q(card, "#cloudTtsStatus");
+        const asr = dom.q(card, "#cloudVoiceInput"), asrHint = dom.q(card, "#cloudVoiceInputHint");
+        const warn = dom.q(card, "#cloudTtsWarn");
         function status(msg: string): void {
           if (st) st.textContent = msg || "";
         }
@@ -841,15 +837,57 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
             const on = b.getAttribute("data-engine") === eng;
             b.classList.toggle("active", on);
             b.setAttribute("aria-pressed", on ? "true" : "false");
-            if (!ready && b.getAttribute("data-engine") === "cloud") {
-              b.disabled = true;
-              b.style.opacity = ".4";
-              b.style.cursor = "not-allowed";
+            if (b.getAttribute("data-engine") === "cloud") {
+              // Readiness flips at runtime (providersSvc refresh); re-enable when it arrives.
+              b.disabled = !ready;
+              b.style.opacity = ready ? "" : ".4";
+              b.style.cursor = ready ? "" : "not-allowed";
             }
           }
           const opts = dom.q(card, "#dsKitTtsOpts");
           if (opts) opts.style.display = eng === "cloud" ? "" : "none";
-          if (auto) auto.checked = c.enabled;
+          if (auto) {
+            auto.checked = c.enabled;
+            auto.disabled = !ready;
+          }
+          if (voice) voice.disabled = !ready;
+          if (test) test.disabled = !ready;
+          if (warn) warn.style.display = ready ? "none" : "";
+        }
+        /** Recompute the shared DeepSeek readiness answer; repaint only when it changed. */
+        function refreshReady(): void {
+          const next = deepseekPresetReady(services.providersSvc);
+          if (next === ready) return;
+          ready = next;
+          paintEngine();
+          paintAsr();
+        }
+        // Browser dictation (ASR) is not part of the TTS engine: it has its own key, shared with the
+        // DeepSeek kit card, and only controls whether the composer shows the microphone.
+        const ASR_HINT = "浏览器内置听写，免费、不耗 API；关闭后聊天输入框的麦克风会隐藏。";
+        const ASR_UNSUPPORTED = "当前浏览器不支持语音识别，聊天麦克风不会出现。";
+        function asrState(): { on: boolean; usable: boolean } {
+          try {
+            const svc = services.settingsVoiceInput;
+            if (!svc) return { on: false, usable: false };
+            return { on: svc.read() !== false, usable: svc.supported() !== false };
+          } catch (e) {
+            return { on: false, usable: false };
+          }
+        }
+        function paintAsr(): void {
+          const s = asrState();
+          if (asr) {
+            asr.checked = s.on;
+            asr.disabled = !s.usable;
+          }
+          if (asrHint) asrHint.textContent = s.usable ? ASR_HINT : ASR_UNSUPPORTED;
+        }
+        /** One cross-card broadcast after every write; the kit card mirrors these switches. */
+        function broadcast(): void {
+          try {
+            win.dispatch(new CustomEvent("cfw:external-settings"));
+          } catch (e) { swallow("ui.settings.images", e); }
         }
         const segs = dom.all(card, ".ui-seg-item");
         for (let k = 0; k < segs.length; k++) {
@@ -861,18 +899,45 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
             localSet(eng === "local");
             c = cloud.cfg();
             paintEngine();
+            paintAsr();
             status(eng === "cloud" ? "已切到云端语音" : eng === "local" ? "已切到本地语音（桌面版需启动 GPT-SoVITS）" : "朗读已关闭");
+            broadcast();
           });
         }
         paintEngine();
-        if (!ready) return card;
+        paintAsr();
+        // The kit card writes the same ASR key and the same TTS enabled key; this is the reverse
+        // direction of the broadcast. No re-dispatch here: the listener only re-reads storage.
+        win.on("cfw:external-settings", function () {
+          c = cloud.cfg();
+          paintEngine();
+          paintAsr();
+        });
+        // Late preset refresh: providersSvc.refreshPresets() writes the registry and emits, so the
+        // readiness answer above is recomputed then, not kept at the mount-time snapshot.
+        try {
+          const P = services.providersSvc;
+          if (P && typeof P.on === "function") P.on(refreshReady);
+        } catch (e) { swallow("ui.settings.images", e); }
+        if (asr)
+          dom.on(asr, "change", function () {
+            try {
+              const svc = services.settingsVoiceInput;
+              if (svc && typeof svc.write === "function") svc.write(!!asr.checked);
+            } catch (e) { swallow("ui.settings.images", e); }
+            paintAsr();
+            status(asr.checked ? "已开启语音识别（聊天麦克风可见）" : "已关闭语音识别（聊天麦克风隐藏）");
+            broadcast();
+          });
         if (auto)
           dom.on(auto, "change", function () {
             cloud.setEnabled(!!auto.checked);
             if (auto.checked) localSet(false);
             c = cloud.cfg();
             paintEngine();
+            paintAsr();
             status(auto.checked ? "已开启云端朗读" : "已关闭");
+            broadcast();
           });
         if (voice)
           dom.on(voice, "change", function () {

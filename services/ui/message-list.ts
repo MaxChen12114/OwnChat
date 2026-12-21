@@ -160,6 +160,76 @@ export function mlEmptyShell(msg: unknown): boolean {
   );
 }
 
+/**
+ * Identity of one message for the history merge. Deliberately not `JSON.stringify(msg)`:
+ * attachment arrays may carry base64 image data URLs, and re-serialising them on every history
+ * apply would copy megabytes. Only the fields the renderer reads take part, and image payloads are
+ * compared by length.
+ */
+function mlMessageIdentity(msg: unknown): string {
+  const m = rec(msg);
+  const text = function (v: unknown): string {
+    if (v == null) return "";
+    return typeof v === "string" ? v : JSON.stringify(v);
+  };
+  const attachments = function (v: unknown): string {
+    if (!Array.isArray(v)) return "";
+    const rows: string[] = [];
+    for (let i = 0; i < v.length; i++) {
+      const a = rec(v[i]);
+      rows.push([
+        text(a["id"]), text(a["name"]), text(a["chars"]),
+        text(a["w"]), text(a["h"]),
+        typeof a["dataUrl"] === "string" ? String(a["dataUrl"].length) : "",
+        typeof a["text"] === "string" ? String(a["text"].length) : "",
+      ].join("\u0001"));
+    }
+    return rows.join("\u0002");
+  };
+  return [
+    text(m["role"]), text(m["content"]),
+    JSON.stringify(m["tool_calls"] === undefined ? null : m["tool_calls"]),
+    JSON.stringify(m["_tool"] === undefined ? null : m["_tool"]),
+    text(m["agentPreamble"]), text(m["reasoning_content"]),
+    text(m["sc"]), text(m["to"]),
+    text(m["speakerId"]), text(m["speakerName"]), text(m["speakerIcon"]),
+    m["_uiOnly"] ? "1" : "",
+    attachments(m["files"]), attachments(m["images"]),
+  ].join("\u0003");
+}
+
+/** What a history apply should do: insert `count` messages at the top, or repaint everything. */
+export type MlHistoryPlan =
+  | { readonly kind: "prefix"; readonly count: number }
+  | { readonly kind: "replace" };
+
+/**
+ * Decide whether the rows on screen are still the suffix of the next session array.
+ *
+ * The one case worth an incremental path is the cold-history merge: `prime()` paints the hot
+ * window, then hydration prepends everything older, so the already-rendered messages are exactly
+ * `next.slice(count)`. Every other shape — an edit, a delete, a reordering, or an append (live rows
+ * already exist for appended messages, so re-adding them would duplicate) — needs the full repaint.
+ *
+ * Element identity is compared with {@link mlMessageIdentity}, never by reference: both sides come
+ * from `toRenderableMessages`, which rebuilds every object.
+ *
+ * @param prev - The array the last apply received (null before the first one).
+ * @param next - The array about to be applied.
+ * @returns `{kind:"prefix"}` with the inserted count, or `{kind:"replace"}`.
+ */
+export function mlPlanHistoryMerge(prev: unknown, next: unknown): MlHistoryPlan {
+  const before = Array.isArray(prev) ? prev : [];
+  const after = Array.isArray(next) ? next : [];
+  const replace: MlHistoryPlan = { kind: "replace" };
+  if (!before.length || after.length <= before.length) return replace;
+  const count = after.length - before.length;
+  for (let i = 0; i < before.length; i++) {
+    if (mlMessageIdentity(before[i]) !== mlMessageIdentity(after[count + i])) return replace;
+  }
+  return { kind: "prefix", count: count };
+}
+
 /** What to do with a synthetic host row whose bubble stayed empty: remove the whole row when the
  * panel contributed nothing visible (no text, no children), hide just the bubble when the panel
  * rendered but has no prose, and leave the row alone once the bubble has content. */

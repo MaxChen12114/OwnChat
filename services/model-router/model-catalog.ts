@@ -76,6 +76,102 @@ export interface ModelCatalogHost {
 }
 
 /**
+ * Version of the per-mode model cache (`cfw_models_free_v1` / `cfw_models_fast_v1`).
+ * A stored envelope with a different version is ignored, not merged — a future writer may have
+ * changed the entry shape, and half-reading it would put junk in the picker.
+ */
+export const MODEL_CACHE_VERSION = 1;
+
+/** Entry cap per mode. The picker is a list, not a dump; a runaway upstream list is truncated. */
+export const MODEL_CACHE_MAX = 300;
+
+/** One mode's cached list and when it was fetched. */
+export interface ModelCacheEntry {
+  at: number;
+  models: Record<string, unknown>[];
+}
+
+/** Narrow an unknown to a plain record without asserting. */
+function cacheRec(value: unknown): Record<string, unknown> | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  return toRec(value);
+}
+
+/**
+ * Sanitize a cached model list: ids are required and bounded, labels are bounded, extra fields are
+ * limited to the three the picker reads (`recommended`, `description`). Duplicates are dropped so a
+ * corrupt cache cannot render the same model twice.
+ */
+export function sanitizeCachedModels(list: unknown): Record<string, unknown>[] {
+  const src = Array.isArray(list) ? list : [];
+  const out: Record<string, unknown>[] = [];
+  const seen: { [id: string]: number } = {};
+  for (let i = 0; i < src.length; i++) {
+    if (out.length >= MODEL_CACHE_MAX) break;
+    const raw = src[i];
+    let id = "";
+    let label = "";
+    if (typeof raw === "string") {
+      id = raw.trim();
+      label = id.indexOf("/") >= 0 ? String(id.split("/").pop()) : id;
+    } else {
+      const rec = cacheRec(raw);
+      if (!rec) continue;
+      id = typeof rec.id === "string" ? rec.id.trim() : "";
+      label = typeof rec.label === "string" ? rec.label : "";
+    }
+    if (!id || id.length > 200 || seen[id]) continue;
+    seen[id] = 1;
+    const row: Record<string, unknown> = {
+      id: id,
+      label: (label || (id.indexOf("/") >= 0 ? String(id.split("/").pop()) : id)).slice(0, 200),
+    };
+    const rec = cacheRec(raw);
+    if (rec) {
+      if (rec.recommended === true) row.recommended = true;
+      if (typeof rec.description === "string" && rec.description) row.description = rec.description.slice(0, 500);
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+/**
+ * Read one mode's cache. Accepts the versioned envelope and the pre-version bare array (an
+ * existing user keeps their dropdown until the next fetch rewrites the key); broken JSON, a
+ * non-object body, a different `v`, or an empty model list answer null so the caller falls back to
+ * the built-in pool instead of painting a half-read cache.
+ */
+export function parseModelCache(raw: string | null | undefined): ModelCacheEntry | null {
+  if (!raw) return null;
+  let data: unknown = null;
+  try { data = JSON.parse(raw); } catch (e) { return null; }
+  let at = 0;
+  let modelsRaw: unknown = null;
+  if (Array.isArray(data)) {
+    modelsRaw = data;
+  } else {
+    const rec = cacheRec(data);
+    if (!rec) return null;
+    if (rec.v !== MODEL_CACHE_VERSION) return null;
+    at = typeof rec.at === "number" && isFinite(rec.at) ? rec.at : 0;
+    modelsRaw = rec.models;
+  }
+  const models = sanitizeCachedModels(modelsRaw);
+  if (!models.length) return null;
+  return { at: at, models: models };
+}
+
+/** Serialize one mode's list into the cache envelope; the only writer of the key. */
+export function serializeModelCache(models: unknown, at: number): string {
+  return JSON.stringify({
+    v: MODEL_CACHE_VERSION,
+    at: isFinite(at) ? at : 0,
+    models: sanitizeCachedModels(models),
+  });
+}
+
+/**
  * Group picker entries by vendor prefix: `vendor/model` lands under `vendor`, a bare id stays flat
  * with an empty vendor. Group order follows first appearance, so the list does not reshuffle as the
  * catalog grows.
@@ -153,9 +249,12 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
       }
     } catch (e) { swallow("model-router.model-catalog", e); }
     const base = normalizeModelList(mode === "fast" ? (ports.appModelsFast() || MODELS_FAST) : (ports.appModelsFree() || MODELS_FREE));
+    // Last successful /api/models answer for this mode, read synchronously: the second visit
+    // paints real model names before any network call. A corrupt or foreign-version cache is
+    // ignored (null) and the built-in pool shows instead.
     try {
-      const saved = normalizeModelList(JSON.parse(ports.storage.getItem(modelPoolKey(mode)) || "[]"));
-      if (saved.length) return saved;
+      const cached = parseModelCache(ports.storage.getItem(modelPoolKey(mode)));
+      if (cached && cached.models.length) return cached.models;
     } catch (e) { swallow("model-router.model-catalog", e); }
     return base;
   }
@@ -204,7 +303,10 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
       const d = await r.json().catch(function () { return null; });
       const models = normalizeModelList(d && typeof d === "object" ? toRec(d).models : null);
       if (!r.ok || !models.length) return false;
-      ports.storage.setItem(modelPoolKey(mode), JSON.stringify(models));
+      // The mode's list is cached under a versioned envelope: the next visit fills the picker
+      // from it synchronously, without waiting for this request. A failed fetch above returns
+      // before this line, so the previous cache survives an upstream outage.
+      ports.storage.setItem(modelPoolKey(mode), serializeModelCache(models, Date.now()));
       const cur = ports.storage.getItem(lsModelKey);
       if (!cur || isPlaceholderModel(cur) || !models.some(function (m) { return (m && typeof m === "object") ? toRec(m).id === cur : false; })) {
         const first = models[0];
@@ -213,6 +315,18 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
       if (mode === getMode()) refreshModels();
       return true;
     } catch (e) { return false; }
+  }
+  /**
+   * One background refresh per mode per page. The picker paints from the local cache
+   * synchronously and the network only refreshes it, so a slow `/api/models` never delays the
+   * names. The policy lives beside the cache it protects: the chat UI only says "the list is on
+   * screen", not how often that may hit the network.
+   */
+  const refreshKicked: { [mode: string]: number } = {};
+  function kickModelRefresh(mode: string): void {
+    if (refreshKicked[mode]) return;
+    refreshKicked[mode] = 1;
+    setTimeout(function () { autoFetchModelsForMode(mode); }, 0);
   }
   function ensureUsableModelBeforeSend(mode: string, model: unknown, customProvider: unknown): boolean {
     try {
@@ -298,7 +412,10 @@ export function createModelCatalog(ports: ModelCatalogPorts, host: ModelCatalogH
 
   return {
     isPlaceholderModel, modelPoolKey, normalizeModelList, getRuntimeModels, runtimeDefaultModel,
-    autoFetchModelsForMode, ensureUsableModelBeforeSend,
+    autoFetchModelsForMode, kickModelRefresh, ensureUsableModelBeforeSend,
+    // Cache read/write are part of the catalog's surface: one module owns the schema, so no
+    // second reader can drift from the writer.
+    parseModelCache, serializeModelCache, sanitizeCachedModels,
     activeProviderIdPayload, formatChatErrorBody, looksLikeInvalidModel, attachModelReselectButton,
   };
 }

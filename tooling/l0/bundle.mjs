@@ -296,7 +296,10 @@ async function buildOne(esbuild, bundle, trustGate, ctx, opts) {
   // (id/version/entry/format/capabilities/slots/trust). A signed bundle adds exactly the three
   // signature extension fields; every other tier must stay seven-field (the gate rejects stray
   // signature material, and the shipped manifest re-validates as-is).
-  // Build facts (hash/bytes/time/verdict) live in build-meta.json, apart from the declaration.
+  // Build facts (hash/bytes/verdict) live in build-meta.json, apart from the declaration. Every
+  // field must be deterministic: build-meta.json ships in the deploy tree and feeds
+  // ui-manifest.json's content hash, so a wall-clock timestamp here would make every build a new
+  // UI version and keep `waitForSiteFingerprint` from ever matching (2026-12-21).
   const trustLevel = bundle.trust || "core";
   const gateManifest = {
     id: bundle.id,
@@ -315,7 +318,6 @@ async function buildOne(esbuild, bundle, trustGate, ctx, opts) {
   const meta = {
     hash: lfHash(code),
     bytes: code.length,
-    generatedAt: new Date().toISOString(),
     formatOutput: "iife",
     trustVerdict: { verdict: "skipped", reason: "", mode: "gate" },
   };
@@ -358,9 +360,10 @@ async function buildOne(esbuild, bundle, trustGate, ctx, opts) {
  *
  * The rebuild happens in a scratch directory, never in the directory being verified: a gate that
  * checks must not modify what it checks. `verifyOne` used to write through `buildOne`, so every
- * regression run regenerated `build-meta.json`'s `generatedAt` and rewrote the artifact, manifest
- * and sourcemap — four working-tree files rewritten after a read-only gate (owner-visible noise,
- * 2026-11-28).
+ * regression run rewrote `build-meta.json` (it carried a `generatedAt` timestamp then) and the
+ * artifact, manifest and sourcemap — four working-tree files rewritten after a read-only gate
+ * (owner-visible noise, 2026-11-28). `build-meta.json` is timestamp-free since 2026-12-21, so the
+ * comparison is byte-stable and identical sources rebuild identical bytes.
  *
  * The artifact is compared by LF-normalised hash, not raw bytes: with `core.autocrlf=true` a
  * Windows checkout stores CRLF while the build emits LF, and `meta.bytes` counts build output.
@@ -395,14 +398,13 @@ async function verifyOne(esbuild, bundle, trustGate, ctx, opts) {
   }
   const curManifest = JSON.parse(curManifestRaw);
   const curMeta = JSON.parse(curMetaRaw);
-  const stripTime = (m) => JSON.stringify({ ...m, generatedAt: "" });
   if (curArtifactHash !== fresh.meta.hash) return { stale: true, reason: "产物字节漂移" };
   const curMapPath = outfile + ".map";
   if (freshMapHash === null ? fs.existsSync(curMapPath) : (!fs.existsSync(curMapPath) || mapDigest(fs.readFileSync(curMapPath)) !== freshMapHash)) {
     return { stale: true, reason: "sourcemap 漂移" };
   }
   if (JSON.stringify(curManifest) !== JSON.stringify(fresh.gateManifest)) return { stale: true, reason: "manifest 漂移" };
-  if (stripTime(curMeta) !== stripTime(fresh.meta)) return { stale: true, reason: "build-meta 漂移" };
+  if (JSON.stringify(curMeta) !== JSON.stringify(fresh.meta)) return { stale: true, reason: "build-meta 漂移" };
   return { stale: false };
 }
 

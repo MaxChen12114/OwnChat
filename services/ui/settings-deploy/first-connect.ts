@@ -129,7 +129,17 @@ export function createDeployFirstConnect(
     }
   }
 
+  /**
+   * The three-way choice. backupSvc is a deferred module (2026-12-16 boot 分层) while this notice
+   * renders at boot, so the settings group loads first — otherwise an unloaded backupSvc would be
+   * reported as "this host has no backup" and skip the safety copy. A failed load continues anyway:
+   * the no-backup confirm is the correct fail-safe answer.
+   */
   function apply(choice: unknown): void {
+    deps.ensureGroup("settings").then(function () { render(); applyNow(choice); }, function () { applyNow(choice); });
+  }
+
+  function applyNow(choice: unknown): void {
     const pending = deps.storage.get(KEYS.pending);
     const current = deps.hostKey();
     // The buttons can outlive the visit that created them: a pending host that is not the one open

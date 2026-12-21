@@ -195,7 +195,20 @@ html[data-chat-present="doc"] .bubble pre code {
 }
 
 /* ── Reasoning / process: secondary, collapsed unless the user opens it ───── */
-html[data-chat-present="doc"] .row .reasoning-block { margin: 0 0 6px; }
+/* 2026-12-21: reset the whole fold, not just its typography. The base and theme .reasoning-block
+   rules paint a card (fill, radius, padding, small font); the document transcript needs a flat
+   paragraph using the same --dg-* inks as the rest of the doc rules. Only doc is reset here —
+   bubble presentation keeps its card. */
+html[data-chat-present="doc"] .row .reasoning-block {
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+  color: var(--dg-text-tertiary);
+}
 html[data-chat-present="doc"] .row .reasoning-block summary {
   display: flex;
   align-items: center;
@@ -206,6 +219,8 @@ html[data-chat-present="doc"] .row .reasoning-block summary {
   line-height: 24px;
 }
 html[data-chat-present="doc"] .row .reasoning-block summary:hover { color: var(--dg-text-secondary); }
+/* The summary already ships its own SVG icon; the legacy CSS triangle would double the marker. */
+html[data-chat-present="doc"] .row .reasoning-block summary::before { display: none; }
 html[data-chat-present="doc"] .row .reasoning-block summary svg {
   width: 16px;
   height: 16px;

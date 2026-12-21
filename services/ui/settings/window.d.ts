@@ -102,6 +102,8 @@ declare global {
     settingsAppearance?: SettingsAppearanceFacade;
     /** tooling/l0/wiring/settings-web-search.js → services/ui/settings-web-search.ts. */
     settingsWebSearch?: import("../settings-web-search").SettingsWebSearchApi;
+    /** tooling/l0/wiring/settings-voice-input.js → services/ui/settings-voice-input.ts. */
+    settingsVoiceInput?: import("../settings-voice-input").SettingsVoiceInputApi;
     /** tooling/l0/wiring/settings-persona.js → services/ui/settings-persona.ts plus the storage
      *  key the adapter attaches to the published object. */
     settingsPersona?: import("../settings-persona").PersonaApi & { KEY: string };

@@ -13,7 +13,7 @@
  * no global themselves; this file is assembly only — no business logic lives here beyond the rules.
  * @module services/ui/settings
  */
-import type { ByoModel, SettingsDeps } from "./settings/deps";
+import type { SettingsDeps } from "./settings/deps";
 import { normalizeFontSize as normalizeFontSizeRule } from "./chat-appearance-rules";
 import { createAgentSettings } from "./settings/agent";
 import { createAppearanceSettings } from "./settings/appearance";
@@ -102,8 +102,6 @@ export interface SettingsProduct {
   init(): void;
   /** Open the panel on one category (frozen openSettingsCat global). */
   openCat(cat: string): void;
-  /** Frozen byoProviderSvc global. */
-  byoProvider: { get(): ByoModel | null };
   /** Frozen settingsRefreshAuth global. */
   refreshAuth(): void;
   /** Frozen settingsRefreshSync global. */
@@ -192,7 +190,6 @@ function createSettings(deps: SettingsDeps): SettingsProduct {
   return {
     init: page.init,
     openCat: page.openCat,
-    byoProvider: models.byoProvider,
     refreshAuth: sync.refreshAuthUI,
     refreshSync: sync.refreshSyncUI,
     syncControlsFromLS: sync.syncSettingsControlsFromLS,

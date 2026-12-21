@@ -22,6 +22,26 @@ interface SearchOpts {
   deep?: boolean;
 }
 
+/**
+ * The DeepSeek search key: the dedicated search key first, the chat key as the fallback. This is
+ * the one place the pair is spelled, shared by searchViaDeepSeek and the availability probe.
+ */
+export function deepSearchKey(env: Env | null | undefined): string {
+  if (!env) return "";
+  return ((env.DEEPSEEK_SEARCH_API_KEY || env.DEEPSEEK_API_KEY) || "").trim();
+}
+
+/**
+ * Whether any paid deep-search backend has a key configured: DeepSeek search (preferred — cheaper
+ * per call, and it accepts the chat key as a fallback) or Exa. The chat round loop and runSearch
+ * must agree on this answer, or a deployment that only configures DeepSeek would expose the deep
+ * switch and then silently downgrade every query to the free tier.
+ */
+export function deepSearchAvailable(env: Env | null | undefined): boolean {
+  if (!env) return false;
+  return !!deepSearchKey(env) || !!(env.EXA_API_KEY || "").trim();
+}
+
 // Exa 搜索后端 —— 服务端搜索 API(x-api-key 鉴权,不按 IP 封)。
 // 网页端没有桌面那条「住宅 IP 原生直连」兜底,DDG html 又对 Cloudflare 数据中心出口 IP 屏蔽/限速,
 // 故网页 web_search 在 Worker 侧优先走 Exa,真正把搜索做稳。返回与 DDG 分支同构的
@@ -57,7 +77,7 @@ export async function searchViaExa(env: Env, q: string, n: number): Promise<Sear
 // DeepSeek 搜索后端 —— /v1/tools/search(Bearer，按次计费 ¥5/1000 次)。
 // 与 Exa 同构返回 { ok, source:"deepseek", query, results:[{title,url,snippet}] }；失败/未配 key 返回 null。
 export async function searchViaDeepSeek(env: Env, q: string, n: number): Promise<SearchResult | null> {
-  const key = ((env.DEEPSEEK_SEARCH_API_KEY || env.DEEPSEEK_API_KEY) || "").trim();
+  const key = deepSearchKey(env);
   if (!key) return null;
   try {
     const upstream = await fetchWithTimeout("https://api.deepseek.com/v1/tools/search", {

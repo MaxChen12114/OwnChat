@@ -20,3 +20,53 @@
 
 /ui-manifest.json.sig
   Cache-Control: no-cache
+# 2026-12-16 cache fast path. Rule: a URL gets `immutable` only when EVERY consumer carries the
+# content hash (`?v=`), because an immutable URL that ever changes is a year-long stale pin.
+# Audit (run from the repo root):
+#   node -e "...boot line + every <link rel=stylesheet> → count items with/without v..."
+#   grep -rn "[\"']/services/[^\"']*\.js[\"']" services core lib tooling src public/tools | grep -v "?v="
+#   grep -rn "[\"']/shared/[^\"']*\.js[\"']"  services core lib tooling src public/tools | grep -v "?v="
+# Result: no directory qualifies.
+#   · /services/**  — public/tools/*/index.html loads swallow/feedback/chat-stream/tts-text without
+#                     ?v=, and services/agent/skills/card.ts lazily loads skills-import.js the same.
+#   · /shared/**    — same tool pages, plus backup/skills load zip-read.js / zip-write.js without
+#                     ?v=, and i18n-dict.js is fetched with a hand-maintained ?v=70.
+#   · /bundles/**   — public/tools/{flow,audio,studio,coding}/index.html load their bundle without ?v=.
+#   · /js/**        — only sw-register (versioned), but the three above prove the rule: versions are
+#                     not universal, so a wildcard here would be a guess.
+# The CSS entry block is the part that is universal: every stylesheet link in public/**/*.html is
+# checked by tooling/scripts/check-css-versions.mjs (?v= must equal sha256[:8] of the file), and the
+# only unversioned request is the Service Worker's own precache fill, which no page ever reads back.
+# Keeping this list exact (not a wildcard) is deliberate: a new stylesheet must be added here only
+# after the same audit.
+/styles.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/styles-panel.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/styles-controls.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/styles-legacy-inline.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/styles-chat-present.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/shell/mobile-shell.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/themes/lumen/tokens.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/themes/lumen/app.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/themes/theme-field.css
+  Cache-Control: public, max-age=31536000, immutable
+
+# The mobile shell bundle has exactly one consumer: the generated boot line, which always appends
+# `?v=` (tooling/l0/build.mjs). No tool page and no lazy loader names it (grep above returns none).
+/bundles/mobile-shell/mobile-entry.js
+  Cache-Control: public, max-age=31536000, immutable

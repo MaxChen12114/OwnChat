@@ -272,6 +272,9 @@ export const WIRINGS = {
   // is shared with its read-side consumer via an equivalence lock (prompt-profile / source-tools);
   // localStorage + hostname IO stay in the wiring. Non-`__` globals keep the frozen contract surface.
   "services/ui/settings-web-search.ts": "tooling/l0/wiring/settings-web-search.ts",
+  // Voice-input switch (2026-12-14): the one key behind the composer microphone, written from the
+  // kit card and the cloud-voice card, read by both cards and the composer. Default on.
+  "services/ui/settings-voice-input.ts": "tooling/l0/wiring/settings-voice-input.ts",
   "services/ui/settings-dev-tools.ts": "tooling/l0/wiring/settings-dev-tools.ts",
   "services/ui/settings-base-id.ts": "tooling/l0/wiring/settings-base-id.ts",
   // Multi-agent orchestration card (2026-11-25): the three switch defaults ("absent = on") and three
@@ -338,6 +341,10 @@ export const WIRINGS = {
   // services/ui/agent-control/; the adapter below is the only window reader. It replaces the two
   // Settings cards that read the never-published `appFacade` and always showed an empty list.
   "services/ui/agent-control.ts": "tooling/l0/wiring/agent-control.ts",
+  // Deferred boot layer (2026-12-16): the entry → deferred-script table and the click gate. It sits
+  // in the critical layer and is what makes settings / prompt-editor / agent-control load on first
+  // use instead of before first paint. See services/ui/deferred-entry.ts for the contract.
+  "services/ui/deferred-entry.ts": "tooling/l0/wiring/deferred-entry.ts",
   // Roleplay checkpoint plan (2026-11-18): entry sorting, pre-restore arguments and the refusal
   // text; pure functions, bridged onto globalThis for the DOM glue in js/text/ui.
   "services/ui/roleplay-checkpoint-plan.ts": "tooling/l0/wiring/roleplay-checkpoint-plan.ts",
@@ -369,6 +376,9 @@ export const WIRINGS = {
   // B2 model-router 域（2026-11-14）：providers/provider-merge/model-catalog/model-think
   "services/model-router/provider-merge.ts": "tooling/l0/wiring/provider-merge.ts",
   "services/model-router/providers.ts": "tooling/l0/wiring/providers.ts",
+  // 2026-12-16 boot 分层：byoProviderSvc 从 settings 产品抽出。聊天发送路径（send/agent）在用户
+  // 打开设置前就读它，所以它必须留在关键层；抽出来之后整个 settings 产品才能进延迟清单。
+  "services/model-router/byo-provider.ts": "tooling/l0/wiring/byo-provider.ts",
   "services/model-router/model-think.ts": "tooling/l0/wiring/model-think.ts",
   "services/model-router/model-catalog.ts": "tooling/l0/wiring/model-catalog.ts",
   // A31 agent-host（2026-11-14）：循环体迁 services/agent/turn.ts（2026-11-17 目录并入 agent/），冻结名 __agentTurn 新契约
@@ -752,6 +762,10 @@ export const SOURCE_PARTS = {
     "services/ui/chat-appearance-rules.ts",
     "services/ui/settings-panel-tools.ts",
     "services/ui/settings/deps.ts",
+    // DeepSeek preset readiness: one shared scan of providersSvc.channels() for the cloud voice
+    // card and the kit card. Part of this concatenation set (not its own artifact) so both card
+    // modules call the same function through the shared IIFE scope.
+    "services/ui/settings/deepseek-ready.ts",
     "services/ui/settings/page.ts",
     "services/ui/settings/appearance.ts",
     "services/ui/settings/base.ts",
@@ -1605,6 +1619,7 @@ export const MODULE_ARTIFACTS = new Set([
   "services/ui/settings-personalize.ts",
   "services/ui/settings-reply-style.ts",
   "services/ui/settings-toggles.ts",
+  "services/ui/settings-voice-input.ts",
   "services/ui/settings-web-search.ts",
   "services/ui/sidebar-collapse.ts",
   "services/ui/stage-tools.ts",

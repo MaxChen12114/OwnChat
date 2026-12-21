@@ -445,9 +445,9 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
           id: "contextCompactCard",
           title: deps.t("settings.compact.title"),
           extra: '<div class="rowline"><div class="toggle"><input type="checkbox" id="ctxCompactEnabled"><label for="ctxCompactEnabled">' + deps.t("settings.compact.enabled") + "</label></div></div>"
-            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.compact.trigger") + '</label><input type="number" id="ctxTrigger" min="10" max="200" step="1" class="field-input field-input--num field-input--w96"><span class="field-hint">' + deps.t("settings.compact.triggerHint") + "</span></div>"
-            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.compact.keep") + '</label><input type="number" id="ctxKeep" min="2" max="50" step="1" class="field-input field-input--num field-input--w96"><span class="field-hint">' + deps.t("settings.compact.keepHint") + "</span></div>"
-            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.compact.ratio") + '</label><input type="number" id="ctxRatio" min="0.3" max="0.95" step="0.05" class="field-input field-input--num field-input--w96"><span class="field-hint">' + deps.t("settings.compact.ratioHint") + "</span></div>",
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.compact.trigger") + '</label><input type="number" id="ctxTrigger" min="10" max="200" step="1" class="field-input field-input--num field-input--w96"><span class="field-hint field-hint--full">' + deps.t("settings.compact.triggerHint") + "</span></div>"
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.compact.keep") + '</label><input type="number" id="ctxKeep" min="2" max="50" step="1" class="field-input field-input--num field-input--w96"><span class="field-hint field-hint--full">' + deps.t("settings.compact.keepHint") + "</span></div>"
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.compact.ratio") + '</label><input type="number" id="ctxRatio" min="0.3" max="0.95" step="0.05" class="field-input field-input--num field-input--w96"><span class="field-hint field-hint--full">' + deps.t("settings.compact.ratioHint") + "</span></div>",
         });
         const card = dom.of(shell.card);
         host.appendChild(card);
@@ -501,12 +501,16 @@ export function createChatSettings(deps: SettingsDeps): ChatSettings {
         const shell = services.cardShell.createCardShell({
           id: "memorySettingsCard",
           title: deps.t("settings.memory.title"),
-          extra: '<div class="rowline"><div class="toggle"><input type="checkbox" id="memEnabledToggle"><label for="memEnabledToggle">' + deps.t("settings.memory.enabled") + "</label></div></div>"
-            + '<div class="rowline"><div class="toggle"><input type="checkbox" id="memVecToggle"><label for="memVecToggle">' + deps.t("settings.memory.vecEnabled") + "</label></div></div>"
-            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.memory.recallK") + '</label><input type="number" id="memRecallK" min="' + lim.recallK.min + '" max="' + lim.recallK.max + '" step="1" class="field-input field-input--num field-input--w88"><span class="field-hint">' + deps.t("settings.memory.recallKHint") + "</span></div>"
-            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.memory.injectChunks") + '</label><input type="number" id="memInjectChunks" min="' + lim.injectMaxChunks.min + '" max="' + lim.injectMaxChunks.max + '" step="1" class="field-input field-input--num field-input--w88"><span class="field-hint">' + deps.t("settings.memory.injectChunksHint") + "</span></div>"
-            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.memory.injectChars") + '</label><input type="number" id="memInjectChars" min="' + lim.injectMaxChars.min + '" max="' + lim.injectMaxChars.max + '" step="50" class="field-input field-input--num field-input--w88"><span class="field-hint">' + deps.t("settings.memory.injectCharsHint") + "</span></div>"
-            + '<div class="rowline"><div class="toggle"><input type="checkbox" id="memAutoWrite"><label for="memAutoWrite">' + deps.t("settings.memory.autoWrite") + "</label></div></div>",
+          // 2026-12-14 结构：三个开关在上、三行数值在下，行与行完全同构。旧结构把
+          // 「自动写入」摆在三行数值之后，成了一条落单滑块；`.rowline` 又是 flex+wrap，
+          // 说明文字按文案长度随机跟在标签/输入框后面换行，三行数值因此在窄屏各长各的样。
+          // 现在每行都是：标签（左，for 关联）+ 控件/滑块（右）+ `.field-hint--full` 说明（独占下一行）。
+          extra: '<div class="rowline"><label class="field-label" for="memEnabledToggle">' + deps.t("settings.memory.enabled") + '</label><div class="toggle"><input type="checkbox" id="memEnabledToggle"></div></div>'
+            + '<div class="rowline"><label class="field-label" for="memVecToggle">' + deps.t("settings.memory.vecEnabled") + '</label><div class="toggle"><input type="checkbox" id="memVecToggle"></div><span class="field-hint field-hint--full">' + deps.t("settings.memory.vecEnabledHint") + "</span></div>"
+            + '<div class="rowline"><label class="field-label" for="memAutoWrite">' + deps.t("settings.memory.autoWrite") + '</label><div class="toggle"><input type="checkbox" id="memAutoWrite"></div></div>'
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.memory.recallK") + '</label><input type="number" id="memRecallK" min="' + lim.recallK.min + '" max="' + lim.recallK.max + '" step="1" class="field-input field-input--num field-input--w88"><span class="field-hint field-hint--full">' + deps.t("settings.memory.recallKHint") + "</span></div>"
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.memory.injectChunks") + '</label><input type="number" id="memInjectChunks" min="' + lim.injectMaxChunks.min + '" max="' + lim.injectMaxChunks.max + '" step="1" class="field-input field-input--num field-input--w88"><span class="field-hint field-hint--full">' + deps.t("settings.memory.injectChunksHint") + "</span></div>"
+            + '<div class="rowline"><label class="field-label field-label--w72">' + deps.t("settings.memory.injectChars") + '</label><input type="number" id="memInjectChars" min="' + lim.injectMaxChars.min + '" max="' + lim.injectMaxChars.max + '" step="50" class="field-input field-input--num field-input--w88"><span class="field-hint field-hint--full">' + deps.t("settings.memory.injectCharsHint") + "</span></div>",
         });
         const card = dom.of(shell.card);
         host.appendChild(card);

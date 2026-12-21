@@ -293,12 +293,21 @@ export function createBaseSettings(deps: SettingsDeps): BaseSettings {
             if (!t.checked) localStorage.setItem("cfw_web_search_deep_v1", "0");
           }
           paint();
+          // The kit card mirrors this switch; the broadcast is the one cross-card channel.
+          try {
+            win.dispatch(new CustomEvent("cfw:external-settings"));
+          } catch (e) { swallow("ui.settings.base", e); }
         });
         dom.on(d, "change", function () {
           if (ws) ws.writeDeep(!!d.checked);
           else localStorage.setItem("cfw_web_search_deep_v1", d.checked ? "1" : "0");
           paint();
+          try {
+            win.dispatch(new CustomEvent("cfw:external-settings"));
+          } catch (e) { swallow("ui.settings.base", e); }
         });
+        // The kit card writes the same two keys; this re-read makes that direction visible here.
+        win.on("cfw:external-settings", paint);
         paint();
         return card;
       },

@@ -48,9 +48,9 @@ import { scanToolPages, catalogState, placeCatalog } from "./tool-pages.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseScriptTags, planVersions, render, stripComments } from "./manifest.mjs";
-// Boot-line rendering/hashing lives in boot-line.mjs: the production generator hashes the minified
-// overlay with the same renderer, so `?v=` semantics cannot fork between dev and prod.
-import { BOOT_MARK, bootSpan, renderBootLine, toRenderItems } from "./boot-line.mjs";
+// Boot-line rendering/hashing and the 2026-12-16 two-layer split (`"d": 1`) live in
+// boot-line.mjs, shared with prod-index.mjs, so `?v=` and order semantics cannot fork.
+import { BOOT_MARK, bootSpan, deferredSpan, applyIndexScripts, renderIndexScripts, reportLayerDrift } from "./boot-line.mjs";
 import { renderChatTypographyFromDisk, settleTypography } from "./chat-typography.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -155,32 +155,34 @@ async function main() {
       console.log("[tooling/l0/build] ✗ 没有外链标签可收敛（清单为空）");
       process.exit(1);
     }
-    const items = toRenderItems(manifest, ROOT); // A missing file fails closed here.
+    const scripts = renderIndexScripts(manifest, ROOT); // A missing file fails closed here.
     const { entries } = parseScriptTags(html);
     const ext = entries.filter((e) => e.kind !== "inline");
     const spanStart = ext[0].offset;
     const spanEnd = html.indexOf("</script", ext[ext.length - 1].offset) + "</script>".length;
-    const bootLine = renderBootLine(items);
-    const out = html.slice(0, spanStart) + bootLine + html.slice(spanEnd);
-    if (parseScriptTags(out).entries.length !== entries.length - ext.length + 1) {
+    const out0 = html.slice(0, spanStart) + scripts.bootLine + html.slice(spanEnd);
+    // The deferred layer follows the boot line immediately; the empty-manifest form is still one
+    // generated line, so the next run rewrites it in place instead of inserting/removing.
+    const at = spanStart + scripts.bootLine.length;
+    const out = out0.slice(0, at) + "\n" + scripts.deferredLine + out0.slice(at);
+    if (parseScriptTags(out).entries.length !== entries.length - ext.length + 2) {
       console.log("[tooling/l0/build] ✗ 收敛后标签数不对（解析器与替换区间不同源），拒绝落盘");
       process.exit(1);
     }
-    fs.writeFileSync(SCRIPTS_JSON, JSON.stringify({ version: 1, note: "加载清单唯一真源：顺序即执行顺序；w=加载顺序注解（boot 行渲染时剥掉）。加脚本=在此追加一项，再跑 --write。", scripts: manifest }, null, 2) + "\n", "utf8");
+    fs.writeFileSync(SCRIPTS_JSON, JSON.stringify({ version: 1, note: "加载清单唯一真源：顺序即执行顺序；w=加载顺序注解（boot 行渲染时剥掉）；d=1 进延迟层（壳/首屏不执行，打开对应 UI 时由 deferredBoot 全局按清单顺序加载）。加脚本=在此追加一项，再跑 --write。", scripts: manifest }, null, 2) + "\n", "utf8");
     fs.writeFileSync(HTML_PATH, out, "utf8");
-    // Idempotence: re-rendering must reproduce the written boot line byte for byte.
-    const again = renderBootLine(toRenderItems(manifest, ROOT));
-    if (again !== bootLine) {
-      console.log("[tooling/l0/build] ✗ boot 行不幂等（清单渲染与写入不同源），已落盘请先修");
+    // Idempotence: re-rendering must reproduce the written lines byte for byte.
+    const again = renderIndexScripts(manifest, ROOT);
+    if (again.bootLine !== scripts.bootLine || again.deferredLine !== scripts.deferredLine) {
+      console.log("[tooling/l0/build] ✗ boot/延迟行不幂等（清单渲染与写入不同源），已落盘请先修");
       process.exit(1);
     }
-    console.log(`[tooling/l0/build] --adopt 完成：${manifest.length} 个外链标签 → 1 行 boot（清单真源 tooling/l0/scripts.json，含 ${manifest.filter((m) => m.w).length} 条顺序注解）`);
+    console.log(`[tooling/l0/build] --adopt 完成：${manifest.length} 个外链标签 → boot ${scripts.criticalCount} 项 + 延迟 ${scripts.deferredCount} 项（清单真源 tooling/l0/scripts.json，含 ${manifest.filter((m) => m.w).length} 条顺序注解）`);
     for (const w of warns) console.log(`  ⚠ 块尾游离注释（未跟随任何标签，留在原位）：${w}`);
     return;
   }
 
-
-  // boot shape: manifest → boot line.
+  // boot shape: manifest → boot line + deferred line.
   if (isBootEra) {
     const base = JSON.parse(fs.readFileSync(SCRIPTS_JSON, "utf8"));
     const manifest = base.scripts;
@@ -188,23 +190,24 @@ async function main() {
       console.log("[tooling/l0/build] ✗ tooling/l0/scripts.json 损坏（缺 scripts 数组）");
       process.exit(1);
     }
-    const items = toRenderItems(manifest, ROOT);
-    const fresh = renderBootLine(items);
+    const fresh = renderIndexScripts(manifest, ROOT);
     const span = bootSpan(html);
     const current = html.slice(span[0], span[1]);
     const curItems = JSON.parse(/var m=(\[[\s\S]*?\]);/.exec(current)[1]);
-    // drift 以前只比清单内容（curItems vs items），加载器代码本身改了不算 drift ——
-    // tooling/boot.ts 的 BOOT_LOADER_BODY 升级会被「已是最新，零写入」静默吞掉。
-    // 正确判据是整行逐字比较；清单单独比一次只为了在 --check 的报错里点名是哪一项变了。
-    const drift = fresh !== current;
-    const itemDrift = JSON.stringify(curItems) !== JSON.stringify(items);
+    // The deferred line is part of the generated page; a missing one is drift (deferred modules
+    // silently falling back into the critical layer would otherwise undo the split without a red).
+    const dspan = deferredSpan(html);
+    const currentDeferred = dspan ? html.slice(dspan[0], dspan[1]) : "";
+    const curDeferredItems = dspan ? JSON.parse(/var d=(\[[\s\S]*?\]);/.exec(currentDeferred)[1]) : [];
+    // 整行逐字比较：加载器代码升级也算 drift（旧实现只比清单，boot.ts 的加载器升级会被零写入吞掉）。
+    const drift = fresh.bootLine !== current || fresh.deferredLine !== currentDeferred;
     const typo = typographyRender(html);
     const typoDrift = typo.changed;
     const pages = scanToolPages(ROOT, (msg) => { console.error(`[tooling/l0/build] ✗ ${msg}`); process.exit(1); });
     const cat = catalogState(html, pages);
     const catalogDrift = cat.drift;
     const st = (d) => (d ? "需更新" : "已是最新");
-    console.log(`[tooling/l0/build] boot 形态：${manifest.length} 项 · boot ${st(drift)} · 排版 ${st(typoDrift)} · 工具页 ${pages.length} 个 · 目录 ${st(catalogDrift)}`);
+    console.log(`[tooling/l0/build] boot 形态：${fresh.criticalCount} 关键 + ${fresh.deferredCount} 延迟 · boot ${st(drift)} · 排版 ${st(typoDrift)} · 工具页 ${pages.length} 个 · 目录 ${st(catalogDrift)}`);
     if (has("--write")) {
       if (!drift && !typoDrift && !catalogDrift) {
         console.log("[tooling/l0/build] 已是最新，零写入（幂等）");
@@ -212,16 +215,15 @@ async function main() {
       }
       // Catalog sits right before the boot line so the renderer reads it synchronously (no fetch).
       const staged = catalogDrift ? placeCatalog(html, cat.fresh, cat.span, span[0]) : html;
-      const span2 = bootSpan(staged);
-      const withBoot = staged.slice(0, span2[0]) + fresh + staged.slice(span2[1]);
+      const withBoot = applyIndexScripts(staged, fresh.bootLine, fresh.deferredLine);
       fs.writeFileSync(HTML_PATH, settleTypography(withBoot, typo, typographyRender), "utf8");
-      // Idempotence: re-rendering must reproduce the written boot line byte for byte.
-      const again = renderBootLine(toRenderItems(manifest, ROOT));
-      if (again !== fresh) {
-        console.log("[tooling/l0/build] ✗ boot 行不幂等（清单渲染与写入不同源），已落盘请先修");
+      // Idempotence: re-rendering must reproduce the written lines byte for byte.
+      const again = renderIndexScripts(manifest, ROOT);
+      if (again.bootLine !== fresh.bootLine || again.deferredLine !== fresh.deferredLine) {
+        console.log("[tooling/l0/build] ✗ boot/延迟行不幂等（清单渲染与写入不同源），已落盘请先修");
         process.exit(1);
       }
-      console.log(`[tooling/l0/build] 已写入 boot 行（清单 ${manifest.length} 项）+ 排版段 + 工具页目录 ${pages.length} 个，幂等自检通过`);
+      console.log(`[tooling/l0/build] 已写入 boot 行（${fresh.criticalCount} 项）+ 延迟行（${fresh.deferredCount} 项）+ 排版段 + 工具页目录 ${pages.length} 个，幂等自检通过`);
       return;
     }
     if (has("--check")) {
@@ -229,14 +231,12 @@ async function main() {
         // 三类漂移分别点名。原来 catalogDrift 单独一个 if 永远进不去（上一个 if 已 exit）。
         if (typoDrift) console.log("  ✗ 排版段与权威不一致：跑 --write 重新生成（见 chat-typography.mjs）");
         if (catalogDrift) console.log(`  ✗ 工具页目录块与 public/tools/*/tool.json 不一致（${pages.length} 个页面）`);
-        for (let i = 0; i < Math.max(curItems.length, items.length); i++) {
-          if (JSON.stringify(curItems[i]) !== JSON.stringify(items[i])) {
-            console.log(`  ✗ 第 ${i} 项：html=${JSON.stringify(curItems[i])} 应为 ${JSON.stringify(items[i])}`);
-          }
-        }
+        if (!dspan) console.log("  ✗ 页面缺延迟层生成行（l0-deferred-v1）：跑 --write 重新生成");
+        reportLayerDrift("boot ", curItems, fresh.bootItems);
+        reportLayerDrift("延迟 ", curDeferredItems, fresh.deferredItems);
         process.exit(1);
       }
-      console.log("[tooling/l0/build] --check 通过：boot 行、排版段、工具页目录与磁盘内容一致");
+      console.log("[tooling/l0/build] --check 通过：boot 行、延迟行、排版段、工具页目录与磁盘内容一致");
       return;
     }
     console.log("[tooling/l0/build] 只读完成（--check 报漂移 / --write 落盘）");

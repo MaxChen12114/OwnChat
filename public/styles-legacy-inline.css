@@ -615,6 +615,9 @@
     #settings .toggle { align-items: center; gap: 10px; }
     #settings .toggle input[type="checkbox"] {
       appearance: none; -webkit-appearance: none; transform: none;
+      /* UA 给 checkbox 的 3px 外边距会把 19px 滑块顶得比左侧标签高约 3px；行内对齐依赖
+         flex align-items:center，这里清零后滑块与标签中线才真正同高（2026-12-14）。 */
+      margin: 0;
       width: 34px; height: 19px; border-radius: 10px; flex: 0 0 34px;
       cursor: pointer; position: relative; vertical-align: middle;
       background: rgba(127,127,127,.18); border: 1.5px solid rgba(127,127,127,.28);

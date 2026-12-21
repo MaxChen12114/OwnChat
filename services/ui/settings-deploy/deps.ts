@@ -163,6 +163,8 @@ export interface DeployDeps {
   transport(): DeployTransport | null;
   /** A backup runner (the first available of four spellings), or null when backupSvc is absent. */
   backup(): (() => Promise<unknown>) | null;
+  /** Load a deferred boot group (the backup it reads is in the settings group now). */
+  ensureGroup(group: string): Promise<unknown>;
   sync(): DeploySync | null;
   deployer(): DeployerFacade | null;
   slot(): DeploySlot | null;
@@ -483,6 +485,14 @@ export function resolveDeployDeps(): DeployDeps {
     hostKey: hostKeyOf,
     transport: transportOf,
     backup: backupOf,
+    // 2026-12-16 boot 分层：backupSvc 是延迟模块。首连通知在 boot 时就渲染，但备份只在用户
+    // 做出选择后才跑；apply 先按组加载再读 backupOf()，否则会把「还没加载」误判成「没有备份」。
+    ensureGroup: function (group: string): Promise<unknown> {
+      const raw = rawGlobal("deferredBoot");
+      const load = methodOf(raw, "load");
+      if (!load) return Promise.resolve();
+      return Promise.resolve(Reflect.apply(load, raw, [group]));
+    },
     sync: syncOf,
     deployer: deployerOf,
     slot: slotOf,

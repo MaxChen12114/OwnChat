@@ -139,6 +139,16 @@ html[data-theme="lumen"] .bubble.user {
   background: var(--bubble-user);
   color: var(--dg-text-primary);
 }
+/* Thinking fold: the base .reasoning-block reads --text-dim/--text-meta (minimal-dark greys)
+   and paints a fixed dark card. Bridge both the surface and the inks through Daygo tokens so
+   light and dark schemes stay legible. styles-chat-present.css's doc rules outrank this block
+   and flatten the fold into a transcript paragraph. */
+html[data-theme="lumen"] .reasoning-block {
+  background: var(--dg-card-fill);
+  color: var(--dg-text-tertiary);
+}
+html[data-theme="lumen"] .reasoning-block summary:hover { color: var(--dg-text-secondary); }
+html[data-theme="lumen"] .reasoning-block .reasoning-text { color: var(--dg-text-secondary); }
 html[data-theme="lumen"] .avatar.bot {
   background: color-mix(in srgb, var(--dg-accent) 14%, transparent);
   border-color: var(--dg-card-border);
@@ -217,19 +227,8 @@ html[data-theme="lumen"] .rs-build-group .rs-build-group-tx b { color: var(--dg-
 html[data-theme="lumen"] .rs-build-group .rs-build-group-tx small { color: var(--dg-text-muted); }
 
 /* ── Composer: Daygo's input bar ───────────────────────────────────────────── */
-@media (min-width: 1024px) {
-  html[data-theme="lumen"] .input-floating {
-    position: absolute;
-    left: 0;
-    right: 0;
-    /* 2026-11-27：0 会让输入框的投影与圆角咬在浮板下边缘上，像被截断；
-       留 14px 呼吸位（#bottom-spacer 仍是 180px，滚动到底不会压住最后一屏）。 */
-    bottom: 14px;
-    width: 100%;
-    padding: 0 20px;
-    z-index: 1;
-  }
-}
+/* The desktop dock positioning (absolute inside #app) lives with the other slab themes in
+   styles-panel.css; this file only supplies the lumen surface itself. */
 html[data-theme="lumen"] .input-inner {
   max-width: 780px;
   border: 1px solid var(--dg-input-border);
@@ -507,7 +506,6 @@ html[data-theme="lumen"] .muted { color: var(--dg-text-muted); }
   }
   html[data-theme="lumen"] #chat { padding: 0 12px; }
   html[data-theme="lumen"] .topbar-shell { padding: 8px 12px; }
-  html[data-theme="lumen"] .input-floating { position: fixed; }
 }
 
 /* ── Low-effects tier (Android shell): no per-surface blur, opaque fallback ─── */

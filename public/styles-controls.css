@@ -502,6 +502,10 @@
 .field-hint--mt6 { margin-top: 6px; }
 .field-hint--mt8 { margin-top: 8px; }
 .field-hint--nowrap { white-space: nowrap; }
+/* `.rowline` 是 flex 且 justify-content:space-between：说明文字作为第三个子项会跟标签/控件挤在
+   同一行，按文案长度随机换行（2026-12-14 记忆卡三行数值输入错位的根因）。这个修饰类让说明
+   独占一整行：flex-basis:100% 令它在任意宽度都换行，标签与控件留在第一行、左右对齐。 */
+.field-hint--full { flex-basis: 100%; }
 .field-btn {
   cursor: pointer;
   text-align: left;

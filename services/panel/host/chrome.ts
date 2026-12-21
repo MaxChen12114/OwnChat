@@ -7,7 +7,7 @@
  * and reconciles the two sticky buttons (skin / run) with the state the page reports.
  * @module services/panel/host/chrome
  */
-import { byId, esc, paneElOf, q } from "./dom";
+import { byId, closestFrom, esc, paneElOf, q } from "./dom";
 import type { El } from "./dom";
 import type { ChromeItem, FrameEventData, PanelHostDeps } from "./deps";
 import type { PanelHostState } from "./state";
@@ -93,8 +93,7 @@ export function createPanelChrome(deps: PanelHostDeps, state: PanelHostState): P
     const bar = byId("panelChrome");
     if (!bar) return;
     trackListener(state, bar, "click", function (e: MouseEvent) {
-      const hit = e.target instanceof Element ? e.target.closest("button[data-cmd]") : null;
-      const b = hit instanceof HTMLElement ? hit : null;
+      const b = closestFrom(e, "button[data-cmd]");
       if (!b) return;
       const cmd = b.getAttribute("data-cmd");
       const payload: { name: string | null; value?: unknown } = { name: cmd };

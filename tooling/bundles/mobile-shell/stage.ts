@@ -12,7 +12,7 @@ import type { StageSpec } from "./contracts";
 import { win } from "./env";
 import { markNew, pages, renderWork, specOf } from "./work";
 import { build } from "./shell-dom";
-import { state } from "./state";
+import { panelTabs, state } from "./state";
 
 /** 舞台里当前这套沙盘 iframe 的握手监听；换 iframe / 清空时必须拆掉，避免旧引用泄漏。 */
 let wiredHandler: ((ev: MessageEvent) => void) | null = null;
@@ -146,17 +146,21 @@ export function showTab(tab: PanelTabRecord | null): void {
 
 /** 打开目录里的一页：走同一个标签状态机（去重 / 排序规则与桌面一致）。 */
 export function openPageItem(pageId: string): void {
-  state.tabs = win.hostApi.service("panelTabs").open(state.tabs, { pageId: pageId }, pages(), { now: Date.now(), seq: ++state.pageSeq });
+  const tabs = panelTabs();
+  if (!tabs) return; // 状态机未就绪：安全 no-op，adopt 之后用户再点即可
+  state.tabs = tabs.open(state.tabs, { pageId: pageId }, pages(), { now: Date.now(), seq: ++state.pageSeq });
   renderWork();
-  showTab(win.hostApi.service("panelTabs").active(state.tabs));
+  showTab(tabs.active(state.tabs));
 }
 
 /** 卡片 id 可能是已开标签（activate）或目录页（page: 前缀），两路都认。 */
 export function openStageById(id: string): void {
   const key = String(id || "");
   if (key.indexOf("page:") === 0) { openPageItem(key.slice(5)); return; }
-  const next = win.hostApi.service("panelTabs").activate(state.tabs, key);
-  if (next !== state.tabs) { state.tabs = next; renderWork(); showTab(win.hostApi.service("panelTabs").active(state.tabs)); return; }
-  const page = win.hostApi.service("panelTabs").findPageById(key, pages());
+  const tabs = panelTabs();
+  if (!tabs) return; // 状态机未就绪：安全 no-op
+  const next = tabs.activate(state.tabs, key);
+  if (next !== state.tabs) { state.tabs = next; renderWork(); showTab(tabs.active(state.tabs)); return; }
+  const page = tabs.findPageById(key, pages());
   if (page) openPageItem(page.id);
 }

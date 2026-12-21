@@ -179,6 +179,13 @@ export function mountSettingsTools(family: ToolsFamily): void {
       },
     },
     async run(args) {
+      // 2026-12-16 boot 分层：prompt-editor 是延迟模块。工具是最容易被忽略的入口（用户从没点过
+      // 侧栏按钮也可能让 agent 打开编辑器），所以先按组加载再取门面。
+      try {
+        await deps.services.ensureGroup("promptEditor");
+      } catch (e) {
+        /* the loader already logged the failing URL; the null-facade answer below stays accurate */
+      }
       const ue = deps.services.promptEditor();
       if (!ue || typeof ue.open !== "function") return { ok: false, error: "提示词编辑器未就绪（prompt-editor 未加载）" };
       try {

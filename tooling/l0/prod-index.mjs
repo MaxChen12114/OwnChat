@@ -27,7 +27,7 @@
 // Flags handled here: --write / --check; build.mjs adds --root and --prod-root.
 import fs from "node:fs";
 import path from "node:path";
-import { BOOT_MARK, bootSpan, renderBootLine, toRenderItems } from "./boot-line.mjs";
+import { BOOT_MARK, bootSpan, applyIndexScripts, renderIndexScripts } from "./boot-line.mjs";
 
 const PREFIX = "[tooling/l0/build] ";
 
@@ -78,14 +78,15 @@ export function makeHashResolver(prodRoot, root) {
  * or a dev index without a boot line.
  */
 export function planProdBootIndex({ templateHtml, manifest, root, prodRoot, currentHtml }) {
-  const items = toRenderItems(manifest, root, makeHashResolver(prodRoot, root));
-  const fresh = renderBootLine(items);
+  // Same two-layer renderer as the dev generator: both lines hash from the minified overlay, and the
+  // deferred line is carried over verbatim except for its `?v=` values.
+  const scripts = renderIndexScripts(manifest, root, makeHashResolver(prodRoot, root));
   const span = bootSpan(templateHtml);
   if (!span) throw new Error("开发索引里没有 boot 行（缺 " + BOOT_MARK + "）：生产索引无从派生");
-  const desired = templateHtml.slice(0, span[0]) + fresh + templateHtml.slice(span[1]);
+  const desired = applyIndexScripts(templateHtml, scripts.bootLine, scripts.deferredLine);
   const pSpan = currentHtml === null ? null : bootSpan(currentHtml);
   const prodItems = pSpan ? JSON.parse(/var m=(\[[\s\S]*?\]);/.exec(currentHtml.slice(pSpan[0], pSpan[1]))[1]) : null;
-  return { items, fresh, desired, prodItems, drift: currentHtml === null || currentHtml !== desired };
+  return { items: scripts.bootItems, desired, prodItems, drift: currentHtml === null || currentHtml !== desired };
 }
 
 /** CLI entry (called by build.mjs; also usable directly for debugging). Returns nothing; red exits 1. */

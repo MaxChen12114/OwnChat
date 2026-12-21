@@ -562,6 +562,26 @@ export function mountVoice(deps: ComposerDeps, ports: VoicePorts): VoiceApi {
     }
   }
 
+  /**
+   * The settings switch behind the microphone (`cfw_voice_input_enabled_v1`, default on). Turning
+   * it off hides the button and ends any live session — dictation cannot keep running behind a
+   * hidden control; turning it back on restores the same mounted button.
+   */
+  function voiceApplyEnabled(): void {
+    if (!voiceBtn) return;
+    let enabled = true;
+    try {
+      enabled = deps.voiceInputEnabled() !== false;
+    } catch (e) {
+      enabled = true;
+    }
+    voiceBtn.style.display = enabled ? "" : "none";
+    voiceBtn.setAttribute("aria-hidden", enabled ? "false" : "true");
+    if (enabled) return;
+    if (voiceRunning) voiceAbort();
+    if (voicePanelOpen) voiceClosePanel(false);
+  }
+
   // Mounts the mic; phone.ts owns where it sits in each state. Called once by create(); a second
   // call returns the same node. Missing Web Speech returns null and leaves the composer untouched —
   // no dead button on hosts without the capability.
@@ -576,6 +596,7 @@ export function mountVoice(deps: ComposerDeps, ports: VoicePorts): VoiceApi {
       voiceBtn = existing;
       ports.phone.attachVoice(existing);
       voiceApplyLayout();
+      voiceApplyEnabled();
       return existing;
     }
     const Ctor = deps.speechCtor();
@@ -599,11 +620,16 @@ export function mountVoice(deps: ComposerDeps, ports: VoicePorts): VoiceApi {
     voiceBtn = btn;
     ports.phone.attachVoice(btn);
     voiceApplyLayout();
+    voiceApplyEnabled();
     return btn;
   }
 
   // One resize listener for this module (flag only); phone.ts owns the order pass.
   deps.onWindowResize(voiceSyncMode);
+  // Live side of the settings switch: both cards write the same key and broadcast after writing.
+  try {
+    deps.onExternalSettings(voiceApplyEnabled);
+  } catch (e) { swallow("ui.composer.voice", e); }
 
   return { setupVoiceInput: setupVoiceInput };
 }

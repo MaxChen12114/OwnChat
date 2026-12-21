@@ -138,10 +138,24 @@ html.panel-resizing body { user-select: none; -webkit-user-select: none; }
      ② .rs-header 自己写 8px/6px，控件 34px，合计 48px。
    聊天区顶栏 = .topbar-shell 的 10px 上 + 34px 控件 + 10px 下 = 54px（另加 1px 描边）。
    这里把侧栏顶部内边距清零、头部改成 10px 上下，两条顶栏的控件就落在同一水平线上。
-   !important 用于压掉 index.html 内联 <style> 里那条同特异性的 8px 8px 6px。 */
+   !important 用于压掉 index.html 内联 <style> 里那条同特异性的 8px 8px 6px。
+
+   2026-12-21：横向内边距从 #rightSidebar 挪进 .rs-body，顶栏改成贴边满幅。
+   原样式让 12px 内边距同时套住 .rs-header，头部背景/底边在面板左右各留一条 12px 的缝；
+   现在侧栏只管上下留白，.rs-body 拿走同一条横向 gutter，头部自己的左右 padding 把
+   控件留在原位置，背景与描边则铺满整个面板内宽。 */
+#rightSidebar { --rs-gutter: 12px; }
 @media (min-width: 1024px) {
-  #rightSidebar { padding-top: 0; }
-  #rightSidebar .rs-header { padding: 10px 12px !important; }
+  #rightSidebar {
+    padding-top: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  #rightSidebar .rs-body {
+    padding-left: var(--rs-gutter);
+    padding-right: var(--rs-gutter);
+  }
+  #rightSidebar .rs-header { padding: 10px calc(var(--rs-gutter) * 2) !important; }
 }
 
 /* ── 面板条（展开态） ──
@@ -156,7 +170,7 @@ html.panel-expanded #rightSidebar .rs-header {
   justify-content: flex-end;
   gap: 4px;
   margin-bottom: 0;
-  padding: 0 !important;
+  padding: 0 var(--rs-gutter) !important;
   background: var(--surface-2, #16171a); /* token-allow: var() fallback 位，兜底不是设计色 */
   border-bottom: 1px solid var(--border-soft, #2a2b30); /* token-allow: var() fallback 位，兜底不是设计色 */
 }
@@ -625,6 +639,26 @@ html.panel-expanded .input-floating {
     left: 0;
     right: 0;
     width: 100%;
+  }
+}
+
+/* ── 浮板主题（玻璃 / 烛夜 / 流光）：输入条钉在 #app 浮板内 ──
+   三种主题的 #app 都是 margin:15px + overflow:hidden 的圆角浮板（position:relative），
+   fixed 定位会落到浮板下边缘之外，所以桌面端改成相对 #app 绝对定位。#app 这个 ID
+   同时压过上面的左右边界与窄脊偏移——输入条本来就随中列走，不应再叠加视口偏移
+   （否则左栏窄脊 + 右栏展开时 left:52px 会把输入条推偏并溢出 #app 裁掉发送键）。
+   三种主题同一条规则只写在这里一份。 */
+@media (min-width: 1024px) {
+  html[data-theme="glass"] #app .input-floating,
+  html[data-theme="candle"] #app .input-floating,
+  html[data-theme="lumen"] #app .input-floating {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 14px;
+    width: 100%;
+    padding: 0 20px;
+    z-index: 1;
   }
 }
 

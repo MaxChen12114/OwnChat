@@ -13,7 +13,7 @@ import { activeKeyOf } from "../panel-host";
 import { expandedState } from "../panel-host";
 import { viewState } from "../panel-host";
 import { widthState } from "../panel-host";
-import { all, byId, markNew, of, paneElOf, q } from "./dom";
+import { all, byId, closestFrom, markNew, paneElOf, q } from "./dom";
 import type { El } from "./dom";
 import type { PanelHostDeps } from "./deps";
 import type { PanelHostState } from "./state";
@@ -223,8 +223,7 @@ export function createPanelView(
       return clientX >= left - SEAM_W && clientX <= left + HIT_W;
     }
     function isControl(e: MouseEvent): boolean {
-      const t = of(e.target);
-      return !!(t && t.closest("button, input, select, textarea, a, [contenteditable]"));
+      return !!closestFrom(e, "button, input, select, textarea, a, [contenteditable]");
     }
     function startDrag(e: MouseEvent): void {
       e.preventDefault();
@@ -289,8 +288,7 @@ export function createPanelView(
   function bindBar(bar: El | null): void {
     if (!bar) return;
     trackListener(state, bar, "click", function (e: MouseEvent) {
-      const t = of(e.target);
-      const hit = t ? t.closest("button") : null;
+      const hit = closestFrom(e, "button");
       if (!hit) return;
       const pv = hit.getAttribute("data-pv");
       const pa = hit.getAttribute("data-pa");

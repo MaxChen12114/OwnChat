@@ -207,6 +207,8 @@ export function mountUi(deps: AppDeps, state: AppState, core: CoreApi, turn: Tur
       opt.textContent = state.currentMode === "fast" ? "快速模型，正在等待拉取" : "免费模型，正在等待拉取";
       deps.dom.modelSel.appendChild(opt);
       deps.dom.modelSel.value = opt.value;
+      // Nothing cached: keep the historical retry-on-every-paint (a transient failure recovers
+      // on the next switch) instead of the once-per-mode kick.
       setTimeout(function () { autoFetchModelsForMode(state.currentMode); }, 0);
       return;
     }
@@ -233,6 +235,9 @@ export function mountUi(deps: AppDeps, state: AppState, core: CoreApi, turn: Tur
     const savedInList = saved && !isPlaceholderModel(saved) && MODELS.some((m) => isRec(m) && m.id === saved);
     deps.dom.modelSel.value = savedInList ? saved : DEFAULT;
     if ((!saved || isPlaceholderModel(saved)) && DEFAULT) localStorage.setItem(LS_MODEL, DEFAULT);
+    // The list is on screen; refresh it once in the background (cache paint must not wait for it).
+    // The once-per-mode policy belongs to the catalog that owns the cache, not to this shell.
+    modelCatalog.kickModelRefresh(state.currentMode);
     fitModelSelectWidth();
   }
 

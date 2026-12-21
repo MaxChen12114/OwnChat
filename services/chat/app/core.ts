@@ -332,11 +332,6 @@ export function mountCore(deps: AppDeps, state: AppState, late: CoreLate): CoreA
   const persistSessionForConv = (convId: string, arr: ChatMessage[]) => sessionStore.persistSessionForConv(convId, arr);
   const persistSessionIfEnabled = () => sessionStore.persistSessionIfEnabled();
   try {
-    Promise.resolve().then(function () { return sessionStore.boot(); }).catch(function (e) {
-      try { console.warn("[session] 启动水合失败（热窗口仍可用）", e); } catch (e) { swallow("chat.app.core", e); }
-    });
-  } catch (e) { swallow("chat.app.core", e); }
-  try {
     Promise.resolve(deps.services.convSummary.hydrate()).then(function (res) {
       try {
         if (res && res.merged) {
@@ -379,6 +374,18 @@ export function mountCore(deps: AppDeps, state: AppState, late: CoreLate): CoreA
   const currentSlotKey = () => convStore.currentSlotKey();
   const applyConvChar = (convId: string) => convStore.applyConvChar(convId);
   const activeCardId = () => convStore.activeCardId();
+
+  // Boot after the conversation registry exists: the store deliberately does not import the chat
+  // engine, so the on-screen id is passed in. It still starts before `init()` restores the hot
+  // window — the microtask runs once this mount returns, and hydrate's first lane is the active
+  // conversation, so its cold history lands as soon as the network answers.
+  try {
+    Promise.resolve().then(function () {
+      return sessionStore.boot({ activeConvId: activeConvId() });
+    }).catch(function (e) {
+      try { console.warn("[session] 启动水合失败（热窗口仍可用）", e); } catch (e) { swallow("chat.app.core", e); }
+    });
+  } catch (e) { swallow("chat.app.core", e); }
 
   const mobileShell = deps.services.mobileShell.create({ getHistory: () => deps.dom.historyWrap });
   const setupScrollHide = () => mobileShell.setupScrollHide();

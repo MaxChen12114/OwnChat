@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "加载清单唯一真源：顺序即执行顺序；w=加载顺序注解（boot 行渲染时剥掉）。加脚本=在此追加一项，再跑 --write。",
+  "note": "加载清单唯一真源：顺序即执行顺序；w=加载顺序注解（boot 行渲染时剥掉）；d=1 表示延迟层（不进初始 boot 行）；g 是延迟组名，window.deferredBoot.load(\"组名\") 按本清单顺序加载该组（每个 d 条目必须有一个 g，且组名必须出现在 deferred-entry 的入口表里）。加脚本=在此追加一项，再跑 --write。",
   "scripts": [
     {
       "s": "/shared/core/host-api.compat.js",
@@ -28,6 +28,19 @@
       ],
       "inject": [],
       "w": "L1b-2 槽位注册表：15 个槽位宿主由它按 SLOT_SPECS.parent 创建（index 已无槽位 div），解析仍走回落链表。必须紧随平台端口、先于全部 UI/业务模块：right-sidebar-tabs 解析期就查 fishbowlSlot/agentConsoleSlot，registry 晚于它则观察器抓空。"
+    },
+    {
+      "s": "/services/ui/deferred-entry.js",
+      "c": "classic",
+      "role": "ui",
+      "inject": [],
+      "w": "2026-12-17 第二刀复验：入口门求值即绑（document capture 委托，不等 DOMContentLoaded），并前移到关键层第 4 项（slot-registry 之后、壳之前） —— 壳一可见（~1s）门已绑好；壳可见到 load（~7s）之间点设置/提示词/agent 控制台，加载器已就位。表见 services/ui/deferred-entry.ts；重复求值只绑一次。"
+    },
+    {
+      "s": "/bundles/mobile-shell/mobile-entry.js",
+      "role": "ui",
+      "inject": [],
+      "w": "2026-12-16 第二刀：壳移到 shared/core/slot-registry.js 之后（清单第 4 项）—— 模块求值期不再读 panelTabs（state.ts 用本地空集占位，adoptPanelTabs 晚到接管），只依赖已就绪的 hostApi 与 slotRegistry；首帧后立即建底栏，不再等 200+ 关键脚本。原注：手机壳 shell bundle v0.7.0（唯一手机 UI）：自注入样式与 DOM、自搬节点；桌面 ≥1024px 零开销。2026-11-14 C2：改载 tooling/l0/bundle.mjs 的 IIFE 产物（源=tooling/bundles/mobile-shell/mobile-entry.ts，改源后须 node tooling/l0/bundle.mjs --write 再 node tooling/l0/build.mjs --write）。v0.2.0：底栏令牌对齐主站四主题、与顶栏同款直角/blur 语言；演示台→控制台（覆盖式面板）、作品→产物。v0.3.0：顶栏状态胶囊 —— #modeToggle 与 .model-pill 搬进胶囊弹层（真节点搬家，桌面自动还原），「工作/角色扮演」常驻顶栏。v0.4.0：产物→沙盘（agent 挂载页/地图/图片/文档都算内容，手机态补齐 __panel 契约、内容落进沙盘页 iframe）、底栏三 tab 等宽。v0.4.1：修通 stage_open 真链路（open 立即记当前内容、点沙盘即铺开、state/view 不再报空）+ 补 stage_call 的 iframe 转发。v0.5.1：手机沙盘/控制台职责分离，流光不透明材质。v0.6.0：旧四 tab 底栏与 ?shell=off 回退整体删除，手机端只有新壳；壳样式静态前置，首帧不再出现旧 UI。2026-12-06：c:\"module\" 改成 classic —— bundle.mjs 用 esbuild format:iife 打包，产物是纯 IIFE（无 import/export），标 module 只是历史误标。document.write 时代它看起来无害，但 defer 化之后动态 append 的 module 默认 async=true 会乱序执行、在 hostApi 就绪前跑，壳因此挂不上（真机表现为「手机端界面缺一块」）。v0.7.0：抽屉行列表化（.sb-row 统一工作台/资源/会话行）、模式区改分段滑轨（两段互斥）、胶囊改「档位 │ 模型」两段、底栏触控 44、输入条统一 36/32/40/22、移动端接入 Web Speech 语音输入；panelSvc 晚挂载改为定时重试补契约。"
     },
     {
       "s": "/shared/core/capability.js",
@@ -238,13 +251,15 @@
     },
     {
       "s": "/services/platform/deployer.js",
+      "d": 1,
+      "g": "settings",
       "c": "classic",
       "role": "seam",
       "provide": [
         "deployerSvc"
       ],
       "inject": [],
-      "w": "T4-C 部署执行器（services/platform/deployer.ts）：deploy pack 校验、dry-run 预览、日志续跑、verify 失败即停、按逆序回滚。只发布 window.deployerSvc；HTTP/命令/备份/回填全部由设置部署卡注入端口。"
+      "w": "【延迟层 d:1】只在设置→部署卡预览/执行时用；boot 探针不碰它。 原注：T4-C 部署执行器（services/platform/deployer.ts）：deploy pack 校验、dry-run 预览、日志续跑、verify 失败即停、按逆序回滚。只发布 window.deployerSvc；HTTP/命令/备份/回填全部由设置部署卡注入端口。"
     },
     {
       "s": "/shared/lib/escape.js",
@@ -328,6 +343,16 @@
       ],
       "inject": [],
       "w": "2026-11-14 B2 服务层搬迁：源=services/model-router/providers.ts，providersSvc 冻结名与启动副作用四连在 tooling/l0/wiring/providers.ts"
+    },
+    {
+      "s": "/services/model-router/byo-provider.js",
+      "c": "classic",
+      "role": "seam",
+      "provide": [
+        "byoProviderSvc"
+      ],
+      "inject": [],
+      "w": "2026-12-16 boot 分层：byoProviderSvc 自 settings 产品抽出（首聊的 send/agent 与 runtime byoKey 在设置打开前就读它）。纯读：providersSvc.byoSnapshot 优先，cfw_byo_providers_v2 只作旧页回落；源=services/model-router/byo-provider.ts。紧随 providers.js，先于 app.js 与任何发送路径。"
     },
     {
       "s": "/services/plugin/channels.js",
@@ -897,6 +922,8 @@
     },
     {
       "s": "/services/data/backup.js",
+      "d": 1,
+      "g": "settings",
       "c": "classic",
       "role": "domain",
       "provide": [
@@ -904,7 +931,7 @@
         "backupSvc"
       ],
       "inject": [],
-      "w": "T3-E 备份/恢复（backupSvc + backupCard）：全表 ZIP 导出；导入全量替换后用 sessionEventsSvc.replay 重建 messages/summaries 投影，失败整体回滚。ZIP 读写器按需加载（/shared/lib/zip-*.js），不占 boot。必须晚于 session/events.js 与 platform/db.js；settings.js 的 MOUNTS 调 mountDataBackupCard 时已加载"
+      "w": "【延迟层 d:1】设置卡挂载与首连备份入口按需加载；启动探测不读它。 原注：T3-E 备份/恢复（backupSvc + backupCard）：全表 ZIP 导出；导入全量替换后用 sessionEventsSvc.replay 重建 messages/summaries 投影，失败整体回滚。ZIP 读写器按需加载（/shared/lib/zip-*.js），不占 boot。必须晚于 session/events.js 与 platform/db.js；settings.js 的 MOUNTS 调 mountDataBackupCard 时已加载"
     },
     {
       "s": "/services/session/store.js",
@@ -1195,6 +1222,16 @@
       "w": "2026-11-25 settings 数据层三卡①：联网搜索两键归一化（严格 ==='1'、关主开关清深搜），与 prompt-profile.webSearchPayload 对拍同源。必须先于 settings.js"
     },
     {
+      "s": "/services/ui/settings-voice-input.js",
+      "c": "module",
+      "role": "ui",
+      "provide": [
+        "settingsVoiceInput"
+      ],
+      "inject": [],
+      "w": "2026-12-14 语音输入开关：cfw_voice_input_enabled_v1（缺省开、\"0\"关）与 Web Speech 能力探测的唯一来源，全家桶卡 / 云端语音卡 / 聊天麦克风三处共读。必须先于 settings.js"
+    },
+    {
       "s": "/services/ui/settings-dev-tools.js",
       "c": "module",
       "role": "ui",
@@ -1336,16 +1373,17 @@
     },
     {
       "s": "/services/ui/settings.js",
+      "d": 1,
+      "g": "settings",
       "c": "classic",
       "role": "ui",
       "provide": [
-        "byoProviderSvc",
         "openSettingsCat",
         "settingsRefreshAuth",
         "settingsRefreshSync"
       ],
       "inject": [],
-      "w": "2026-11-25 C6：设置面板自 public/js/text/ui/settings.js 迁入 tooling/l0/wiring/settings.ts，页面级键/同步回读清单/归一化在 services/ui/settings.ts（同一产物）。"
+      "w": "【延迟层 d:1】整块设置面板（卡片挂载、导航、同步/鉴权 UI）在首次打开设置时加载；byoProviderSvc 已抽到 model-router/byo-provider.js 留在关键层。 原注：2026-11-25 C6：设置面板自 public/js/text/ui/settings.js 迁入 tooling/l0/wiring/settings.ts，页面级键/同步回读清单/归一化在 services/ui/settings.ts（同一产物）。"
     },
     {
       "s": "/services/platform/oobe.js",
@@ -1753,13 +1791,15 @@
     },
     {
       "s": "/services/ui/prompt-editor.js",
+      "d": 1,
+      "g": "promptEditor",
       "c": "classic",
       "role": "ui",
       "provide": [
         "promptEditor"
       ],
       "inject": [],
-      "w": "4.7 提示词编辑器（Prompt Editor）：3-tab Modal · LS+IDB 混合存储"
+      "w": "【延迟层 d:1】提示词编辑器在首次打开（#promptEditorBtn 或 open_editor 工具）时加载。 原注：4.7 提示词编辑器（Prompt Editor）：3-tab Modal · LS+IDB 混合存储"
     },
     {
       "s": "/services/agent/agent-graph.js",
@@ -1768,13 +1808,15 @@
     },
     {
       "s": "/services/ui/agent-control.js",
+      "d": 1,
+      "g": "agentControl",
       "c": "classic",
       "role": "ui",
       "provide": [
         "agentControl"
       ],
       "inject": [],
-      "w": "2026-12-10 智能体控制台（左栏入口，形态照 prompt-editor 的 3-tab Modal）：工作会话→模型 / 角色卡→模型 / 工作室协作。读 appSvc.listConversations（此前 settings 的 appFacade 从未被任何接线发布，两张设置卡永远空列表的假绿根因）、settingsAgentTools、characterSvc、modelPool、convClaims。取代设置页的工作室模型/工作室协作两张卡；服务全部按需 getter 读取，加载顺序只要求按钮已在 DOM"
+      "w": "【延迟层 d:1】智能体控制台在首次打开（#agentControlBtn）时加载。 原注：2026-12-10 智能体控制台（左栏入口，形态照 prompt-editor 的 3-tab Modal）：工作会话→模型 / 角色卡→模型 / 工作室协作。读 appSvc.listConversations（此前 settings 的 appFacade 从未被任何接线发布，两张设置卡永远空列表的假绿根因）、settingsAgentTools、characterSvc、modelPool、convClaims。取代设置页的工作室模型/工作室协作两张卡；服务全部按需 getter 读取，加载顺序只要求按钮已在 DOM"
     },
     {
       "s": "/services/ui/sidebar-groups.js",
@@ -2000,12 +2042,6 @@
       ],
       "inject": [],
       "w": "2026-11-27 沙盘视图接入：外链星图/地图页的 URL 构造与 seed/body/auto 校验（源=services/sandbox/views.ts，接线 tooling/l0/wiring/sandbox-views.ts，非 __ 冻结名 sandboxViews；只拼 URL，不复制 AGPL 产物）"
-    },
-    {
-      "s": "/bundles/mobile-shell/mobile-entry.js",
-      "role": "ui",
-      "inject": [],
-      "w": "手机壳 shell bundle v0.7.0（唯一手机 UI）：自注入样式与 DOM、自搬节点；桌面 ≥1024px 零开销。清单末位 = 原 index.html 末行位置。2026-11-14 C2：改载 tooling/l0/bundle.mjs 的 IIFE 产物（源=tooling/bundles/mobile-shell/mobile-entry.ts，改源后须 node tooling/l0/bundle.mjs --write 再 node tooling/l0/build.mjs --write）。v0.2.0：底栏令牌对齐主站四主题、与顶栏同款直角/blur 语言；演示台→控制台（覆盖式面板）、作品→产物。v0.3.0：顶栏状态胶囊 —— #modeToggle 与 .model-pill 搬进胶囊弹层（真节点搬家，桌面自动还原），「工作/角色扮演」常驻顶栏。v0.4.0：产物→沙盘（agent 挂载页/地图/图片/文档都算内容，手机态补齐 __panel 契约、内容落进沙盘页 iframe）、底栏三 tab 等宽。v0.4.1：修通 stage_open 真链路（open 立即记当前内容、点沙盘即铺开、state/view 不再报空）+ 补 stage_call 的 iframe 转发。v0.5.1：手机沙盘/控制台职责分离，流光不透明材质。v0.6.0：旧四 tab 底栏与 ?shell=off 回退整体删除，手机端只有新壳；壳样式静态前置，首帧不再出现旧 UI。2026-12-06：c:\"module\" 改成 classic —— bundle.mjs 用 esbuild format:iife 打包，产物是纯 IIFE（无 import/export），标 module 只是历史误标。document.write 时代它看起来无害，但 defer 化之后动态 append 的 module 默认 async=true 会乱序执行、在 hostApi 就绪前跑，壳因此挂不上（真机表现为「手机端界面缺一块」）。v0.7.0：抽屉行列表化（.sb-row 统一工作台/资源/会话行）、模式区改分段滑轨（两段互斥）、胶囊改「档位 │ 模型」两段、底栏触控 44、输入条统一 36/32/40/22、移动端接入 Web Speech 语音输入；panelSvc 晚挂载改为定时重试补契约。"
     }
   ]
 }

@@ -260,6 +260,10 @@ export const SERVICE_CONTRACTS = {
   dbWire: "dbWire",
   DEEPSEEK_PRICING: "DEEPSEEK_PRICING",
   DEEPSEEK_PRICING_DEFAULT: "DEEPSEEK_PRICING_DEFAULT",
+  // 2026-12-16 boot 分层：延迟层加载器（tooling/boot.ts 的 DEFERRED_LOADER_BODY 发布）。它是
+  // 「打开时才加载」的唯一入口：load(ids) 按清单顺序、async=false、幂等、失败可重试。登记成
+  // 服务而不是新的 window.__*，读点统一走 hostApi.service("deferredBoot")。
+  deferredBoot: "deferredBoot",
   deployerSvc: "deployerSvc",
   devSvc: "devSvc",
   DOMPurify: "DOMPurify",
@@ -324,6 +328,7 @@ export const SERVICE_CONTRACTS = {
   settingsReplyStyle: "settingsReplyStyle",
   settingsToggles: "settingsToggles",
   settingsToolMode: "settingsToolMode",
+  settingsVoiceInput: "settingsVoiceInput",
   settingsWebSearch: "settingsWebSearch",
   skillsSvc: "skillsSvc",
   slotRegistry: "slotRegistry",

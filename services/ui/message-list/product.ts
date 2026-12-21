@@ -42,16 +42,19 @@ export function createMessageList(deps: MessageListDeps): MessageListProduct {
       const historyWrap = typeof h.getHistory === "function" ? messageListElOf(h.getHistory()) : null;
       const chatEl = typeof h.getChat === "function" ? messageListElOf(h.getChat()) : null;
 
-      const scroll = createScrollPort(deps, { composer: composerEl, spacer: spacerEl, history: historyWrap });
+      const scroll = createScrollPort(deps, { composer: composerEl, spacer: spacerEl, history: historyWrap, chat: chatEl });
       const rows = createRowsPort(deps, chatEl, spacerEl, scroll);
-      const render = createRenderPort(deps, chatEl, spacerEl, rows, helpersOf(h));
+      const render = createRenderPort(deps, chatEl, spacerEl, rows, scroll, helpersOf(h));
 
       return {
         updateSpacer: scroll.updateSpacer,
         isNearBottom: scroll.isNearBottom,
         scrollToBottom: scroll.scrollToBottom,
+        captureAnchor: scroll.captureAnchor,
+        restoreAnchor: scroll.restoreAnchor,
         makeRow: rows.makeRow,
         clearUIRows: render.clearUIRows,
+        applySessionHistory: render.applySessionHistory,
         renderSession: render.renderSession,
       };
     },

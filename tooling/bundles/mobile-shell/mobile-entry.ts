@@ -28,7 +28,8 @@
  *   ?page=console  / ?page=stage     打开控制台面板（stage 是旧参数，保留兼容）
  *   ?cap=1         开壳时直接展开状态胶囊（调试用）
  *
- * 接线：index.html 的 boot 清单末位，别处零改动。
+ * 接线：关键层最前段（/shared/core/slot-registry.js 之后），别处零改动。
+ *       panelTabs 晚于壳加载：state.tabs 先放本地空集占位，adoptPanelTabs() 在轮询里接管一次。
  * ─────────────────────────────────────────────────────────────────────
  */
 import type { StageSpec } from "./contracts";

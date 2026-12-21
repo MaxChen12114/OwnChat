@@ -25,6 +25,7 @@
  */
 import type { CompactConfig } from "../../chat/context";
 import type { HostApiNameReader } from "../../../core/host-api";
+import type { ByoModel } from "../../model-router/byo-provider";
 import type { ModelEntry } from "../../model-router/providers";
 import type { EndpointName, EndpointsApi } from "../../platform/endpoints";
 import type { SlotRegistryRuntime } from "../../../core/slot-registry";
@@ -47,6 +48,7 @@ import type { PersonalizeApi } from "../settings-personalize";
 import type { PersonaApi } from "../settings-persona";
 import type { ReplyStyleApi } from "../settings-reply-style";
 import type { SettingsTogglesApi } from "../settings-toggles";
+import type { SettingsVoiceInputApi } from "../settings-voice-input";
 import type { SettingsWebSearchApi } from "../settings-web-search";
 import type { PanelServiceLike, ToolCatalogLike } from "../settings-panel-tools";
 import type { ToolModeCardApi } from "../tool-mode-card";
@@ -209,17 +211,12 @@ export interface ProvidersFacade {
   on(listener: () => void): void;
 }
 
-/** The `get()` snapshot of the frozen `byoProviderSvc` global (this slice publishes it). */
-export interface ByoModel {
-  id: string;
-  name?: string;
-  endpoint: string;
-  model: string;
-  supportsThinking?: boolean;
-  needsReasoningHistory?: boolean;
-  models?: unknown[];
-  apiKey?: string;
-}
+/**
+ * The `get()` snapshot of the frozen `byoProviderSvc` global. The facade now lives in
+ * services/model-router/byo-provider.ts (the chat send path reads it before settings is opened);
+ * this slice only re-exports the type so the card code keeps one import site.
+ */
+export type { ByoModel } from "../../model-router/byo-provider";
 
 /** Frozen `window.byoProviderSvc` shape: the active custom provider as one endpoint+model pair. */
 export interface ByoProviderFacade {
@@ -504,6 +501,8 @@ export interface SettingsServices {
   readonly settingsBackground: BackgroundApi;
   readonly settingsAppearance: SettingsAppearanceFacade;
   readonly settingsWebSearch: SettingsWebSearchApi;
+  /** The voice-input (ASR) switch shared by the kit card, the cloud-voice card and the composer. */
+  readonly settingsVoiceInput: SettingsVoiceInputApi;
   readonly settingsPersona: PersonaApi;
   readonly settingsMultiAgent: MultiAgentApi;
   readonly settingsDevTools: SettingsDevToolsApi;

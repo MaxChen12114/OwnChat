@@ -40,6 +40,11 @@ declare global {
     devSvc?: DevFacade;
     __promptEditor?: PromptEditorFacade;
     AgentReach?: unknown;
+    /** Deferred-layer loader published by tooling/boot.ts (DEFERRED_LOADER_BODY) and registered
+     *  under the same name in core/host-api.compat.ts SERVICE_CONTRACTS; deps.ts reads it through
+     *  hostApi.service("deferredBoot"). Only the member a tool body calls is declared here — the
+     *  loader's own isLoaded/ids surface stays described by its source. */
+    deferredBoot?: { load(group: string): Promise<unknown> };
   }
 }
 

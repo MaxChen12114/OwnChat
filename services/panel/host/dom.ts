@@ -28,9 +28,41 @@ export interface El extends HTMLElement {
   type?: string;
 }
 
-/** Narrow an `unknown` handle (event target, query result, frame node) to {@link El}. */
+/** Narrow an `unknown` handle (query result, parent node, frame node) to {@link El}. */
 export function of(value: unknown): El | null {
   return value instanceof HTMLElement ? value : null;
+}
+
+/**
+ * The element a delegated event resolves from.
+ *
+ * A click on an inline SVG icon lands on `<svg>` or `<path>`: an `Element`, not an `HTMLElement`.
+ * Narrowing `event.target` with `instanceof HTMLElement` (or {@link of}) therefore dropped every
+ * icon hit and left only the button's empty padding clickable. Text nodes resolve through
+ * `parentElement`; anything else answers null.
+ * @param event - the delegated event (or any event-like object carrying a `target`).
+ * @returns the target element, or null when the event has no element target.
+ */
+export function eventTarget(event: Event | null | undefined): Element | null {
+  const raw: unknown = event ? event.target : null;
+  if (raw instanceof Element) return raw;
+  if (raw && typeof raw === "object" && "parentElement" in raw) {
+    const parent: unknown = (raw as { parentElement?: unknown }).parentElement;
+    if (parent instanceof Element) return parent;
+  }
+  return null;
+}
+
+/**
+ * Run `closest` from an event target, the one shape every panel delegated handler uses.
+ * @param event - the delegated event.
+ * @param selector - the control selector to look up from the target.
+ * @returns the matching HTML element widened to {@link El}, or null.
+ */
+export function closestFrom(event: Event | null | undefined, selector: string): El | null {
+  const target = eventTarget(event);
+  const hit = target ? target.closest(selector) : null;
+  return hit instanceof HTMLElement ? hit : null;
 }
 
 /** `document.getElementById` with the hit widened to {@link El}. */

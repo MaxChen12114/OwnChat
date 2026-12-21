@@ -9,13 +9,13 @@
  * 不用让人再点一次卡片。
  * ─────────────────────────────────────────────────────────────────────
  */
-import { html, win } from "./env";
+import { html } from "./env";
 import { setCapsule } from "./capsule";
 import { setConsole } from "./console-drawer";
 import { build } from "./shell-dom";
 import { markNew } from "./work";
 import { openStage } from "./stage";
-import { state } from "./state";
+import { panelTabs, state } from "./state";
 import type { ShellPage } from "./contracts";
 
 /** 点条目带来的页面名：只有 chat/work 会出现在 data-page 上，其余一律回落对话页。 */
@@ -35,7 +35,9 @@ export function go(page: ShellPage): void {
     const badge = document.querySelector('.sh-item[data-page="work"].has-new');
     const pending = state.stageSpec;
     if (badge && pending) {
-      const active = win.hostApi.service("panelTabs").active(state.tabs);
+      // 状态机可能还没接管（壳在 tab-state 之前）：此时按「一次性内容」铺开，不抛错。
+      const tabs = panelTabs();
+      const active = tabs ? tabs.active(state.tabs) : null;
       openStage(pending, active ? active.id : "");
     }
     markNew(false);

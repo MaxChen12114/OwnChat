@@ -109,6 +109,12 @@ export interface ToolsServices {
   kernel(): AgentKernelFacade | null;
   /** Opaque on purpose: the sub-agent factory owns the reach bundle's shape. */
   reach(): unknown;
+  /**
+   * Load a deferred boot group (tooling/l0/scripts.json `"g"`) before a tool touches its facade.
+   * The prompt editor is the one tool family that opens a deferred UI; without this, `open_editor`
+   * would answer "未就绪" on every page where the user had never clicked the sidebar button.
+   */
+  ensureGroup(group: string): Promise<unknown>;
 }
 
 /** The page ports one tools product needs. */
@@ -263,6 +269,13 @@ export function resolveToolsDeps(): ToolsDeps {
       promptEditor: function () { return serviceOf(function (page) { return page.__promptEditor; }) },
       kernel: function () { return serviceOf(function (page) { return page.hostApi.service("AgentKernel"); }) },
       reach: function () { return serviceOf(function (page) { return page.hostApi.service("AgentReach"); }) },
+      ensureGroup: function (group: string) {
+        var loader = serviceOf<{ load?: (g: string) => Promise<unknown> }>(function (page) {
+          return page.hostApi.service("deferredBoot");
+        });
+        if (loader && typeof loader.load === "function") return loader.load(group);
+        return Promise.resolve();
+      },
     },
   };
 }

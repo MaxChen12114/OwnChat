@@ -518,12 +518,20 @@ export function createProvidersRegistry(ports: ProvidersPorts) {
   // Legacy candidate pools (cfw_models_free_v1 / _fast_v1) held the user's own selection before
   // the registry existed, so on the first fetch their picks are re-checked. Additive only: an
   // earlier version cleared the switches and then disabled everything outside the pool, which left
-  // upgraded users with nothing but the old handful of models.
+  // upgraded users with nothing but the old handful of models. The key now holds the catalog's
+  // versioned cache envelope ({ v, at, models }); the bare array is the pre-version layout.
   function migrateLegacyPool(cs: PresetState | CustomProvider, pid: string): void {
     const mode = modeForPreset(pid);
     if (!mode) return;
     let leg: unknown[] = [];
-    try { leg = JSON.parse(ports.storage.getItem("cfw_models_" + mode + "_v1") || "[]") || []; } catch (e) { swallow("model-router.providers", e); }
+    try {
+      const raw: unknown = JSON.parse(ports.storage.getItem("cfw_models_" + mode + "_v1") || "[]");
+      if (Array.isArray(raw)) leg = raw;
+      else if (raw && typeof raw === "object") {
+        const models = toRec(raw).models;
+        if (Array.isArray(models)) leg = models;
+      }
+    } catch (e) { swallow("model-router.providers", e); }
     if (!Array.isArray(leg) || !leg.length) return;
     if (!cs.disabled || typeof cs.disabled !== "object") cs.disabled = {};
     // A pool covering ≥80% of the current list is a snapshot somebody's fetch produced, not a

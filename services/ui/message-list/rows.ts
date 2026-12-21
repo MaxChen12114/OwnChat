@@ -29,10 +29,17 @@ export interface MessageListRow {
   reasoning: HTMLDetailsElement | null;
 }
 
-/** Row options: fishbowl V3 side placement and the moderator centering. */
+/** Row options: fishbowl V3 side placement, the moderator centering, and the renderer's quiet
+ * mode. */
 export interface RowOpts {
   side?: string;
   moderator?: boolean;
+  /**
+   * Skip the near-bottom auto-scroll. The history renderer builds every row of a repaint in one
+   * pass and restores one scroll anchor at the end; letting each row pull the view down would make
+   * that anchor meaningless. Live rows (streaming, sends) keep scrolling as before.
+   */
+  quiet?: boolean;
 }
 
 /** The row factory plus the synthetic-row settle used by the tool-panel host rows. */
@@ -116,7 +123,9 @@ export function createRowsPort(
       if (spacerEl) chatEl.insertBefore(row, spacerEl);
       else chatEl.appendChild(row);
     }
-    if (scroll.isNearBottom()) scroll.scrollToBottom();
+    if (!opts || !opts.quiet) {
+      if (scroll.isNearBottom()) scroll.scrollToBottom();
+    }
     return { rowEl: row, bubble: bubble, stats: stats, reasoning: reasoning };
   }
 

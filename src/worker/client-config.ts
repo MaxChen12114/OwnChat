@@ -12,14 +12,16 @@ import {
 import { baseIds, neutralIds } from "../prompts/registry.ts";
 
 // 下发给前端的「候选池覆盖」小脑袋。随 /config.js 一起在最早期执行(早于 app.js 建下拉),
-// 把本机勾选的模型(LS cfw_models_free_v1 / cfw_models_fast_v1)盖到 APP_MODELS_*上。
-// 没勾任何模型 → 保持内置兜底表(即厂商默认模型),不会出现空下拉。
+// 把本机最近一次拉到的模型池(LS cfw_models_free_v1 / cfw_models_fast_v1)盖到 APP_MODELS_*上。
+// 没拉到过任何模型 → 保持内置兜底表(即厂商默认模型),不会出现空下拉。
+// 键值自 2026-12 起是模型目录写入的版本化缓存信封({v,at,models});裸数组是旧格式,一并读。
 // 注: 这段用数组 + join("\n") 拼,不用多行模板字符串 —— 避免镜像/搬运过程中换行被吃掉导致下发的 JS 挤成一行报错。
 const MODEL_POOL_OVERRIDE_JS = [
   ';(function () {',
   '  function pool(k) {',
   '    try {',
   '      var a = JSON.parse(localStorage.getItem(k) || "[]");',
+  '      if (a && !Array.isArray(a) && Array.isArray(a.models)) a = a.models;',
   '      if (!Array.isArray(a)) return [];',
   '      return a.map(function (m) { return (typeof m === "string") ? { id: m, label: (m.indexOf("/") >= 0 ? m.split("/").pop() : m) } : m; }).filter(function (m) { return m && m.id; });',
   '    } catch (e) { return []; }',

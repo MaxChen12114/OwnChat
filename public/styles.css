@@ -1997,22 +1997,9 @@ html[data-theme="glass"] #topbar {
   box-shadow: 0 1px 0 rgba(70,110,140,.08); /* token-allow: 一次性值（n≤2），审计理由见 token-map.json */
 }
 
-/* 桌面端输入框跟着浮板走（绝对定位在 #app 内，right 栏展开时自动跟着中列收缩）。
-   底部留 14px 呼吸位，不贴浮板下边缘。选择器带 #app，压过
-   styles-panel.css 里 .input-floating 的 left/right 与 left-collapsed 的窄脊偏移。 */
-@media (min-width: 1024px) {
-  html[data-theme="glass"] #app .input-floating {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 14px;
-    width: 100%;
-    padding: 0 20px;
-    z-index: 1;
-  }
-}
-
-/* 手机端：没有浮板，整屏铺满（与流光的窄屏策略一致）
+/* 手机端：没有浮板，整屏铺满（与流光的窄屏策略一致）。
+   桌面端输入条跟着浮板走（绝对定位在 #app 内）——三条浮板主题共用 styles-panel.css 的
+   「浮板主题」规则，这里不再单独写一份。
    2026-12-11：不再 display:none 关掉模糊 —— 窄屏保留 12px 轻量磨砂，
    否则手机上毛玻璃退化成一层半透明白膜。重档由低特效媒体/壳门控负责。 */
 @media (max-width: 1023px) {
@@ -2575,19 +2562,7 @@ html[data-theme="candle"] #app::before {
 html[data-theme="candle"] #history { position: relative; z-index: 1; background: transparent; }
 html[data-theme="candle"] #chat { padding: 0 20px; }
 
-/* 桌面端输入框绝对定位在浮板内，底部留 14px 呼吸位；#app 前缀同样压过
-   styles-panel.css 的 .input-floating 左右边界与左栏窄脊偏移。 */
-@media (min-width: 1024px) {
-  html[data-theme="candle"] #app .input-floating {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 14px;
-    width: 100%;
-    padding: 0 20px;
-    z-index: 1;
-  }
-}
+/* 桌面端输入框绝对定位在浮板内（与玻璃/流光共用 styles-panel.css 的同一条规则）。 */
 
 /* 手机端：无浮板，整屏铺满 */
 @media (max-width: 1023px) {

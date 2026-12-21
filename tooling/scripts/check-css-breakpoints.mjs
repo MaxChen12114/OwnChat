@@ -65,8 +65,8 @@ const WHITELIST = [
   },
   {
     file: 'public/styles.css',
-    // 2026-12-13：设置卡与手机预布局合并后，480 档实际落在 2374。
-    line: 2374,
+    // 2026-12-21：浮板主题输入条规则收口到 styles-panel.css 后，styles.css 净减 13 行，480 档实际落在 2361。
+    line: 2361,
     value: 480,
     reason: '.cost-summary / .cost-row 成本明细表在 480 以下改为两列 + 元信息整行，属表格组件局部折行。',
   },

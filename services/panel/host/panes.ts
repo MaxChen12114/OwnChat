@@ -15,7 +15,7 @@
 import { loadPanelState } from "../panel-host";
 import { PANEL_LS_STATE } from "../panel-host";
 import { fmtClock } from "../panel-host";
-import { byId, esc, iconSvg, make, markNew, paneElOf, placeMenu, q } from "./dom";
+import { byId, esc, eventTarget, iconSvg, make, markNew, paneElOf, placeMenu, q } from "./dom";
 import type { El } from "./dom";
 import type { PanelHostDeps, PanelPage, PanelSpec, PanelTab } from "./deps";
 import type { PanelHostState } from "./state";
@@ -295,7 +295,7 @@ export function createPanelPanes(
     const strip = byId("panelTabStrip");
     if (!strip) return;
     trackListener(state, strip, "click", function (e: MouseEvent) {
-      const t: El | null = e.target instanceof HTMLElement ? e.target : null;
+      const t = eventTarget(e);
       if (!t) return;
       const closeBtn = t.closest("[data-ptab-close]");
       if (closeBtn) {
@@ -315,7 +315,7 @@ export function createPanelPanes(
     const menu = byId("panelTabMenu");
     if (menu) {
       trackListener(state, menu, "click", function (e: MouseEvent) {
-        const t: El | null = e.target instanceof HTMLElement ? e.target : null;
+        const t = eventTarget(e);
         if (!t) return;
         const pageBtn = t.closest("[data-page]");
         if (pageBtn) {
@@ -334,7 +334,7 @@ export function createPanelPanes(
     trackListener(state, document, "click", function (e: MouseEvent) {
       const m = byId("panelTabMenu");
       if (!m || m.hidden) return;
-      const t: El | null = e.target instanceof HTMLElement ? e.target : null;
+      const t = eventTarget(e);
       if (t && (t.closest("#panelTabMenu") || t.closest("#panelTabAdd"))) return;
       toggleTabMenu(false);
     });
