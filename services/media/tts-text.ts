@@ -146,11 +146,23 @@ function initTts(deps: TtsDeps) {
     /* a missing cloud facade leaves the local engine as the only voice */
   }
 
+  function hasCloud(): boolean {
+    try {
+      return !!deps.cloud();
+    } catch (e) {
+      return false;
+    }
+  }
+
   return {
     omni: omni,
-    /** Desktop only: the web has neither the port nor the proxy, so nothing is observed there. */
+    /**
+     * Mount the per-bubble UI when at least one engine can speak: the desktop shell's local
+     * GPT-SoVITS service (`state.inApp`) or the cloud speech facade (web / mobile). With neither
+     * there is nothing to show, so the page stays untouched.
+     */
     start: function (): void {
-      if (!state.inApp) return;
+      if (!state.inApp && !hasCloud()) return;
       ui.start();
     },
   };

@@ -814,7 +814,14 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
         function status(msg: string): void {
           if (st) st.textContent = msg || "";
         }
+        function localAvailable(): boolean {
+          // The local GPT-SoVITS engine is desktop-only (mountTtsCard gates on the same probe).
+          // On web / phone the local autoplay key can still be present (left over or copied from
+          // another build); without this gate the card would claim the unavailable local engine.
+          return !!(services.tauriSvc && services.tauriSvc.has());
+        }
         function localOn(): boolean {
+          if (!localAvailable()) return false;
           try {
             return normalizeAutoplay(localStorage.getItem(SETTINGS_PAGE_KEYS.autoplay));
           } catch (e) {
@@ -827,17 +834,20 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
           } catch (e) { swallow("ui.settings.images", e); }
         }
         function currentEngine(): string {
-          return c.enabled ? "cloud" : localOn() ? "local" : "off";
+          return c.enabled ? "cloud" : localAvailable() && localOn() ? "local" : "off";
         }
         function paintEngine(): void {
           const eng = currentEngine();
+          const localOk = localAvailable();
           const btns = dom.all(card, ".ui-seg-item");
           for (let j = 0; j < btns.length; j++) {
             const b = btns[j];
-            const on = b.getAttribute("data-engine") === eng;
+            const engine = b.getAttribute("data-engine");
+            if (engine === "local") b.style.display = localOk ? "" : "none";
+            const on = engine === eng;
             b.classList.toggle("active", on);
             b.setAttribute("aria-pressed", on ? "true" : "false");
-            if (b.getAttribute("data-engine") === "cloud") {
+            if (engine === "cloud") {
               // Readiness flips at runtime (providersSvc refresh); re-enable when it arrives.
               b.disabled = !ready;
               b.style.opacity = ready ? "" : ".4";
@@ -898,6 +908,7 @@ export function createImagesSettings(deps: SettingsDeps): ImagesSettings {
           dom.on(b, "click", function () {
             if (b.disabled) return;
             const eng = b.getAttribute("data-engine");
+            if (eng === "local" && !localAvailable()) return;
             cloud.setEnabled(eng === "cloud");
             localSet(eng === "local");
             c = cloud.cfg();

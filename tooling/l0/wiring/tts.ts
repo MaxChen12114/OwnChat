@@ -7,8 +7,9 @@
 // file that sees the window globals — publishes it and nothing else. The engine's own dependency
 // resolver (services/media/tts/deps.ts) is the slice's single reader of tauriSvc / cloudTtsSvc.
 //
-// Desktop only: the web has neither a local port 9880 nor the proxy, so `start()` returns
-// immediately there and no UI or observer is installed.
+// The UI is mounted whenever the host has at least one voice engine — the desktop shell's local
+// GPT-SoVITS service or the cloud speech facade (web / mobile, opt-in per device). With neither,
+// `start()` returns immediately and no UI or observer is installed.
 (function () {
   "use strict";
   if (window.hostApi.service("omniTtsSvc")) return;

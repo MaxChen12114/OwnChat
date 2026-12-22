@@ -113,6 +113,8 @@ export interface TtsDeps {
   httpRequest(request: TtsHttpRequest): Promise<TtsHttpReply>;
   /** `window.cloudTtsSvc`, or null on a build without cloud speech. */
   cloud(): CloudTtsFacade | null;
+  /** Subscribe to the settings cards' cross-card broadcast (`cfw:external-settings`). */
+  onExternalSettings(listener: () => void): void;
   /** A fresh AudioContext, or null where the platform has none. */
   audioContext(): AudioContext | null;
   /** A fresh `<audio>` element pointed at `src`. Throws when the platform has no Audio, like `new Audio`. */
@@ -211,6 +213,17 @@ function facadeOf(value: object): CloudTtsFacade | null {
   };
 }
 
+/** The cross-card settings broadcast, bound on the page object so no other module names `window`. */
+function onExternalSettingsOf(listener: () => void): void {
+  const page = pageOf();
+  if (!page || typeof page.addEventListener !== "function") return;
+  try {
+    page.addEventListener("cfw:external-settings", listener);
+  } catch (e) {
+    /* a realm without event listeners simply never broadcasts */
+  }
+}
+
 /** AudioContext construction with the webkit fallback the old code had. */
 function audioContextOf(): AudioContext | null {
   const page = pageOf();
@@ -259,6 +272,7 @@ export function resolveTtsDeps(): TtsDeps {
       });
     },
     cloud: cloudOf,
+    onExternalSettings: onExternalSettingsOf,
     audioContext: audioContextOf,
     audioElement: function (src: string): HTMLAudioElement {
       const page = pageOf();

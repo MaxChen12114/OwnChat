@@ -1,9 +1,13 @@
 /**
- * The per-bubble speak button and the auto-read observer for local speech.
+ * The per-bubble speak button and the auto-read observer for the speech engines.
  *
- * Desktop only: the web has neither a local port 9880 nor the proxy, so the whole file no-ops
- * there. The old wiring returned before defining any of this on the web, and `start()` keeps that
- * — it is called after the facade is published and returns immediately when `state.inApp` is false.
+ * Two engines can read a reply aloud: the desktop shell's local GPT-SoVITS service (`state.inApp`)
+ * and the per-device cloud speech facade (`deps.cloud()`). The desktop shell keeps its original
+ * behaviour — every scanned AI row gets the button. Outside the shell (web / mobile browser) the
+ * button belongs to cloud speech: it is injected only while `cloud.cfg().enabled` is on, removed
+ * when the setting is switched off, and restored when it is switched back on through the
+ * `cfw:external-settings` broadcast (see `onExternalSettings` in `./deps`). The observer itself is
+ * mounted by `initTts().start` only when the host has at least one of the two engines.
  *
  * Two DOM conventions carry history and must not be "cleaned up":
  *  - once a bubble finishes streaming, the voice tags are cut from the DISPLAYED text and the
@@ -28,7 +32,7 @@ declare const domSvc: DomApi;
 
 /** What the host's `start()` needs from this module. */
 export interface TtsUi {
-  /** Begin watching the chat column; a no-op on the web (already gated by the caller). */
+  /** Begin watching the chat column; the caller only starts it when an engine can speak. */
   start(): void;
 }
 
@@ -68,8 +72,22 @@ export function createTtsUi(
   const SPK_SVG =
     '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.2L11.5 18V6L7.2 9.5z"/><path d="M15 8.6a4 4 0 0 1 0 6.8"/><path d="M17.3 6a7 7 0 0 1 0 12"/></svg>';
 
+  function cloudEnabled(): boolean {
+    try {
+      const cloud = deps.cloud();
+      return !!(cloud && cloud.cfg().enabled);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // Desktop has the local engine; everywhere else the button exists only while cloud speech is on.
+  function canSpeak(): boolean {
+    return state.inApp || cloudEnabled();
+  }
+
   function injectBtn(row: HTMLElement | null): void {
-    if (!row || row.classList.contains("user") || row.classList.contains("pacing-typing")) return;
+    if (!row || !canSpeak() || row.classList.contains("user") || row.classList.contains("pacing-typing")) return;
     if (row.querySelector(".omni-tts-btn")) return;
     const content = row.querySelector<HTMLElement>(".content");
     if (!content) return;
@@ -102,8 +120,20 @@ export function createTtsUi(
     else content.appendChild(btn);
   }
 
+  function removeBtn(row: HTMLElement | null): void {
+    if (!row) return;
+    const btn = row.querySelector<HTMLElement>(".omni-tts-btn");
+    if (btn) btn.remove();
+  }
+
   function scanAll(): void {
     const rows = document.querySelectorAll<HTMLElement>("#chat .row.ai");
+    if (!canSpeak()) {
+      // Cloud speech switched off outside the shell: drop every injected button. Re-enabling is the
+      // same scan run again from the external-settings listener.
+      for (let i = 0; i < rows.length; i++) removeBtn(rows[i]);
+      return;
+    }
     for (let i = 0; i < rows.length; i++) {
       injectBtn(rows[i]);
       hideVoiceTags(rows[i]);
@@ -191,6 +221,15 @@ export function createTtsUi(
     const existing = chat.querySelectorAll<HTMLElement>(".row.ai");
     for (let i = 0; i < existing.length; i++) markSeen(existing[i]);
     scanAll();
+    // Settings cards broadcast after writing a switch; cloud speech on the web is only visible
+    // through this event, so rescan synchronously instead of waiting for the next DOM mutation.
+    try {
+      deps.onExternalSettings(function () {
+        scanAll();
+      });
+    } catch (e) {
+      /* a host without the broadcast still rescans on the next DOM mutation */
+    }
     try {
       const mo = new MutationObserver(function () {
         scanAll();
