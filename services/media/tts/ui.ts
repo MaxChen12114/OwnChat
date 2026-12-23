@@ -68,9 +68,9 @@ export function createTtsUi(
     return t.trim();
   }
 
-  // Inject the speak button into an AI bubble.
+  // Inject the speak button into the row's shared action bar (chat-ux owns `.my-action-btns`).
   const SPK_SVG =
-    '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.2L11.5 18V6L7.2 9.5z"/><path d="M15 8.6a4 4 0 0 1 0 6.8"/><path d="M17.3 6a7 7 0 0 1 0 12"/></svg>';
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.2L11.5 18V6L7.2 9.5z"/><path d="M15 8.6a4 4 0 0 1 0 6.8"/><path d="M17.3 6a7 7 0 0 1 0 12"/></svg>';
 
   function cloudEnabled(): boolean {
     try {
@@ -91,22 +91,17 @@ export function createTtsUi(
     if (row.querySelector(".omni-tts-btn")) return;
     const content = row.querySelector<HTMLElement>(".content");
     if (!content) return;
+    // The action bar is owned by chat-ux; wait for it (the observer rescans when it lands) so the
+    // speak button is a member of the retry / delete / copy row — same component, metrics and
+    // visibility rules, never a second line of its own.
+    const actions = content.querySelector<HTMLElement>(".my-action-btns");
+    if (!actions) return;
     const btn = document.createElement("button");
-    btn.className = "omni-tts-btn";
+    btn.className = "msg-action-btn icon-only omni-tts-btn";
     btn.type = "button";
     btn.title = "朗读这条消息";
     btn.setAttribute("aria-label", "朗读");
     domSvc.setHtml(btn, domSvc.htmlTrusted(SPK_SVG, "icon:repository-table"));
-    btn.style.cssText =
-      "display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-top:4px;padding:0;border:none;border-radius:6px;background:transparent;color:inherit;opacity:.5;cursor:pointer;transition:opacity .15s,background .15s;";
-    btn.addEventListener("mouseover", function () {
-      btn.style.opacity = "1";
-      btn.style.background = "rgba(127,127,127,.14)";
-    });
-    btn.addEventListener("mouseout", function () {
-      btn.style.opacity = ".5";
-      btn.style.background = "transparent";
-    });
     btn.addEventListener("click", function () {
       hideVoiceTags(row);
       const t = rowText(row);
@@ -115,9 +110,7 @@ export function createTtsUi(
         player.autoSpeak(t);
       }
     });
-    const stats = content.querySelector(".stats");
-    if (stats) content.insertBefore(btn, stats);
-    else content.appendChild(btn);
+    actions.appendChild(btn);
   }
 
   function removeBtn(row: HTMLElement | null): void {
